@@ -1,0 +1,143 @@
+/* ================================================================
+   RestaurantRate — Progressive Web App Service Worker
+   ================================================================ */
+
+const CACHE_NAME = "restaurantrate-pwa-v1";
+const OFFLINE_URL = "/offline.html";
+
+const PRECACHE_URLS = [
+  "/",
+  "/index.html",
+  "/style.css",
+  "/script.js",
+  "/firebase.js",
+  "/manifest.json",
+  "/offline.html",
+  "/assets/icon-192.png",
+  "/assets/icon-512.png",
+  "/assets/icon-maskable-192.png",
+  "/assets/icon-maskable-512.png",
+  "/assets/apple-touch-icon.png",
+  "/assets/paneer-tikka.jpg",
+  "/assets/butter-chicken.jpg",
+  "/assets/chicken-biryani.jpg",
+  "/assets/chocolate-brownie.jpg",
+  "/assets/chicken-65.jpg",
+  "/assets/fresh-juice.jpg",
+  "/assets/veg-fried-rice.jpg",
+  "/assets/gulab-jamun.jpg"
+];
+
+// Never cache Firebase Auth, Firestore live sync, or external API calls
+function shouldBypassCache(url) {
+  const host = url.hostname;
+  if (url.origin !== self.location.origin) {
+    return true;
+  }
+  if (host.includes("googleapis.com") || host.includes("firebase")) {
+    return true;
+  }
+  return false;
+}
+
+self.addEventListener("install", event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(async cache => {
+      await Promise.allSettled(
+        PRECACHE_URLS.map(async assetUrl => {
+          try {
+            const response = await fetch(assetUrl, { cache: "reload" });
+            if (response && response.ok) {
+              await cache.put(assetUrl, response);
+            }
+          } catch (_) {
+            // Skip individual optional precache misses so install still succeeds
+          }
+        })
+      );
+    }).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(
+        keys
+          .filter(key => key !== CACHE_NAME)
+          .map(oldKey => caches.delete(oldKey))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch (_) {
+    return;
+  }
+
+  // Bypass non-HTTP(S) schemes and cross-origin / Firebase live traffic
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || shouldBypassCache(url)) {
+    return;
+  }
+
+  // Navigation requests: network-first, fall back to cached app shell, then offline.html
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then(cache => {
+              // Cache the base shell cleanly for root navigations
+              if (url.pathname === "/" || url.pathname === "/index.html") {
+                cache.put("/index.html", clone);
+              }
+            }).catch(() => {});
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cache = await caches.open(CACHE_NAME);
+          const cachedShell = (await cache.match("/index.html")) || (await cache.match("/"));
+          if (cachedShell) return cachedShell;
+          const offlineFallback = await cache.match(OFFLINE_URL);
+          if (offlineFallback) return offlineFallback;
+          return new Response("Offline — please check your internet connection.", {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8" }
+          });
+        })
+    );
+    return;
+  }
+
+  // Same-origin static assets: stale-while-revalidate
+  event.respondWith(
+    caches.match(request).then(cached => {
+      const fetchPromise = fetch(request)
+        .then(networkResponse => {
+          if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(request, clone)).catch(() => {});
+          }
+          return networkResponse;
+        })
+        .catch(() => cached);
+
+      return cached || fetchPromise;
+    })
+  );
+});

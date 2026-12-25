@@ -2315,6 +2315,134 @@ import {
     });
   }
 
+  /* =========================== PWA & OFFLINE =========================== */
+
+  let deferredInstallPrompt = null;
+  const INSTALL_DISMISSED_KEY = "restaurantRate_installDismissed";
+
+  function isStandaloneMode() {
+    return window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+  }
+
+  function isIosSafari() {
+    const ua = window.navigator.userAgent || "";
+    const isIos = /iphone|ipad|ipod/i.test(ua);
+    const isSafari = /safari/i.test(ua) && !/crios|fxios|edgios|chrome/i.test(ua);
+    return isIos && isSafari;
+  }
+
+  function hideInstallUi() {
+    const headerBtn = document.getElementById("pwaInstallBtn");
+    const banner = document.getElementById("pwaInstallBanner");
+    if (headerBtn) headerBtn.hidden = true;
+    if (banner) banner.hidden = true;
+  }
+
+  async function triggerInstallPrompt() {
+    if (!deferredInstallPrompt) return;
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice && choice.outcome === "accepted") {
+        hideInstallUi();
+        showToast("Installing RestaurantRate to your home screen!", "success");
+      } else {
+        const headerBtn = document.getElementById("pwaInstallBtn");
+        if (headerBtn) headerBtn.hidden = true;
+      }
+    } catch (err) {
+      console.warn("Install prompt error:", err);
+    }
+  }
+
+  function initPwa() {
+    const headerBtn = document.getElementById("pwaInstallBtn");
+    const banner = document.getElementById("pwaInstallBanner");
+    const bannerText = document.getElementById("pwaInstallBannerText");
+    const bannerInstallBtn = document.getElementById("pwaBannerInstallBtn");
+    const bannerDismissBtn = document.getElementById("pwaBannerDismissBtn");
+
+    if (isStandaloneMode()) {
+      hideInstallUi();
+    } else {
+      window.addEventListener("beforeinstallprompt", e => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (headerBtn) headerBtn.hidden = false;
+        const dismissed = sessionStorage.getItem(INSTALL_DISMISSED_KEY) === "1";
+        if (!dismissed && banner) {
+          if (bannerText) {
+            bannerText.textContent = "Install for quick access, offline support, and full-screen mode.";
+          }
+          if (bannerInstallBtn) bannerInstallBtn.hidden = false;
+          banner.hidden = false;
+        }
+      });
+
+      window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        hideInstallUi();
+        showToast("RestaurantRate installed! Find it on your home screen.", "success");
+      });
+
+      // Friendly iOS Safari hint (Safari doesn't fire beforeinstallprompt)
+      if (isIosSafari() && sessionStorage.getItem(INSTALL_DISMISSED_KEY) !== "1" && banner) {
+        if (bannerText) {
+          bannerText.textContent = "Tap Share (↑) then \"Add to Home Screen\" to install on iPhone.";
+        }
+        if (bannerInstallBtn) bannerInstallBtn.hidden = true;
+        banner.hidden = false;
+      }
+    }
+
+    if (headerBtn) headerBtn.addEventListener("click", triggerInstallPrompt);
+    if (bannerInstallBtn) bannerInstallBtn.addEventListener("click", triggerInstallPrompt);
+    if (bannerDismissBtn) {
+      bannerDismissBtn.addEventListener("click", () => {
+        sessionStorage.setItem(INSTALL_DISMISSED_KEY, "1");
+        if (banner) banner.hidden = true;
+      });
+    }
+
+    window.addEventListener("offline", () => {
+      showToast("You're offline — cached menu stays viewable until you reconnect.", "error");
+    });
+    window.addEventListener("online", () => {
+      showToast("Back online!", "success");
+    });
+
+    if ("serviceWorker" in navigator) {
+      const registerSw = () => {
+        navigator.serviceWorker.register("/sw.js", { scope: "/" })
+          .then(registration => {
+            registration.addEventListener("updatefound", () => {
+              const newWorker = registration.installing;
+              if (!newWorker) return;
+              newWorker.addEventListener("statechange", () => {
+                if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                  showToast("App update ready!", "info", "Refresh", () => {
+                    newWorker.postMessage({ type: "SKIP_WAITING" });
+                    window.location.reload();
+                  });
+                }
+              });
+            });
+          })
+          .catch(err => {
+            console.warn("Service worker registration failed:", err);
+          });
+      };
+      if (document.readyState === "complete") {
+        registerSw();
+      } else {
+        window.addEventListener("load", registerSw, { once: true });
+      }
+    }
+  }
+
   /* =========================== INIT =========================== */
 
   function init() {
@@ -2343,6 +2471,7 @@ import {
     renderCategories();
     renderMenu();
     initCloudAuth();
+    initPwa();
   }
 
   init();

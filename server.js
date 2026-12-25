@@ -12,7 +12,10 @@ const PUBLIC_FILES = new Set([
   "/style.css",
   "/script.js",
   "/firebase.js",
-  "/firebase-applet-config.json"
+  "/firebase-applet-config.json",
+  "/manifest.json",
+  "/sw.js",
+  "/offline.html"
 ]);
 
 const MIME_TYPES = {
@@ -29,12 +32,13 @@ const MIME_TYPES = {
   ".ico": "image/x-icon"
 };
 
-function send(res, status, contentType, body, cacheControl = "public, max-age=300") {
+function send(res, status, contentType, body, extraHeaders = {}) {
   res.writeHead(status, {
     "Content-Type": contentType,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Cache-Control": cacheControl
+    "Cache-Control": "no-cache",
+    ...extraHeaders
   });
   res.end(body);
 }
@@ -42,7 +46,7 @@ function send(res, status, contentType, body, cacheControl = "public, max-age=30
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   if (reqMethod !== "GET" && reqMethod !== "HEAD") {
-    send(res, 405, "text/plain; charset=utf-8", "Method Not Allowed", "no-store");
+    send(res, 405, "text/plain; charset=utf-8", "Method Not Allowed", { "Cache-Control": "no-store" });
     return;
   }
 
@@ -50,14 +54,12 @@ const server = http.createServer((req, res) => {
   try {
     pathname = decodeURIComponent(new URL(req.url || "/", "http://localhost").pathname);
   } catch (_) {
-    send(res, 400, "text/plain; charset=utf-8", "Bad Request", "no-store");
+    send(res, 400, "text/plain; charset=utf-8", "Bad Request", { "Cache-Control": "no-store" });
     return;
   }
 
   if (pathname === "/favicon.ico") {
-    res.writeHead(204);
-    res.end();
-    return;
+    pathname = "/assets/icon-192.png";
   }
 
   if (pathname === "/") pathname = "/index.html";
@@ -67,35 +69,54 @@ const server = http.createServer((req, res) => {
     /^\/assets\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|svg)$/i.test(pathname);
 
   if (!PUBLIC_FILES.has(pathname) && !isAllowedAsset) {
-    send(res, 404, "text/plain; charset=utf-8", "Not Found", "no-store");
+    send(res, 404, "text/plain; charset=utf-8", "Not Found", { "Cache-Control": "no-store" });
     return;
   }
 
   const filePath = path.resolve(ROOT, "." + pathname);
   if (!filePath.startsWith(ROOT + path.sep)) {
-    send(res, 403, "text/plain; charset=utf-8", "Forbidden", "no-store");
+    send(res, 403, "text/plain; charset=utf-8", "Forbidden", { "Cache-Control": "no-store" });
     return;
   }
 
   fs.readFile(filePath, (err, data) => {
     if (err) {
-      send(res, err.code === "ENOENT" ? 404 : 500, "text/plain; charset=utf-8", err.code === "ENOENT" ? "Not Found" : "Internal Error", "no-store");
+      send(
+        res,
+        err.code === "ENOENT" ? 404 : 500,
+        "text/plain; charset=utf-8",
+        err.code === "ENOENT" ? "Not Found" : "Internal Error",
+        { "Cache-Control": "no-store" }
+      );
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
-    const mime = MIME_TYPES[ext] || "application/octet-stream";
-    const cache = isAllowedAsset ? "public, max-age=86400" : "no-cache";
+    let mime = MIME_TYPES[ext] || "application/octet-stream";
+    const extraHeaders = {};
+
+    if (pathname === "/manifest.json") {
+      mime = "application/manifest+json; charset=utf-8";
+      extraHeaders["Cache-Control"] = "public, max-age=300";
+    } else if (pathname === "/sw.js") {
+      extraHeaders["Service-Worker-Allowed"] = "/";
+      extraHeaders["Cache-Control"] = "no-cache, no-store, must-revalidate";
+    } else if (isAllowedAsset) {
+      extraHeaders["Cache-Control"] = "public, max-age=86400";
+    } else {
+      extraHeaders["Cache-Control"] = "no-cache";
+    }
+
     if (reqMethod === "HEAD") {
       res.writeHead(200, {
         "Content-Type": mime,
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
-        "Cache-Control": cache
+        ...extraHeaders
       });
       res.end();
       return;
     }
-    send(res, 200, mime, data, cache);
+    send(res, 200, mime, data, extraHeaders);
   });
 });
 
