@@ -1,375 +1,2349 @@
+/* ================================================================
+   RestaurantRate — Core Logic, Rating Engine & Owner Insights
+   ================================================================ */
 
-// RESTAURANT RATE - MAIN JAVASCRIPT
+import {
+  signInWithGoogle,
+  signOutUser,
+  onAuthChange,
+  getStandaloneUrl,
+  upsertRestaurant,
+  publishStarterRestaurant,
+  createDish,
+  updateDish,
+  updateDishStatus,
+  deleteDishDoc,
+  saveReview,
+  deleteReviewDoc,
+  subscribeRestaurants,
+  subscribeRestaurantData
+} from "./firebase.js";
 
-const foods = [
-  {
-    id: 1,
-    name: "Paneer Tikka",
-    category: "Starters",
-    price: 179,
-    description: "Delicious grilled paneer with Indian spices.",
-    image: "https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?w=800"
-  },
-  {
-    id: 2,
-    name: "Butter Chicken",
-    category: "Main Course",
-    price: 249,
-    description: "Creamy and delicious butter chicken curry.",
-    image: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=800"
-  },
-  {
-    id: 3,
-    name: "Chicken Biryani",
-    category: "Biryani",
-    price: 199,
-    description: "Traditional aromatic chicken dum biryani.",
-    image: "https://images.unsplash.com/photo-1563379091339-03246963d96c?w=800"
-  },
-  {
-    id: 4,
-    name: "Chocolate Brownie",
-    category: "Desserts",
-    price: 129,
-    description: "Rich chocolate brownie with a soft centre.",
-    image: "https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=800"
-  },
-  {
-    id: 5,
-    name: "Chicken 65",
-    category: "Starters",
-    price: 189,
-    description: "Spicy and crispy fried chicken.",
-    image: "https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?w=800"
-  },
-  {
-    id: 6,
-    name: "Fresh Juice",
-    category: "Drinks",
-    price: 89,
-    description: "Fresh and refreshing orange juice.",
-    image: "https://images.unsplash.com/photo-1600271886742-f049cd451bba?w=800"
-  },
-  {
-    id: 7,
-    name: "Veg Fried Rice",
-    category: "Main Course",
-    price: 149,
-    description: "Fresh vegetables tossed with fried rice.",
-    image: "https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=800"
-  },
-  {
-    id: 8,
-    name: "Gulab Jamun",
-    category: "Desserts",
-    price: 79,
-    description: "Soft and sweet traditional Indian dessert.",
-    image: "https://images.unsplash.com/photo-1666190092159-2e5c4e8f3a5e?w=800"
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "restaurantRate_v2";
+  const CATEGORIES = ["All", "Starters", "Biryani", "Main Course", "Desserts", "Drinks"];
+
+  let currentUser = null;
+  let cloudRestaurants = {};
+  let unsubRestaurants = null;
+  let unsubActiveData = null;
+  let activeCloudSynced = false;
+  let authFallbackNeeded = false;
+
+  const ASPECTS = [
+    { key: "taste", label: "Taste & Flavor", advice: "Taste-test seasoning consistency before plating and refresh core spice blends." },
+    { key: "temperature", label: "Serving Temp", advice: "Warm plates and tighten handoff time between kitchen pass and table." },
+    { key: "portion", label: "Portion Size", advice: "Standardize ladle/portion weights or review value against price." },
+    { key: "value", label: "Value for Money", advice: "Balance pricing with portion size, garnishes, or side accompaniments." },
+    { key: "presentation", label: "Presentation", advice: "Use consistent plating guides, clean rims, and fresh finishing garnishes." }
+  ];
+
+  const ISSUE_TAGS = [
+    "Too salty",
+    "Too spicy",
+    "Bland / underseasoned",
+    "Too oily",
+    "Served cold",
+    "Small portion",
+    "Overcooked",
+    "Undercooked",
+    "Slow serving",
+    "Overpriced",
+    "Not fresh",
+    "Texture off"
+  ];
+
+  const PRAISE_TAGS = [
+    "Great flavor",
+    "Perfect spice",
+    "Served hot",
+    "Generous portion",
+    "Fresh ingredients",
+    "Great value",
+    "Nice plating"
+  ];
+
+  const STAR_LABELS = {
+    1: "Needs serious improvement",
+    2: "Below expectations — tell us why",
+    3: "Decent, with clear room to improve",
+    4: "Really good dish",
+    5: "Outstanding — keep it on the menu!"
+  };
+
+  const TAG_ADVICE = {
+    "Too salty": "Audit salt measurements in marinades and finishing sauces.",
+    "Too spicy": "Dial back default heat and offer spice level choice at order.",
+    "Bland / underseasoned": "Boost marinade rest time, aromatics, and finishing seasoning.",
+    "Too oily": "Check frying oil temperature and drain thoroughly before serving.",
+    "Served cold": "Shorten pass wait times and pre-warm serving bowls/plates.",
+    "Small portion": "Calibrate portion scoops or pair with a fuller side.",
+    "Overcooked": "Tighten cooking timers to keep texture tender and juicy.",
+    "Undercooked": "Verify internal cook temps during peak service rushes.",
+    "Slow serving": "Prep key bases ahead or rebalance station workload.",
+    "Overpriced": "Review food cost vs perceived value or elevate presentation.",
+    "Not fresh": "Reduce batch prep sizes and rotate ingredients more often.",
+    "Texture off": "Review batter/rice hydration and resting steps before plating."
+  };
+
+  const DEFAULT_MENU = [
+    {
+      id: "dish-1",
+      name: "Paneer Tikka",
+      category: "Starters",
+      price: 179,
+      diet: "veg",
+      description: "Smoky char-grilled cottage cheese skewers marinated in spiced yogurt with mint chutney.",
+      image: "assets/paneer-tikka.jpg"
+    },
+    {
+      id: "dish-2",
+      name: "Butter Chicken",
+      category: "Main Course",
+      price: 249,
+      diet: "non-veg",
+      description: "Velvety tomato-butter curry with tender roasted chicken, served with garlic naan.",
+      image: "assets/butter-chicken.jpg"
+    },
+    {
+      id: "dish-3",
+      name: "Chicken Biryani",
+      category: "Biryani",
+      price: 199,
+      diet: "non-veg",
+      description: "Aromatic Hyderabadi dum biryani layered with saffron rice, crisp onions, and cooling raita.",
+      image: "assets/chicken-biryani.jpg"
+    },
+    {
+      id: "dish-4",
+      name: "Chocolate Brownie",
+      category: "Desserts",
+      price: 129,
+      diet: "veg",
+      description: "Warm dark fudge brownie with a soft molten center and vanilla bean ice cream.",
+      image: "assets/chocolate-brownie.jpg"
+    },
+    {
+      id: "dish-5",
+      name: "Chicken 65",
+      category: "Starters",
+      price: 189,
+      diet: "non-veg",
+      description: "Crispy South Indian spiced chicken bites tossed with curry leaves and green chilies.",
+      image: "assets/chicken-65.jpg"
+    },
+    {
+      id: "dish-6",
+      name: "Fresh Orange Juice",
+      category: "Drinks",
+      price: 89,
+      diet: "veg",
+      description: "Chilled cold-pressed orange juice served over crystal ice with fresh mint.",
+      image: "assets/fresh-juice.jpg"
+    },
+    {
+      id: "dish-7",
+      name: "Veg Fried Rice",
+      category: "Main Course",
+      price: 149,
+      diet: "veg",
+      description: "Wok-tossed basmati rice with crisp bell peppers, sweet carrots, peas, and scallions.",
+      image: "assets/veg-fried-rice.jpg"
+    },
+    {
+      id: "dish-8",
+      name: "Gulab Jamun",
+      category: "Desserts",
+      price: 79,
+      diet: "veg",
+      description: "Golden milk dumplings steeped in warm saffron-cardamom syrup with pistachios.",
+      image: "assets/gulab-jamun.jpg"
+    }
+  ];
+
+  function makeDemoReviews() {
+    const now = Date.now();
+    const hour = 3600 * 1000;
+    const day = 24 * hour;
+    return [
+      {
+        id: "demo-1",
+        dishId: "dish-5",
+        stars: 2,
+        aspects: { taste: 3, temperature: 2, portion: 3, value: 2, presentation: 3 },
+        tags: ["Too oily", "Served cold"],
+        comment: "Flavor idea is good, but pieces came dripping in oil and lukewarm.",
+        reviewerName: "Ananya R.",
+        table: "T4",
+        createdAt: now - 3 * hour,
+        isSample: true
+      },
+      {
+        id: "demo-2",
+        dishId: "dish-5",
+        stars: 2,
+        aspects: { taste: 2, temperature: 2, portion: 3, value: 2, presentation: 3 },
+        tags: ["Too oily", "Too salty", "Served cold"],
+        comment: "A bit soggy instead of crisp and way too salty near the bottom.",
+        reviewerName: "Karthik M.",
+        table: "T7",
+        createdAt: now - 1 * day,
+        isSample: true
+      },
+      {
+        id: "demo-3",
+        dishId: "dish-5",
+        stars: 3,
+        aspects: { taste: 3, temperature: 3, portion: 3, value: 3, presentation: 4 },
+        tags: ["Too oily", "Nice plating"],
+        comment: "Looks great on the plate — just drain excess oil before serving.",
+        reviewerName: "Anonymous",
+        table: "T2",
+        createdAt: now - 2 * day,
+        isSample: true
+      },
+      {
+        id: "demo-4",
+        dishId: "dish-7",
+        stars: 3,
+        aspects: { taste: 2, temperature: 4, portion: 2, value: 3, presentation: 3 },
+        tags: ["Bland / underseasoned", "Small portion"],
+        comment: "Needs stronger wok aroma and a bit more seasoning. Portion felt small for sharing.",
+        reviewerName: "Rohan S.",
+        table: "T9",
+        createdAt: now - 5 * hour,
+        isSample: true
+      },
+      {
+        id: "demo-5",
+        dishId: "dish-7",
+        stars: 2,
+        aspects: { taste: 2, temperature: 3, portion: 2, value: 2, presentation: 3 },
+        tags: ["Bland / underseasoned", "Overcooked"],
+        comment: "Rice grains were slightly mushy and needed soy or garlic punch.",
+        reviewerName: "Meera K.",
+        table: "T1",
+        createdAt: now - 3 * day,
+        isSample: true
+      },
+      {
+        id: "demo-6",
+        dishId: "dish-6",
+        stars: 3,
+        aspects: { taste: 4, temperature: 4, portion: 2, value: 2, presentation: 4 },
+        tags: ["Fresh ingredients", "Small portion", "Overpriced"],
+        comment: "Tastes genuinely fresh, though the glass is mostly ice.",
+        reviewerName: "Vikram D.",
+        table: "T5",
+        createdAt: now - 12 * hour,
+        isSample: true
+      },
+      {
+        id: "demo-7",
+        dishId: "dish-6",
+        stars: 4,
+        aspects: { taste: 4, temperature: 5, portion: 3, value: 3, presentation: 4 },
+        tags: ["Fresh ingredients", "Nice plating"],
+        comment: "Refreshing citrus flavor, maybe reduce the ice slightly.",
+        reviewerName: "Priya N.",
+        table: "T3",
+        createdAt: now - 2 * day,
+        isSample: true
+      },
+      {
+        id: "demo-8",
+        dishId: "dish-1",
+        stars: 5,
+        aspects: { taste: 5, temperature: 5, portion: 4, value: 4, presentation: 5 },
+        tags: ["Great flavor", "Perfect spice", "Served hot", "Nice plating"],
+        comment: "Char and mint chutney were spot on. Easily the best starter we ordered.",
+        reviewerName: "Sneha P.",
+        table: "T6",
+        createdAt: now - 6 * hour,
+        isSample: true
+      },
+      {
+        id: "demo-9",
+        dishId: "dish-1",
+        stars: 4,
+        aspects: { taste: 5, temperature: 4, portion: 4, value: 4, presentation: 4 },
+        tags: ["Great flavor", "Fresh ingredients"],
+        comment: "Soft paneer and balanced smoke.",
+        reviewerName: "Dev T.",
+        table: "T8",
+        createdAt: now - 4 * day,
+        isSample: true
+      },
+      {
+        id: "demo-10",
+        dishId: "dish-2",
+        stars: 5,
+        aspects: { taste: 5, temperature: 5, portion: 5, value: 4, presentation: 5 },
+        tags: ["Great flavor", "Generous portion", "Served hot"],
+        comment: "Rich creamy gravy with zero heaviness. Garlic naan pairing is great.",
+        reviewerName: "Aarav J.",
+        table: "T4",
+        createdAt: now - 8 * hour,
+        isSample: true
+      },
+      {
+        id: "demo-11",
+        dishId: "dish-2",
+        stars: 4,
+        aspects: { taste: 4, temperature: 4, portion: 4, value: 4, presentation: 4 },
+        tags: ["Great flavor", "Served hot"],
+        comment: "Consistently delicious every visit.",
+        reviewerName: "Neha G.",
+        table: "T2",
+        createdAt: now - 3 * day,
+        isSample: true
+      },
+      {
+        id: "demo-12",
+        dishId: "dish-3",
+        stars: 4,
+        aspects: { taste: 5, temperature: 4, portion: 5, value: 5, presentation: 4 },
+        tags: ["Great flavor", "Generous portion", "Great value"],
+        comment: "Fragrant saffron rice and tender chicken. Great portion for the price.",
+        reviewerName: "Harsha V.",
+        table: "T10",
+        createdAt: now - 10 * hour,
+        isSample: true
+      },
+      {
+        id: "demo-13",
+        dishId: "dish-3",
+        stars: 4,
+        aspects: { taste: 4, temperature: 4, portion: 4, value: 4, presentation: 4 },
+        tags: ["Too spicy", "Great flavor"],
+        comment: "Loved the aroma, though spice level ran a little hot for kids.",
+        reviewerName: "Kavya L.",
+        table: "T7",
+        createdAt: now - 5 * day,
+        isSample: true
+      },
+      {
+        id: "demo-14",
+        dishId: "dish-4",
+        stars: 5,
+        aspects: { taste: 5, temperature: 5, portion: 4, value: 5, presentation: 5 },
+        tags: ["Great flavor", "Served hot", "Great value", "Nice plating"],
+        comment: "Molten center with cold ice cream — perfection.",
+        reviewerName: "Divya B.",
+        table: "T6",
+        createdAt: now - 1 * day,
+        isSample: true
+      },
+      {
+        id: "demo-15",
+        dishId: "dish-8",
+        stars: 4,
+        aspects: { taste: 4, temperature: 4, portion: 4, value: 4, presentation: 4 },
+        tags: ["Great flavor", "Fresh ingredients"],
+        comment: "Nice saffron aroma and not overly sweet.",
+        reviewerName: "Suresh P.",
+        table: "T3",
+        createdAt: now - 2 * day,
+        isSample: true
+      }
+    ].map(r => ({ ...r, tags: r.tags.filter(Boolean) }));
   }
-];
 
-const categories = [
-  "All",
-  "Starters",
-  "Biryani",
-  "Main Course",
-  "Desserts",
-  "Drinks"
-];
+  /* =========================== STATE =========================== */
 
-let selectedCategory = "All";
-let userRatings = JSON.parse(
-  localStorage.getItem("restaurantRatings") || "{}"
-);
-
-let scanner = null;
-let scannerRunning = false;
-
-// CATEGORY BUTTONS
-
-function renderCategories() {
-  const container = document.getElementById("categories");
-
-  container.innerHTML = categories.map(category => `
-    <button
-      onclick="filterCategory('${category}')"
-      style="${selectedCategory === category
-        ? 'background:#ffb84d;color:#171717;'
-        : ''}">
-      ${category}
-    </button>
-  `).join("");
-}
-
-function filterCategory(category) {
-  selectedCategory = category;
-  renderCategories();
-  renderMenu();
-}
-
-// FOOD MENU
-
-function renderMenu() {
-  const menu = document.getElementById("menu");
-  const search = document.getElementById("searchInput")
-    .value.toLowerCase();
-
-  const filtered = foods.filter(food => {
-    const matchesCategory =
-      selectedCategory === "All" ||
-      food.category === selectedCategory;
-
-    const matchesSearch =
-      food.name.toLowerCase().includes(search);
-
-    return matchesCategory && matchesSearch;
-  });
-
-  if (filtered.length === 0) {
-    menu.innerHTML = "<p>No food items found.</p>";
-    return;
+  function createInitialState() {
+    const demoId = "spice-garden-01";
+    return {
+      activeRestaurantId: demoId,
+      reviewerPrefs: { name: "", table: "" },
+      restaurants: {
+        [demoId]: {
+          id: demoId,
+          name: "Spice Garden Kitchen",
+          isDemoSeeded: true,
+          foods: DEFAULT_MENU.map(f => ({ ...f })),
+          reviews: makeDemoReviews(),
+          statuses: {}
+        }
+      }
+    };
   }
 
-  menu.innerHTML = filtered.map(food => {
-    const rating = userRatings[food.id] || 0;
-
-    return `
-      <div class="food-card">
-        <img
-          src="${food.image}"
-          alt="${food.name}"
-          loading="lazy"
-          onerror="this.src='https://placehold.co/600x400/171b25/ffffff?text=Food+Image'">
-
-        <div class="food-info">
-          <h3>${food.name}</h3>
-
-          <div class="description">
-            ${food.description}
-          </div>
-
-          <div class="price">
-            ₹${food.price} · ${food.category}
-          </div>
-
-          <div class="rating">
-            Your rating: ${rating ? rating + "/5 ⭐" : "Not rated"}
-          </div>
-
-          <div class="stars">
-            ${[1,2,3,4,5].map(number => `
-              <button
-                onclick="rateFood(${food.id},${number})"
-                style="color:${number <= rating ? '#ffb84d' : '#888'}">
-                ★
-              </button>
-            `).join("")}
-          </div>
-
-          <button
-            class="rate-btn"
-            onclick="submitRating(${food.id})">
-            Submit Rating
-          </button>
-        </div>
-      </div>
-    `;
-  }).join("");
-}
-
-// SELECT RATING
-
-function rateFood(id, value) {
-  userRatings[id] = value;
-
-  localStorage.setItem(
-    "restaurantRatings",
-    JSON.stringify(userRatings)
-  );
-
-  renderMenu();
-}
-
-// SUBMIT RATING
-
-function submitRating(id) {
-  if (!userRatings[id]) {
-    alert("Please select a star rating first!");
-    return;
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.restaurants && parsed.activeRestaurantId) {
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn("Unable to read saved data; starting fresh.", err);
+    }
+    return createInitialState();
   }
 
-  alert(
-    "Thank you! Your " +
-    userRatings[id] +
-    "-star rating has been saved on this device."
-  );
-}
+  let state = loadState();
+  let activeView = "rate";
+  let selectedCategory = "All";
+  let selectedDiet = "all";
+  let actionFilter = "open";
+  let activeTagFilter = "";
+  let editingDishId = null;
 
-// SEARCH
+  // Rating modal draft
+  let modalDishId = null;
+  let draftStars = 0;
+  let draftAspects = {};
+  let draftTags = new Set();
 
-document.getElementById("searchInput")
-  .addEventListener("input", renderMenu);
+  // QR scanner instance
+  let scanner = null;
+  let scannerRunning = false;
 
-// QR CODE GENERATION
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (err) {
+      showToast("Storage full — export a JSON backup to save your data.", "error");
+    }
+  }
 
-document.getElementById("generateQR")
-  .addEventListener("click", function() {
+  function getActiveRestaurant() {
+    let rest = state.restaurants[state.activeRestaurantId];
+    if (!rest) {
+      const firstId = Object.keys(state.restaurants)[0];
+      if (firstId) {
+        state.activeRestaurantId = firstId;
+        rest = state.restaurants[firstId];
+      } else {
+        state = createInitialState();
+        rest = state.restaurants[state.activeRestaurantId];
+        saveState();
+      }
+    }
+    return rest;
+  }
 
-    const name =
-      document.getElementById("restaurantName").value.trim();
+  /* =========================== UTILITIES =========================== */
 
-    const id =
-      document.getElementById("restaurantId").value.trim();
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
 
-    if (!name || !id) {
-      alert("Enter restaurant name and ID!");
-      return;
+  function safeImageUrl(url) {
+    if (!url) return "";
+    const trimmed = String(url).trim();
+    if (/^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
+    try {
+      const parsed = new URL(trimmed, window.location.href);
+      if (parsed.protocol === "https:") {
+        return parsed.href;
+      }
+    } catch (_) {
+      return "";
+    }
+    return "";
+  }
+
+  function slugify(str) {
+    const raw = String(str || "")
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "my-restaurant";
+    return raw.length < 2 ? `${raw}-1` : raw;
+  }
+
+  function formatRelativeTime(timestamp) {
+    const diffMs = Date.now() - Number(timestamp || Date.now());
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return "Just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 30) return `${days}d ago`;
+    return new Date(timestamp).toLocaleDateString();
+  }
+
+  function average(nums) {
+    if (!nums.length) return 0;
+    return nums.reduce((a, b) => a + b, 0) / nums.length;
+  }
+
+  function scoreTone(val) {
+    if (val >= 4.0) return "good";
+    if (val >= 3.2) return "amber";
+    return "warn";
+  }
+
+  function showToast(message, type = "info", actionLabel = "", onAction = null) {
+    const region = document.getElementById("toastRegion");
+    const toast = document.createElement("div");
+    toast.className = `toast ${type}`;
+    const span = document.createElement("span");
+    span.textContent = message;
+    toast.appendChild(span);
+
+    if (actionLabel && typeof onAction === "function") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-action";
+      btn.textContent = actionLabel;
+      btn.addEventListener("click", () => {
+        onAction();
+        toast.remove();
+      });
+      toast.appendChild(btn);
     }
 
-    if (typeof QRCode === "undefined") {
-      alert("QR library not loaded. Check your internet connection.");
-      return;
+    region.appendChild(toast);
+    setTimeout(() => toast.remove(), 4200);
+  }
+
+  function dishInitials(name) {
+    return String(name || "?")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(w => w[0].toUpperCase())
+      .join("");
+  }
+
+  function dishMediaHtml(food, className, fallbackClass) {
+    const src = safeImageUrl(food.image);
+    if (!src) {
+      return `<div class="${fallbackClass}" aria-hidden="true">${escapeHtml(dishInitials(food.name))}</div>`;
+    }
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(food.name)}" class="${className}" loading="lazy" data-fallback-initials="${escapeHtml(dishInitials(food.name))}" data-fallback-class="${fallbackClass}">`;
+  }
+
+  // Global error handler for broken external user-entered images
+  document.addEventListener("error", event => {
+    const img = event.target;
+    if (img && img.tagName === "IMG" && img.dataset.fallbackInitials) {
+      const div = document.createElement("div");
+      div.className = img.dataset.fallbackClass || "food-fallback-art";
+      div.textContent = img.dataset.fallbackInitials;
+      img.replaceWith(div);
+    }
+  }, true);
+
+  /* =========================== ANALYTICS ENGINE =========================== */
+
+  function analyzeRestaurant(rest) {
+    const reviewsByDish = new Map();
+    const overallAspectBuckets = {};
+    ASPECTS.forEach(a => { overallAspectBuckets[a.key] = []; });
+
+    const issueCounts = {};
+    const praiseCounts = {};
+
+    for (const rev of rest.reviews) {
+      if (!reviewsByDish.has(rev.dishId)) reviewsByDish.set(rev.dishId, []);
+      reviewsByDish.get(rev.dishId).push(rev);
+
+      if (rev.aspects) {
+        ASPECTS.forEach(a => {
+          const val = Number(rev.aspects[a.key]);
+          if (val >= 1 && val <= 5) overallAspectBuckets[a.key].push(val);
+        });
+      }
+
+      if (Array.isArray(rev.tags)) {
+        for (const t of new Set(rev.tags)) {
+          if (ISSUE_TAGS.includes(t)) {
+            issueCounts[t] = (issueCounts[t] || 0) + 1;
+          } else if (PRAISE_TAGS.includes(t)) {
+            praiseCounts[t] = (praiseCounts[t] || 0) + 1;
+          }
+        }
+      }
     }
 
-    const qrContainer = document.getElementById("qrcode");
+    const dishStats = rest.foods.map(food => {
+      const list = reviewsByDish.get(food.id) || [];
+      const count = list.length;
+      const avg = count ? average(list.map(r => r.stars)) : null;
 
-    qrContainer.innerHTML = "";
+      const aspectAvg = {};
+      let weakestAspect = null;
+      ASPECTS.forEach(a => {
+        const vals = list
+          .map(r => Number(r.aspects?.[a.key]))
+          .filter(v => v >= 1 && v <= 5);
+        if (vals.length) {
+          aspectAvg[a.key] = average(vals);
+          if (!weakestAspect || aspectAvg[a.key] < weakestAspect.score) {
+            weakestAspect = { key: a.key, label: a.label, score: aspectAvg[a.key], advice: a.advice };
+          }
+        }
+      });
 
-    const qrURL = new URL(window.location.href);
-    qrURL.searchParams.set("restaurant", id);
+      const dishIssueCounts = {};
+      const dishPraiseCounts = {};
+      list.forEach(r => {
+        new Set(r.tags || []).forEach(t => {
+          if (ISSUE_TAGS.includes(t)) dishIssueCounts[t] = (dishIssueCounts[t] || 0) + 1;
+          else if (PRAISE_TAGS.includes(t)) dishPraiseCounts[t] = (dishPraiseCounts[t] || 0) + 1;
+        });
+      });
 
-    new QRCode(qrContainer, {
-      text: qrURL.href,
-      width: 220,
-      height: 220,
-      colorDark: "#000000",
-      colorLight: "#ffffff",
-      correctLevel: QRCode.CorrectLevel.H
+      const topIssues = Object.entries(dishIssueCounts).sort((a, b) => b[1] - a[1]);
+      const topPraises = Object.entries(dishPraiseCounts).sort((a, b) => b[1] - a[1]);
+      const totalIssueMentions = topIssues.reduce((sum, [, c]) => sum + c, 0);
+
+      const needsAttention = count > 0 && (avg < 3.8 || totalIssueMentions >= 2);
+      const isUrgent = count > 0 && (avg < 3.2 || (topIssues[0]?.[1] >= 2 && avg < 3.7));
+      const rawStatus = food.status || rest.statuses?.[food.id] || "open";
+      const hasNewerLowRating = rawStatus === "resolved" && list.some(r => r.stars <= 3 && r.createdAt > (food.updatedAt || 0));
+      const ownerStatus = hasNewerLowRating ? "open" : rawStatus;
+
+      // Urgency score: higher = address first
+      const urgencyScore = count === 0
+        ? -1
+        : (5 - avg) * 2.2 + totalIssueMentions * 0.6 + (weakestAspect && weakestAspect.score < 3.0 ? 1.5 : 0);
+
+      // Build plain-English recommendation from real signals
+      let diagnosis = "";
+      if (count === 0) {
+        diagnosis = "No feedback collected yet. Encourage diners to scan the table QR after trying this dish.";
+      } else if (isUrgent || needsAttention) {
+        const parts = [`Averaging ${avg.toFixed(1)}★ across ${count} review${count > 1 ? "s" : ""}.`];
+        if (topIssues.length) {
+          const topList = topIssues.slice(0, 2).map(([tag, c]) => `"${tag}" (${c}×)`).join(" and ");
+          parts.push(`Diners flagged ${topList}.`);
+        }
+        if (weakestAspect && weakestAspect.score < 3.8) {
+          parts.push(`Lowest kitchen score is ${weakestAspect.label} at ${weakestAspect.score.toFixed(1)}/5.`);
+        }
+        const tip = topIssues.length && TAG_ADVICE[topIssues[0][0]]
+          ? TAG_ADVICE[topIssues[0][0]]
+          : weakestAspect?.advice || "Review recent comments and run a quick kitchen taste test.";
+        parts.push(`Next step: ${tip}`);
+        diagnosis = parts.join(" ");
+      } else {
+        const praise = topPraises.length ? ` Known for "${topPraises[0][0]}".` : "";
+        diagnosis = `Performing well at ${avg.toFixed(1)}★ across ${count} review${count > 1 ? "s" : ""}.${praise} Keep quality consistent and feature it on recommendations.`;
+      }
+
+      return {
+        food,
+        reviews: list,
+        count,
+        avg,
+        aspectAvg,
+        weakestAspect,
+        topIssues,
+        topPraises,
+        totalIssueMentions,
+        needsAttention,
+        isUrgent,
+        ownerStatus,
+        urgencyScore,
+        diagnosis
+      };
     });
 
-    localStorage.setItem("restaurantName", name);
-    localStorage.setItem("restaurantId", id);
+    const overallAspectScores = ASPECTS.map(a => {
+      const vals = overallAspectBuckets[a.key];
+      return {
+        ...a,
+        avg: vals.length ? average(vals) : null,
+        count: vals.length
+      };
+    });
 
-    alert("QR code generated successfully!");
-});
+    const ratedAspects = overallAspectScores.filter(a => a.avg !== null);
+    const weakestOverallAspect = ratedAspects.length
+      ? [...ratedAspects].sort((a, b) => a.avg - b.avg)[0]
+      : null;
 
-// DOWNLOAD QR CODE
+    const overallAvg = rest.reviews.length
+      ? average(rest.reviews.map(r => r.stars))
+      : null;
 
-document.getElementById("downloadQR")
-  .addEventListener("click", function() {
+    const dishesRated = dishStats.filter(d => d.count > 0).length;
+    const dishesNeedingFocus = dishStats.filter(d => d.needsAttention && d.ownerStatus !== "resolved").length;
 
-    const container = document.getElementById("qrcode");
+    return {
+      dishStats,
+      overallAvg,
+      totalReviews: rest.reviews.length,
+      dishesRated,
+      dishesNeedingFocus,
+      overallAspectScores,
+      weakestOverallAspect,
+      topIssues: Object.entries(issueCounts).sort((a, b) => b[1] - a[1]),
+      topPraises: Object.entries(praiseCounts).sort((a, b) => b[1] - a[1])
+    };
+  }
 
-    const qrImage = container.querySelector("img");
-    const qrCanvas = container.querySelector("canvas");
+  /* =========================== NAVIGATION =========================== */
 
-    let imageURL = "";
+  function switchView(viewName) {
+    activeView = viewName;
+    document.querySelectorAll(".view").forEach(v => {
+      v.classList.toggle("active", v.id === `view-${viewName}`);
+    });
+    document.querySelectorAll(".nav-tab, .bottom-tab").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.view === viewName);
+    });
+    if (viewName === "insights") renderInsights();
+    if (viewName === "menu") renderMenuManager();
+    if (viewName === "qr") renderQrView();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
-    if (qrImage && qrImage.src) {
-      imageURL = qrImage.src;
-    } else if (qrCanvas) {
-      imageURL = qrCanvas.toDataURL("image/png");
+  /* =========================== RENDER: HEADER & BADGES =========================== */
+
+  function renderHeaderAndBadges() {
+    const rest = getActiveRestaurant();
+    const analysis = analyzeRestaurant(rest);
+
+    document.getElementById("headerRestaurantName").textContent = rest.name;
+    document.getElementById("heroRestaurantSubtitle").textContent = `${rest.name} · Table Feedback`;
+    document.getElementById("insightsRestaurantName").textContent = rest.name;
+    document.getElementById("menuMgrRestaurantName").textContent = rest.name;
+
+    const count = analysis.dishesNeedingFocus;
+    ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
+      const badge = document.getElementById(id);
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+    });
+
+    document.getElementById("heroAvgRating").textContent =
+      analysis.overallAvg !== null ? `${analysis.overallAvg.toFixed(1)}★` : "—";
+    document.getElementById("heroTotalReviews").textContent = String(analysis.totalReviews);
+    document.getElementById("heroNeedsWork").textContent = String(count);
+  }
+
+  /* =========================== RENDER: RATE FOOD (DINER) =========================== */
+
+  function renderCategories() {
+    const strip = document.getElementById("categories");
+    strip.innerHTML = CATEGORIES.map(cat => `
+      <button type="button" class="cat-chip ${selectedCategory === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">
+        ${escapeHtml(cat)}
+      </button>
+    `).join("");
+  }
+
+  function renderMenu() {
+    const rest = getActiveRestaurant();
+    const analysis = analyzeRestaurant(rest);
+    const statMap = new Map(analysis.dishStats.map(d => [d.food.id, d]));
+
+    const query = document.getElementById("searchInput").value.trim().toLowerCase();
+    const sortBy = document.getElementById("sortSelect").value;
+
+    let items = rest.foods.filter(food => {
+      const matchCat = selectedCategory === "All" || food.category === selectedCategory;
+      const matchDiet = selectedDiet === "all" || food.diet === selectedDiet;
+      const matchQuery = !query ||
+        food.name.toLowerCase().includes(query) ||
+        (food.description || "").toLowerCase().includes(query) ||
+        food.category.toLowerCase().includes(query);
+      return matchCat && matchDiet && matchQuery;
+    });
+
+    if (sortBy === "highest") {
+      items = [...items].sort((a, b) => (statMap.get(b.id)?.avg ?? -1) - (statMap.get(a.id)?.avg ?? -1));
+    } else if (sortBy === "lowest") {
+      items = [...items].sort((a, b) => (statMap.get(b.id)?.urgencyScore ?? -1) - (statMap.get(a.id)?.urgencyScore ?? -1));
+    } else if (sortBy === "price-asc") {
+      items = [...items].sort((a, b) => a.price - b.price);
+    } else if (sortBy === "price-desc") {
+      items = [...items].sort((a, b) => b.price - a.price);
     }
 
-    if (!imageURL) {
-      alert("Generate a QR code first!");
+    document.getElementById("menuResultCount").textContent = `(${items.length})`;
+    const grid = document.getElementById("menuGrid");
+
+    if (!items.length) {
+      grid.innerHTML = `
+        <div class="empty-state">
+          <strong>No matching dishes found</strong>
+          Try clearing filters or use "Rate an unlisted dish" to add what you ate.
+        </div>`;
       return;
     }
 
+    grid.innerHTML = items.map(food => {
+      const stat = statMap.get(food.id);
+      const hasReviews = stat && stat.count > 0;
+      const avgLabel = hasReviews ? stat.avg.toFixed(1) : "New";
+      const overlayWarn = hasReviews && stat.avg < 3.4 ? "status-warn" : "";
+
+      let signalClass = "";
+      let signalText = "Be the first to share feedback";
+      let signalCount = "";
+      if (hasReviews) {
+        signalCount = `${stat.count} review${stat.count > 1 ? "s" : ""}`;
+        if (stat.needsAttention && stat.topIssues.length) {
+          signalClass = "is-warn";
+          signalText = `Focus: ${stat.topIssues[0][0]}`;
+        } else if (stat.topPraises.length) {
+          signalClass = "is-good";
+          signalText = `Loved for: ${stat.topPraises[0][0]}`;
+        } else {
+          signalText = `Avg ${stat.avg.toFixed(1)} out of 5`;
+        }
+      }
+
+      const lastUserReview = [...(stat?.reviews || [])]
+        .filter(r => !r.isSample)
+        .sort((a, b) => b.createdAt - a.createdAt)[0];
+      const prefillStars = lastUserReview ? lastUserReview.stars : 0;
+
+      return `
+        <article class="food-card" data-dish-id="${escapeHtml(food.id)}">
+          <div class="food-media">
+            ${dishMediaHtml(food, "", "food-fallback-art")}
+            <span class="diet-badge ${food.diet === "non-veg" ? "non-veg" : ""}" title="${food.diet === "non-veg" ? "Non-Vegetarian" : "Vegetarian"}"></span>
+            <span class="rating-overlay ${overlayWarn}">
+              <span class="star-icon" aria-hidden="true">★</span>
+              <span>${escapeHtml(avgLabel)}</span>
+            </span>
+          </div>
+          <div class="food-body">
+            <div class="food-top-row">
+              <div>
+                <h3>${escapeHtml(food.name)}</h3>
+                <p class="food-cat-label">${escapeHtml(food.category)}${lastUserReview ? ` · You rated ${lastUserReview.stars}★` : ""}</p>
+              </div>
+              <span class="food-price">₹${Number(food.price) || 0}</span>
+            </div>
+            <p class="food-desc">${escapeHtml(food.description || "Share how this dish tasted so the kitchen can keep improving.")}</p>
+            <div class="food-signal ${signalClass}">
+              <span>${escapeHtml(signalText)}</span>
+              ${signalCount ? `<span class="food-signal-count">${escapeHtml(signalCount)}</span>` : ""}
+            </div>
+            <div class="card-rate-row">
+              <div class="inline-stars" aria-label="Quick star rating for ${escapeHtml(food.name)}">
+                ${[1, 2, 3, 4, 5].map(n => `
+                  <button type="button" class="inline-star-btn ${n <= prefillStars ? "filled" : ""}" data-quick-rate="${escapeHtml(food.id)}" data-stars="${n}" aria-label="Rate ${escapeHtml(food.name)} ${n} out of 5">★</button>
+                `).join("")}
+              </div>
+              <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${lastUserReview ? "Rate again" : "Rate dish"}</button>
+            </div>
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  /* =========================== RATING MODAL =========================== */
+
+  function openRatingModal(dishId, initialStars = 0) {
+    const rest = getActiveRestaurant();
+    const food = rest.foods.find(f => f.id === dishId);
+    if (!food) return;
+
+    modalDishId = dishId;
+    draftStars = initialStars;
+    draftAspects = {};
+    draftTags = new Set();
+
+    document.getElementById("ratingModalTitle").textContent = food.name;
+    document.getElementById("ratingModalCategory").textContent = `${food.category} · ${food.diet === "non-veg" ? "Non-Veg" : "Veg"}`;
+    document.getElementById("ratingModalPrice").textContent = food.price ? `₹${food.price}` : "Price unlisted";
+
+    const imgEl = document.getElementById("ratingModalImg");
+    const src = safeImageUrl(food.image);
+    if (src) {
+      imgEl.src = src;
+      imgEl.alt = food.name;
+      imgEl.style.display = "block";
+    } else {
+      imgEl.style.display = "none";
+    }
+
+    document.getElementById("reviewComment").value = "";
+    document.getElementById("reviewerName").value = state.reviewerPrefs?.name || "";
+    document.getElementById("reviewerTable").value = state.reviewerPrefs?.table || "";
+
+    renderModalControls();
+    const modal = document.getElementById("ratingModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeRatingModal() {
+    const modal = document.getElementById("ratingModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+    modalDishId = null;
+  }
+
+  function renderModalControls() {
+    const starPicker = document.getElementById("overallStarPicker");
+    starPicker.innerHTML = [1, 2, 3, 4, 5].map(n => `
+      <button type="button" class="big-star-btn ${n <= draftStars ? "active" : ""}" data-modal-star="${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>
+    `).join("");
+
+    document.getElementById("overallStarCaption").textContent =
+      draftStars ? `${draftStars}/5 — ${STAR_LABELS[draftStars]}` : "Tap a star to rate this dish";
+
+    const commentInput = document.getElementById("reviewComment");
+    if (draftStars && draftStars <= 3) {
+      commentInput.placeholder = "What felt off? (e.g. seasoning, temperature, portion size, cook level)";
+    } else {
+      commentInput.placeholder = "e.g. Great aroma, just reduce the oil or keep it slightly warmer.";
+    }
+
+    const aspectContainer = document.getElementById("aspectPickers");
+    aspectContainer.innerHTML = ASPECTS.map(a => {
+      const selected = draftAspects[a.key] || 0;
+      return `
+        <div class="aspect-row">
+          <span class="aspect-row-label">${escapeHtml(a.label)}</span>
+          <div class="aspect-num-group">
+            ${[1, 2, 3, 4, 5].map(n => {
+              let cls = "";
+              if (selected === n) cls = n <= 2 ? "active-low" : n === 3 ? "active-mid" : "active-high";
+              return `<button type="button" class="aspect-num-btn ${cls}" data-aspect="${a.key}" data-val="${n}" aria-label="${escapeHtml(a.label)} ${n} out of 5">${n}</button>`;
+            }).join("")}
+          </div>
+        </div>`;
+    }).join("");
+
+    document.getElementById("issueTagPicker").innerHTML = ISSUE_TAGS.map(tag => `
+      <button type="button" class="tag-chip issue ${draftTags.has(tag) ? "selected" : ""}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>
+    `).join("");
+
+    document.getElementById("praiseTagPicker").innerHTML = PRAISE_TAGS.map(tag => `
+      <button type="button" class="tag-chip praise ${draftTags.has(tag) ? "selected" : ""}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>
+    `).join("");
+  }
+
+  async function handleRatingSubmit(event) {
+    event.preventDefault();
+    if (!modalDishId) return;
+    if (!draftStars) {
+      showToast("Please select an overall star rating first.", "error");
+      return;
+    }
+
+    const rest = getActiveRestaurant();
+    const dish = rest.foods.find(f => f.id === modalDishId);
+    const reviewerName = document.getElementById("reviewerName").value.trim();
+    const reviewerTable = document.getElementById("reviewerTable").value.trim();
+    const comment = document.getElementById("reviewComment").value.trim();
+
+    state.reviewerPrefs = { name: reviewerName, table: reviewerTable };
+    const cleanAspects = {};
+    Object.entries(draftAspects).forEach(([k, v]) => {
+      const n = Number(v);
+      if (Number.isInteger(n) && n >= 1 && n <= 5) cleanAspects[k] = n;
+    });
+
+    if (currentUser && activeCloudSynced && cloudRestaurants[rest.id]) {
+      try {
+        const safeAlias = reviewerName || (currentUser.displayName && !currentUser.displayName.includes("@") ? currentUser.displayName : "Anonymous");
+        await saveReview(rest.id, modalDishId, draftStars, comment, {
+          aspects: cleanAspects,
+          tags: Array.from(draftTags),
+          reviewerName: safeAlias,
+          table: reviewerTable
+        });
+        saveState();
+        closeRatingModal();
+        showToast(
+          `Synced ${draftStars}★ feedback for ${dish?.name || "this dish"}!`,
+          "success",
+          "View Insights",
+          () => switchView("insights")
+        );
+        return;
+      } catch (err) {
+        console.error(err);
+        showToast("Could not sync to cloud — saved locally instead.", "error");
+      }
+    }
+
+    const review = {
+      id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      dishId: modalDishId,
+      stars: draftStars,
+      aspects: cleanAspects,
+      tags: Array.from(draftTags),
+      comment,
+      reviewerName: reviewerName || "Anonymous",
+      table: reviewerTable,
+      createdAt: Date.now(),
+      isSample: false
+    };
+
+    rest.reviews.unshift(review);
+    saveState();
+    closeRatingModal();
+    renderHeaderAndBadges();
+    renderMenu();
+    if (activeView === "insights") renderInsights();
+
+    showToast(
+      `Thanks! ${draftStars}★ feedback saved for ${dish?.name || "this dish"}.`,
+      "success",
+      "View Insights",
+      () => switchView("insights")
+    );
+  }
+
+  /* =========================== UNLISTED DISH MODAL =========================== */
+
+  function openCustomDishModal() {
+    document.getElementById("customDishForm").reset();
+    const modal = document.getElementById("customDishModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    document.getElementById("customDishName").focus();
+  }
+
+  function closeCustomDishModal() {
+    const modal = document.getElementById("customDishModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+
+  async function handleCustomDishSubmit(event) {
+    event.preventDefault();
+    const name = document.getElementById("customDishName").value.trim();
+    if (!name) return;
+
+    const category = document.getElementById("customDishCategory").value;
+    const price = Math.max(0, Number(document.getElementById("customDishPrice").value) || 0);
+    const diet = document.querySelector('input[name="customDiet"]:checked')?.value || "veg";
+
+    const rest = getActiveRestaurant();
+    const cloudRest = cloudRestaurants[rest.id];
+    if (currentUser && activeCloudSynced && cloudRest) {
+      try {
+        const created = await createDish(cloudRest, {
+          name,
+          category,
+          price,
+          diet,
+          description: "Added by diner during feedback.",
+          image: ""
+        });
+        if (!rest.foods.some(f => f.id === created.id)) {
+          rest.foods.unshift(created);
+        }
+        closeCustomDishModal();
+        renderMenu();
+        openRatingModal(created.id, 0);
+        return;
+      } catch (err) {
+        console.error(err);
+        showToast("Could not add dish to cloud — saving locally.", "error");
+      }
+    }
+
+    const newDish = {
+      id: `dish-${Date.now()}`,
+      name,
+      category,
+      price,
+      diet,
+      description: "Added by diner during feedback.",
+      image: ""
+    };
+
+    rest.foods.unshift(newDish);
+    saveState();
+    closeCustomDishModal();
+    renderMenu();
+    openRatingModal(newDish.id, 0);
+  }
+
+  /* =========================== RENDER: OWNER INSIGHTS =========================== */
+
+  function renderInsights() {
+    const rest = getActiveRestaurant();
+    const analysis = analyzeRestaurant(rest);
+
+    // Sample banner
+    const hasSample = rest.reviews.some(r => r.isSample);
+    document.getElementById("sampleDataBanner").hidden = !hasSample;
+
+    // KPIs
+    document.getElementById("kpiOverall").textContent =
+      analysis.overallAvg !== null ? analysis.overallAvg.toFixed(1) : "—";
+    document.getElementById("kpiOverallStatus").textContent =
+      analysis.overallAvg === null
+        ? "No reviews yet"
+        : analysis.overallAvg >= 4.2
+          ? "Strong customer satisfaction"
+          : analysis.overallAvg >= 3.5
+            ? "Good, targeted improvements ready"
+            : "Needs immediate kitchen focus";
+
+    document.getElementById("kpiTotalReviews").textContent = String(analysis.totalReviews);
+    document.getElementById("kpiDishesCovered").textContent =
+      `${analysis.dishesRated} of ${rest.foods.length} dishes rated`;
+    document.getElementById("kpiNeedsAttention").textContent = String(analysis.dishesNeedingFocus);
+
+    if (analysis.weakestOverallAspect) {
+      document.getElementById("kpiWeakestAspect").textContent = analysis.weakestOverallAspect.label;
+      document.getElementById("kpiWeakestScore").textContent =
+        `${analysis.weakestOverallAspect.avg.toFixed(1)} / 5.0 average across ${analysis.weakestOverallAspect.count} ratings`;
+    } else {
+      document.getElementById("kpiWeakestAspect").textContent = "—";
+      document.getElementById("kpiWeakestScore").textContent = "Rate dish aspects to pinpoint";
+    }
+
+    // Aspect bars
+    const aspectContainer = document.getElementById("aspectBars");
+    aspectContainer.innerHTML = analysis.overallAspectScores.map(a => {
+      if (a.avg === null) {
+        return `
+          <div class="bar-row">
+            <div class="bar-label-line">
+              <span class="bar-label-name">${escapeHtml(a.label)}</span>
+              <span class="bar-label-val" style="color:var(--text-muted)">No data</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:0%"></div></div>
+          </div>`;
+      }
+      const tone = scoreTone(a.avg);
+      const pct = Math.max(4, Math.round((a.avg / 5) * 100));
+      return `
+        <div class="bar-row">
+          <div class="bar-label-line">
+            <span class="bar-label-name">${escapeHtml(a.label)}</span>
+            <span class="bar-label-val ${tone}">${a.avg.toFixed(1)} / 5</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill ${tone}" style="width:${pct}%"></div></div>
+        </div>`;
+    }).join("");
+
+    const takeaway = document.getElementById("aspectTakeaway");
+    if (analysis.weakestOverallAspect) {
+      const w = analysis.weakestOverallAspect;
+      takeaway.innerHTML = `<strong>Top kitchen opportunity:</strong> ${escapeHtml(w.label)} (${w.avg.toFixed(1)}/5). ${escapeHtml(w.advice)}`;
+    } else {
+      takeaway.textContent = "As diners submit optional aspect scores, your weakest kitchen area will appear here.";
+    }
+
+    // Tag breakdown bars
+    renderTagBarList("topIssueTags", analysis.topIssues, "warn", "No issue tags reported yet.");
+    renderTagBarList("topPraiseTags", analysis.topPraises, "good", "No praise tags yet.");
+
+    // Priority action plan
+    renderPriorityList(analysis);
+
+    // Performance table
+    renderPerfTable(analysis);
+
+    // Feedback feed
+    populateFeedDishFilter(rest);
+    renderFeedbackFeed(rest);
+  }
+
+  function renderTagBarList(elId, entries, tone, emptyMsg) {
+    const el = document.getElementById(elId);
+    if (!entries.length) {
+      el.innerHTML = `<p style="font-size:13px;color:var(--text-muted)">${escapeHtml(emptyMsg)}</p>`;
+      return;
+    }
+    const maxVal = entries[0][1];
+    el.innerHTML = entries.slice(0, 5).map(([tag, count]) => {
+      const pct = Math.max(12, Math.round((count / maxVal) * 100));
+      return `
+        <button type="button" class="bar-row-btn" data-filter-tag="${escapeHtml(tag)}">
+          <div class="bar-label-line">
+            <span class="bar-label-name">${escapeHtml(tag)}</span>
+            <span class="bar-label-val ${tone}">${count}×</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill ${tone}" style="width:${pct}%"></div></div>
+        </button>`;
+    }).join("");
+  }
+
+  function renderPriorityList(analysis) {
+    const container = document.getElementById("priorityList");
+    let items = [...analysis.dishStats].sort((a, b) => b.urgencyScore - a.urgencyScore);
+
+    if (actionFilter === "open") {
+      items = items.filter(d => d.needsAttention && d.ownerStatus !== "resolved");
+    } else if (actionFilter === "resolved") {
+      items = items.filter(d => d.ownerStatus === "resolved");
+    }
+
+    if (!items.length) {
+      const emptyText = actionFilter === "open"
+        ? "No urgent improvement items right now! All rated dishes are performing well or marked resolved."
+        : actionFilter === "resolved"
+          ? "No dishes marked resolved yet."
+          : "No dishes in menu yet.";
+      container.innerHTML = `<div class="empty-state"><strong>All clear</strong>${escapeHtml(emptyText)}</div>`;
+      return;
+    }
+
+    container.innerHTML = items.map(d => {
+      let badgeCls = "none";
+      let badgeLabel = "No data";
+      if (d.ownerStatus === "resolved") {
+        badgeCls = "resolved";
+        badgeLabel = "Resolved";
+      } else if (d.ownerStatus === "progress") {
+        badgeCls = "progress";
+        badgeLabel = "In Progress";
+      } else if (d.isUrgent) {
+        badgeCls = "urgent";
+        badgeLabel = "Urgent Fix";
+      } else if (d.needsAttention) {
+        badgeCls = "watch";
+        badgeLabel = "Watch";
+      } else if (d.count > 0) {
+        badgeCls = "strong";
+        badgeLabel = "Strong";
+      }
+
+      const tagsHtml = [
+        ...d.topIssues.slice(0, 3).map(([t, c]) => `<span class="micro-tag issue">${escapeHtml(t)} · ${c}</span>`),
+        ...d.topPraises.slice(0, 2).map(([t, c]) => `<span class="micro-tag praise">${escapeHtml(t)} · ${c}</span>`)
+      ].join("");
+
+      const actionButtons = d.count > 0 ? `
+        <div class="priority-actions">
+          ${d.ownerStatus !== "progress" && d.ownerStatus !== "resolved"
+            ? `<button type="button" class="btn btn-sm btn-secondary" data-set-status="${escapeHtml(d.food.id)}" data-status="progress">Mark In Progress</button>`
+            : ""}
+          ${d.ownerStatus !== "resolved"
+            ? `<button type="button" class="btn btn-sm btn-primary" data-set-status="${escapeHtml(d.food.id)}" data-status="resolved">Mark Resolved</button>`
+            : `<button type="button" class="btn btn-sm btn-secondary" data-set-status="${escapeHtml(d.food.id)}" data-status="open">Reopen</button>`}
+          <button type="button" class="link-btn" data-jump-reviews="${escapeHtml(d.food.id)}">View ${d.count} review${d.count > 1 ? "s" : ""} →</button>
+        </div>` : "";
+
+      return `
+        <article class="priority-item">
+          ${dishMediaHtml(d.food, "priority-thumb", "priority-thumb-fallback")}
+          <div>
+            <div class="priority-head">
+              <span class="priority-title">${escapeHtml(d.food.name)} <span style="font-family:var(--font-sans);font-size:13px;font-weight:500;color:var(--text-muted)">· ${d.avg !== null ? `${d.avg.toFixed(1)}★` : "Unrated"}</span></span>
+              <span class="status-pill ${badgeCls}">${escapeHtml(badgeLabel)}</span>
+            </div>
+            <p class="priority-diagnosis">${escapeHtml(d.diagnosis)}</p>
+            ${tagsHtml ? `<div class="priority-meta-row">${tagsHtml}</div>` : ""}
+            ${actionButtons}
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  function renderPerfTable(analysis) {
+    const sortKey = document.getElementById("perfSortSelect").value;
+    let rows = [...analysis.dishStats];
+
+    if (sortKey === "worst") {
+      rows.sort((a, b) => (a.avg ?? 99) - (b.avg ?? 99));
+    } else if (sortKey === "best") {
+      rows.sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1));
+    } else if (sortKey === "reviews") {
+      rows.sort((a, b) => b.count - a.count);
+    } else {
+      rows.sort((a, b) => a.food.name.localeCompare(b.food.name));
+    }
+
+    const tbody = document.getElementById("perfTableBody");
+    tbody.innerHTML = rows.map(d => {
+      const topTag = d.topIssues[0]
+        ? `<span class="micro-tag issue">${escapeHtml(d.topIssues[0][0])} (${d.topIssues[0][1]})</span>`
+        : d.topPraises[0]
+          ? `<span class="micro-tag praise">${escapeHtml(d.topPraises[0][0])} (${d.topPraises[0][1]})</span>`
+          : "—";
+      const statusCls = d.ownerStatus === "resolved"
+        ? "resolved"
+        : d.isUrgent
+          ? "urgent"
+          : d.needsAttention
+            ? "watch"
+            : d.count > 0
+              ? "strong"
+              : "none";
+      const statusLabel = d.ownerStatus === "resolved"
+        ? "Resolved"
+        : d.isUrgent
+          ? "Urgent"
+          : d.needsAttention
+            ? "Improve"
+            : d.count > 0
+              ? "Strong"
+              : "Unrated";
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(d.food.name)}</strong></td>
+          <td>${escapeHtml(d.food.category)}</td>
+          <td class="perf-rating-cell">${d.avg !== null ? `${d.avg.toFixed(1)}★` : "—"}</td>
+          <td>${d.count}</td>
+          <td>${d.weakestAspect ? `${escapeHtml(d.weakestAspect.label)} (${d.weakestAspect.score.toFixed(1)})` : "—"}</td>
+          <td>${topTag}</td>
+          <td><span class="status-pill ${statusCls}">${escapeHtml(statusLabel)}</span></td>
+        </tr>`;
+    }).join("");
+  }
+
+  function populateFeedDishFilter(rest) {
+    const select = document.getElementById("feedDishFilter");
+    const prev = select.value || "all";
+    select.innerHTML = `<option value="all">All dishes</option>` +
+      rest.foods.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join("");
+    if (prev === "all" || rest.foods.some(f => f.id === prev)) {
+      select.value = prev;
+    }
+  }
+
+  function renderFeedbackFeed(rest) {
+    const dishFilter = document.getElementById("feedDishFilter").value;
+    const sentiment = document.getElementById("feedSentimentFilter").value;
+    const foodMap = new Map(rest.foods.map(f => [f.id, f]));
+
+    const tagBar = document.getElementById("activeTagFilterBar");
+    if (activeTagFilter) {
+      tagBar.hidden = false;
+      document.getElementById("activeTagFilterLabel").textContent = activeTagFilter;
+    } else {
+      tagBar.hidden = true;
+    }
+
+    const filtered = [...rest.reviews]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .filter(r => {
+        if (dishFilter !== "all" && r.dishId !== dishFilter) return false;
+        if (sentiment === "needs-work" && r.stars > 3) return false;
+        if (sentiment === "praise" && r.stars < 4) return false;
+        if (activeTagFilter && !(r.tags || []).includes(activeTagFilter)) return false;
+        return true;
+      });
+
+    const feed = document.getElementById("feedbackFeed");
+    if (!filtered.length) {
+      feed.innerHTML = `<div class="empty-state"><strong>No matching reviews</strong>Adjust filters above or collect more diner ratings.</div>`;
+      return;
+    }
+
+    feed.innerHTML = filtered.map(r => {
+      const dishName = foodMap.get(r.dishId)?.name || "Removed dish";
+      const badgeCls = r.stars <= 2 ? "low" : r.stars === 3 ? "mid" : "high";
+      const tagsHtml = (r.tags || []).map(t => {
+        const cls = ISSUE_TAGS.includes(t) ? "issue" : "praise";
+        return `<span class="micro-tag ${cls}">${escapeHtml(t)}</span>`;
+      }).join("");
+
+      const aspectsHtml = r.aspects
+        ? ASPECTS
+            .filter(a => Number(r.aspects[a.key]) >= 1)
+            .map(a => `<span>${escapeHtml(a.label)}: <strong>${Number(r.aspects[a.key])}/5</strong></span>`)
+            .join("")
+        : "";
+
+      const metaParts = [
+        escapeHtml(r.reviewerName || "Anonymous"),
+        r.table ? `Table ${escapeHtml(r.table)}` : "",
+        formatRelativeTime(r.createdAt),
+        r.isSample ? "Sample" : ""
+      ].filter(Boolean).join(" · ");
+
+      return `
+        <article class="review-card">
+          <div class="review-head">
+            <div>
+              <div class="review-dish-name">${escapeHtml(dishName)}</div>
+              <div class="review-byline">${metaParts}</div>
+            </div>
+            <span class="review-stars-badge ${badgeCls}">${r.stars}/5 ★</span>
+          </div>
+          ${r.comment ? `<p class="review-comment">“${escapeHtml(r.comment)}”</p>` : ""}
+          ${tagsHtml ? `<div class="priority-meta-row" style="margin-bottom:6px">${tagsHtml}</div>` : ""}
+          ${aspectsHtml ? `<div class="review-aspects">${aspectsHtml}</div>` : ""}
+          <div class="review-footer">
+            <span style="font-size:12px;color:var(--text-muted)">${r.stars <= 3 ? "Actionable feedback" : "Positive highlight"}</span>
+            <button type="button" class="btn-danger-ghost" data-delete-review="${escapeHtml(r.id)}">Remove</button>
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  /* =========================== EXPORT REPORTS =========================== */
+
+  function downloadBlob(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-
-    link.href = imageURL;
-    link.download = "RestaurantRate-QR.png";
-
+    link.href = url;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();
-});
+    URL.revokeObjectURL(url);
+  }
 
-// QR SCANNER
+  function exportCsv() {
+    const rest = getActiveRestaurant();
+    const foodMap = new Map(rest.foods.map(f => [f.id, f]));
+    const headers = [
+      "Restaurant", "Dish", "Category", "Overall Stars",
+      "Taste", "Serving Temp", "Portion Size", "Value", "Presentation",
+      "Tags", "Comment", "Reviewer", "Table", "Date", "Sample"
+    ];
 
-document.getElementById("startScanner")
-  .addEventListener("click", async function() {
+    const csvCell = val => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = rest.reviews.map(r => {
+      const f = foodMap.get(r.dishId);
+      return [
+        rest.name,
+        f?.name || "Removed dish",
+        f?.category || "",
+        r.stars,
+        r.aspects?.taste ?? "",
+        r.aspects?.temperature ?? "",
+        r.aspects?.portion ?? "",
+        r.aspects?.value ?? "",
+        r.aspects?.presentation ?? "",
+        (r.tags || []).join("; "),
+        r.comment || "",
+        r.reviewerName || "Anonymous",
+        r.table || "",
+        new Date(r.createdAt).toISOString(),
+        r.isSample ? "Yes" : "No"
+      ].map(csvCell).join(",");
+    });
 
+    downloadBlob([headers.map(csvCell).join(","), ...rows].join("\n"), `${rest.id}-feedback.csv`, "text/csv;charset=utf-8");
+    showToast("CSV feedback report downloaded.", "success");
+  }
+
+  function exportJson() {
+    const rest = getActiveRestaurant();
+    downloadBlob(JSON.stringify(rest, null, 2), `${rest.id}-backup.json`, "application/json");
+    showToast("JSON backup downloaded.", "success");
+  }
+
+  /* =========================== MENU MANAGER =========================== */
+
+  function renderMenuManager() {
+    const rest = getActiveRestaurant();
+    document.getElementById("menuMgrCount").textContent = String(rest.foods.length);
+    const list = document.getElementById("menuMgrList");
+
+    if (!rest.foods.length) {
+      list.innerHTML = `<div class="empty-state"><strong>Your menu is empty</strong>Add dishes using the form so diners can start rating.</div>`;
+      return;
+    }
+
+    list.innerHTML = rest.foods.map(f => {
+      const revCount = rest.reviews.filter(r => r.dishId === f.id).length;
+      return `
+        <div class="mgr-row">
+          <div class="mgr-row-info">
+            ${dishMediaHtml(f, "mgr-thumb", "mgr-thumb-fallback")}
+            <div style="min-width:0">
+              <div class="mgr-title">${escapeHtml(f.name)}</div>
+              <div class="mgr-sub">${escapeHtml(f.category)} · ₹${f.price} · ${f.diet === "non-veg" ? "Non-Veg" : "Veg"} · ${revCount} review${revCount === 1 ? "" : "s"}</div>
+            </div>
+          </div>
+          <div class="mgr-actions">
+            <button type="button" class="btn btn-sm btn-ghost" data-edit-dish="${escapeHtml(f.id)}">Edit</button>
+            <button type="button" class="btn-danger-ghost" data-delete-dish="${escapeHtml(f.id)}">Delete</button>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  function resetDishForm() {
+    editingDishId = null;
+    document.getElementById("dishForm").reset();
+    document.getElementById("editDishId").value = "";
+    document.getElementById("dishFormTitle").textContent = "Add New Dish";
+    document.getElementById("dishSubmitBtn").textContent = "Add Dish to Menu";
+    document.getElementById("cancelEditDishBtn").hidden = true;
+  }
+
+  async function handleDishFormSubmit(event) {
+    event.preventDefault();
+    const rest = getActiveRestaurant();
+    const name = document.getElementById("dishNameInput").value.trim();
+    const category = document.getElementById("dishCategoryInput").value;
+    const price = Math.max(1, Number(document.getElementById("dishPriceInput").value) || 0);
+    const diet = document.querySelector('input[name="dishDiet"]:checked')?.value || "veg";
+    const description = document.getElementById("dishDescInput").value.trim();
+    const rawImg = document.getElementById("dishImageInput").value.trim();
+    const image = rawImg ? safeImageUrl(rawImg) : "";
+
+    if (!name) return;
+
+    const cloudRest = cloudRestaurants[rest.id];
+    const isCloudOwner = Boolean(currentUser && activeCloudSynced && cloudRest && cloudRest.ownerId === currentUser.uid);
+
+    if (editingDishId) {
+      const target = rest.foods.find(f => f.id === editingDishId);
+      if (target) {
+        if (isCloudOwner) {
+          try {
+            await updateDish(target, {
+              name,
+              category,
+              price,
+              diet,
+              description,
+              image: rawImg ? image : target.image
+            });
+            showToast(`Updated "${name}" in cloud.`, "success");
+            resetDishForm();
+            return;
+          } catch (err) {
+            console.error(err);
+            showToast("Cloud update failed — check permissions.", "error");
+            return;
+          }
+        }
+        target.name = name;
+        target.category = category;
+        target.price = price;
+        target.diet = diet;
+        target.description = description;
+        if (rawImg) target.image = image;
+        showToast(`Updated "${name}".`, "success");
+      }
+    } else {
+      if (isCloudOwner) {
+        try {
+          await createDish(cloudRest, { name, category, price, diet, description, image });
+          showToast(`Added "${name}" to cloud menu.`, "success");
+          resetDishForm();
+          return;
+        } catch (err) {
+          console.error(err);
+          showToast("Cloud add failed — check permissions.", "error");
+          return;
+        }
+      }
+      rest.foods.push({
+        id: `dish-${Date.now()}`,
+        name,
+        category,
+        price,
+        diet,
+        description,
+        image
+      });
+      showToast(`Added "${name}" to the menu.`, "success");
+    }
+
+    saveState();
+    resetDishForm();
+    renderMenuManager();
+    renderMenu();
+    renderHeaderAndBadges();
+  }
+
+  /* =========================== QR CODE & SCANNER =========================== */
+
+  function buildRestaurantLink(restId) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("restaurant", restId);
+    url.hash = "";
+    return url.href;
+  }
+
+  function renderQrView() {
+    const rest = getActiveRestaurant();
+    document.getElementById("restaurantName").value = rest.name;
+    document.getElementById("restaurantId").value = rest.id;
+    document.getElementById("qrPreviewName").textContent = rest.name;
+
+    const savedList = document.getElementById("savedRestaurantsList");
+    savedList.innerHTML = Object.values(state.restaurants).map(r => `
+      <button type="button" class="rest-chip ${r.id === rest.id ? "active" : ""}" data-switch-rest="${escapeHtml(r.id)}">
+        ${escapeHtml(r.name)} (${r.reviews.length})
+      </button>
+    `).join("");
+
+    generateQrFor(rest.id, rest.name, false);
+  }
+
+  function generateQrFor(id, name, notify = true) {
+    const link = buildRestaurantLink(id);
+    document.getElementById("qrPreviewName").textContent = name;
+    document.getElementById("qrLinkDisplay").textContent = link;
+
+    const container = document.getElementById("qrcode");
+    const status = document.getElementById("qrStatusMsg");
+    container.innerHTML = "";
+
+    if (typeof QRCode === "undefined") {
+      container.innerHTML = `<span style="color:#554f45;font-size:12.5px;padding:12px;">QR generator needs internet access for the QRCode library. You can still copy the share link below.</span>`;
+      if (notify) {
+        status.className = "inline-status error";
+        status.textContent = "QR library not loaded (offline). Share link is still ready.";
+      }
+      return;
+    }
+
+    try {
+      new QRCode(container, {
+        text: link,
+        width: 172,
+        height: 172,
+        colorDark: "#171410",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      });
+      if (notify) {
+        status.className = "inline-status ok";
+        status.textContent = `QR code ready for ${name}.`;
+      }
+    } catch (err) {
+      status.className = "inline-status error";
+      status.textContent = "Could not render QR code. Please check Restaurant ID.";
+    }
+  }
+
+  function switchOrCreateRestaurant(id, optionalName = "", blankMenu = false) {
+    const cleanId = slugify(id);
+    if (!state.restaurants[cleanId]) {
+      state.restaurants[cleanId] = {
+        id: cleanId,
+        name: optionalName || cleanId.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
+        isDemoSeeded: false,
+        foods: blankMenu ? [] : DEFAULT_MENU.map(f => ({ ...f })),
+        reviews: [],
+        statuses: {}
+      };
+    } else if (optionalName) {
+      state.restaurants[cleanId].name = optionalName;
+    }
+    state.activeRestaurantId = cleanId;
+    activeTagFilter = "";
+    saveState();
+
+    // Reflect active restaurant in URL without full reload
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("restaurant", cleanId);
+    window.history.replaceState({}, "", nextUrl.href);
+
+    renderHeaderAndBadges();
+    renderCategories();
+    renderMenu();
+    if (activeView === "insights") renderInsights();
+    if (activeView === "menu") renderMenuManager();
+    if (activeView === "qr") renderQrView();
+  }
+
+  function parseScannedRestaurantId(decodedText) {
+    const text = String(decodedText || "").trim();
+    if (!text) return "";
+    try {
+      const parsed = new URL(text);
+      const paramId = parsed.searchParams.get("restaurant");
+      if (paramId) return slugify(paramId);
+    } catch (_) {
+      // Not a URL — treat plain text as restaurant ID slug
+    }
+    if (/^[a-zA-Z0-9_-]{2,40}$/.test(text)) return slugify(text);
+    return "";
+  }
+
+  async function startQrScanner() {
+    const status = document.getElementById("scannerStatusMsg");
     if (scannerRunning) return;
 
     if (typeof Html5Qrcode === "undefined") {
-      alert("QR scanner library not loaded. Check internet.");
+      status.className = "inline-status error";
+      status.textContent = "QR scanner library not loaded (needs internet). Use manual ID below.";
       return;
     }
 
     scanner = new Html5Qrcode("reader");
-
     try {
       await scanner.start(
         { facingMode: "environment" },
-        {
-          fps: 10,
-          qrbox: { width: 220, height: 220 }
-        },
-        async function(decodedText) {
-
-          if (scannerRunning) {
-            scannerRunning = false;
-
-            try {
-              await scanner.stop();
-            } catch (error) {
-              console.log(error);
-            }
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        async decodedText => {
+          await stopQrScanner();
+          const detectedId = parseScannedRestaurantId(decodedText);
+          if (!detectedId) {
+            status.className = "inline-status error";
+            status.textContent = "QR code does not contain a valid RestaurantRate ID.";
+            return;
           }
-
-          alert("QR code detected!");
-
-          if (
-            decodedText.startsWith("https://") ||
-            decodedText.startsWith("http://")
-          ) {
-            window.location.href = decodedText;
-          } else {
-            alert("QR content: " + decodedText);
-          }
+          switchOrCreateRestaurant(detectedId);
+          status.className = "inline-status ok";
+          status.textContent = `Switched to restaurant: ${detectedId}`;
+          showToast(`Loaded menu for "${getActiveRestaurant().name}".`, "success");
+          switchView("rate");
         }
       );
-
       scannerRunning = true;
-
-    } catch (error) {
+      document.getElementById("startScanner").disabled = true;
+      document.getElementById("stopScanner").disabled = false;
+      status.className = "inline-status";
+      status.textContent = "Camera active — point at a RestaurantRate QR code.";
+    } catch (err) {
       scanner = null;
-      alert(
-        "Camera error: " +
-        error +
-        ". Use HTTPS and allow camera permission."
-      );
+      status.className = "inline-status error";
+      status.textContent = "Camera access unavailable or denied. Use HTTPS or enter a Restaurant ID manually.";
     }
-});
+  }
 
-// STOP SCANNER
-
-document.getElementById("stopScanner")
-  .addEventListener("click", async function() {
-
+  async function stopQrScanner() {
+    const status = document.getElementById("scannerStatusMsg");
     if (scanner && scannerRunning) {
       try {
         await scanner.stop();
-        scannerRunning = false;
-        alert("Scanner stopped.");
-      } catch (error) {
-        alert("Unable to stop scanner.");
+        scanner.clear();
+      } catch (_) {}
+      scannerRunning = false;
+      scanner = null;
+      document.getElementById("startScanner").disabled = false;
+      document.getElementById("stopScanner").disabled = true;
+      status.className = "inline-status";
+      status.textContent = "Scanner stopped.";
+    }
+  }
+
+  /* =========================== EVENT WIRING =========================== */
+
+  function bindEvents() {
+    // View navigation
+    document.addEventListener("click", event => {
+      const viewBtn = event.target.closest("[data-view], [data-jump-view]");
+      if (viewBtn) {
+        const target = viewBtn.dataset.view || viewBtn.dataset.jumpView;
+        if (target) switchView(target);
+        return;
+      }
+
+      const catBtn = event.target.closest("[data-cat]");
+      if (catBtn) {
+        selectedCategory = catBtn.dataset.cat;
+        renderCategories();
+        renderMenu();
+        return;
+      }
+
+      const dietBtn = event.target.closest("[data-diet]");
+      if (dietBtn) {
+        selectedDiet = dietBtn.dataset.diet;
+        document.querySelectorAll("[data-diet]").forEach(b => b.classList.toggle("active", b === dietBtn));
+        renderMenu();
+        return;
+      }
+
+      const quickStar = event.target.closest("[data-quick-rate]");
+      if (quickStar) {
+        openRatingModal(quickStar.dataset.quickRate, Number(quickStar.dataset.stars));
+        return;
+      }
+
+      const openRate = event.target.closest("[data-open-rate]");
+      if (openRate) {
+        openRatingModal(openRate.dataset.openRate, 0);
+        return;
+      }
+
+      const modalStar = event.target.closest("[data-modal-star]");
+      if (modalStar) {
+        draftStars = Number(modalStar.dataset.modalStar);
+        renderModalControls();
+        return;
+      }
+
+      const aspectBtn = event.target.closest("[data-aspect]");
+      if (aspectBtn) {
+        const key = aspectBtn.dataset.aspect;
+        const val = Number(aspectBtn.dataset.val);
+        if (draftAspects[key] === val) delete draftAspects[key];
+        else draftAspects[key] = val;
+        renderModalControls();
+        return;
+      }
+
+      const tagBtn = event.target.closest("[data-tag]");
+      if (tagBtn) {
+        const tag = tagBtn.dataset.tag;
+        if (draftTags.has(tag)) draftTags.delete(tag);
+        else draftTags.add(tag);
+        renderModalControls();
+        return;
+      }
+
+      const tagFilterBtn = event.target.closest("[data-filter-tag]");
+      if (tagFilterBtn) {
+        activeTagFilter = tagFilterBtn.dataset.filterTag;
+        renderFeedbackFeed(getActiveRestaurant());
+        document.getElementById("feedbackFeedSection").scrollIntoView({ behavior: "smooth" });
+        return;
+      }
+
+      const actionBtn = event.target.closest("[data-action-filter]");
+      if (actionBtn) {
+        actionFilter = actionBtn.dataset.actionFilter;
+        document.querySelectorAll("[data-action-filter]").forEach(b => b.classList.toggle("active", b === actionBtn));
+        renderPriorityList(analyzeRestaurant(getActiveRestaurant()));
+        return;
+      }
+
+      const statusBtn = event.target.closest("[data-set-status]");
+      if (statusBtn) {
+        const dishId = statusBtn.dataset.setStatus;
+        const newStatus = statusBtn.dataset.status;
+        const rest = getActiveRestaurant();
+        const cloudRest = cloudRestaurants[rest.id];
+        if (currentUser && activeCloudSynced && cloudRest) {
+          if (cloudRest.ownerId !== currentUser.uid) {
+            showToast("Only the restaurant owner can update dish status.", "error");
+            return;
+          }
+          updateDishStatus(dishId, newStatus)
+            .then(() => showToast(
+              newStatus === "resolved" ? "Marked resolved in cloud!" : newStatus === "progress" ? "Marked in progress." : "Reopened action item.",
+              "success"
+            ))
+            .catch(() => showToast("Could not update status in cloud.", "error"));
+          return;
+        }
+        if (!rest.statuses) rest.statuses = {};
+        rest.statuses[dishId] = newStatus;
+        const dishObj = rest.foods.find(f => f.id === dishId);
+        if (dishObj) {
+          dishObj.status = newStatus;
+          dishObj.updatedAt = Date.now();
+        }
+        saveState();
+        renderHeaderAndBadges();
+        renderInsights();
+        showToast(
+          newStatus === "resolved" ? "Marked resolved — nice work!" : newStatus === "progress" ? "Marked in progress." : "Reopened action item.",
+          "success"
+        );
+        return;
+      }
+
+      const jumpReviews = event.target.closest("[data-jump-reviews]");
+      if (jumpReviews) {
+        document.getElementById("feedDishFilter").value = jumpReviews.dataset.jumpReviews;
+        activeTagFilter = "";
+        renderFeedbackFeed(getActiveRestaurant());
+        document.getElementById("feedbackFeedSection").scrollIntoView({ behavior: "smooth" });
+        return;
+      }
+
+      const delReview = event.target.closest("[data-delete-review]");
+      if (delReview) {
+        const rest = getActiveRestaurant();
+        const reviewId = delReview.dataset.deleteReview;
+        if (currentUser && activeCloudSynced && cloudRestaurants[rest.id]) {
+          deleteReviewDoc(reviewId)
+            .then(() => showToast("Review removed from cloud."))
+            .catch(() => showToast("Only the reviewer or restaurant owner can delete this review.", "error"));
+          return;
+        }
+        rest.reviews = rest.reviews.filter(r => r.id !== reviewId);
+        saveState();
+        renderHeaderAndBadges();
+        renderMenu();
+        renderInsights();
+        showToast("Review removed.");
+        return;
+      }
+
+      const editDish = event.target.closest("[data-edit-dish]");
+      if (editDish) {
+        const rest = getActiveRestaurant();
+        const dish = rest.foods.find(f => f.id === editDish.dataset.editDish);
+        if (!dish) return;
+        editingDishId = dish.id;
+        document.getElementById("editDishId").value = dish.id;
+        document.getElementById("dishNameInput").value = dish.name;
+        document.getElementById("dishCategoryInput").value = dish.category;
+        document.getElementById("dishPriceInput").value = dish.price;
+        document.getElementById("dishDescInput").value = dish.description || "";
+        document.getElementById("dishImageInput").value = dish.image && dish.image.startsWith("http") ? dish.image : "";
+        const radio = document.querySelector(`input[name="dishDiet"][value="${dish.diet}"]`);
+        if (radio) radio.checked = true;
+        document.getElementById("dishFormTitle").textContent = `Edit: ${dish.name}`;
+        document.getElementById("dishSubmitBtn").textContent = "Save Changes";
+        document.getElementById("cancelEditDishBtn").hidden = false;
+        document.getElementById("dishNameInput").focus();
+        return;
+      }
+
+      const delDish = event.target.closest("[data-delete-dish]");
+      if (delDish) {
+        const rest = getActiveRestaurant();
+        const id = delDish.dataset.deleteDish;
+        const dish = rest.foods.find(f => f.id === id);
+        const cloudRest = cloudRestaurants[rest.id];
+        if (currentUser && activeCloudSynced && cloudRest) {
+          if (cloudRest.ownerId !== currentUser.uid) {
+            showToast("Only the restaurant owner can delete menu items.", "error");
+            return;
+          }
+          deleteDishDoc(id)
+            .then(() => showToast(`Deleted "${dish?.name || "dish"}" from cloud menu.`))
+            .catch(() => showToast("Could not delete dish from cloud.", "error"));
+          return;
+        }
+        rest.foods = rest.foods.filter(f => f.id !== id);
+        rest.reviews = rest.reviews.filter(r => r.dishId !== id);
+        saveState();
+        renderHeaderAndBadges();
+        renderMenuManager();
+        renderMenu();
+        showToast(`Deleted "${dish?.name || "dish"}" from menu.`);
+        return;
+      }
+
+      const switchRestBtn = event.target.closest("[data-switch-rest]");
+      if (switchRestBtn) {
+        switchOrCreateRestaurant(switchRestBtn.dataset.switchRest);
+        attachActiveCloudListener();
+        renderCloudStrip();
+        showToast(`Switched to ${getActiveRestaurant().name}.`, "success");
+      }
+    });
+
+    // Header shortcuts
+    document.getElementById("brandHomeLink").addEventListener("click", e => {
+      e.preventDefault();
+      switchView("rate");
+    });
+    document.getElementById("activeRestaurantBtn").addEventListener("click", () => switchView("qr"));
+
+    // Search & sort
+    document.getElementById("searchInput").addEventListener("input", renderMenu);
+    document.getElementById("sortSelect").addEventListener("change", renderMenu);
+    document.getElementById("perfSortSelect").addEventListener("change", () => {
+      renderPerfTable(analyzeRestaurant(getActiveRestaurant()));
+    });
+
+    // Feedback feed filters
+    document.getElementById("feedDishFilter").addEventListener("change", () => renderFeedbackFeed(getActiveRestaurant()));
+    document.getElementById("feedSentimentFilter").addEventListener("change", () => renderFeedbackFeed(getActiveRestaurant()));
+    document.getElementById("clearTagFilterBtn").addEventListener("click", () => {
+      activeTagFilter = "";
+      renderFeedbackFeed(getActiveRestaurant());
+    });
+
+    // Sample data clear
+    document.getElementById("clearSampleBtn").addEventListener("click", () => {
+      const rest = getActiveRestaurant();
+      rest.reviews = rest.reviews.filter(r => !r.isSample);
+      rest.isDemoSeeded = false;
+      rest.statuses = {};
+      saveState();
+      renderHeaderAndBadges();
+      renderMenu();
+      renderInsights();
+      showToast("Sample reviews cleared. Ready for live feedback!", "success");
+    });
+
+    // Exports & Print
+    document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
+    document.getElementById("exportJsonBtn").addEventListener("click", exportJson);
+    document.getElementById("printReportBtn").addEventListener("click", () => window.print());
+
+    // Modals
+    document.getElementById("closeRatingModal").addEventListener("click", closeRatingModal);
+    document.getElementById("cancelRatingBtn").addEventListener("click", closeRatingModal);
+    document.getElementById("ratingForm").addEventListener("submit", handleRatingSubmit);
+    document.getElementById("ratingModal").addEventListener("click", e => {
+      if (e.target.id === "ratingModal") closeRatingModal();
+    });
+
+    document.getElementById("openCustomDishBtn").addEventListener("click", openCustomDishModal);
+    document.getElementById("closeCustomDishModal").addEventListener("click", closeCustomDishModal);
+    document.getElementById("cancelCustomDishBtn").addEventListener("click", closeCustomDishModal);
+    document.getElementById("customDishForm").addEventListener("submit", handleCustomDishSubmit);
+    document.getElementById("customDishModal").addEventListener("click", e => {
+      if (e.target.id === "customDishModal") closeCustomDishModal();
+    });
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        if (!document.getElementById("ratingModal").hidden) closeRatingModal();
+        if (!document.getElementById("customDishModal").hidden) closeCustomDishModal();
+      }
+    });
+
+    // Menu Manager form
+    document.getElementById("dishForm").addEventListener("submit", handleDishFormSubmit);
+    document.getElementById("cancelEditDishBtn").addEventListener("click", resetDishForm);
+
+    // QR Generator & Scanner
+    document.getElementById("qrForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const name = document.getElementById("restaurantName").value.trim();
+      const id = slugify(document.getElementById("restaurantId").value);
+      if (!name || !id) return;
+      switchOrCreateRestaurant(id, name);
+      if (currentUser) {
+        try {
+          await upsertRestaurant(id, name, true, cloudRestaurants[id] || null);
+          attachActiveCloudListener();
+          showToast(`Saved "${name}" to cloud & updated QR code.`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast(err?.message?.includes("owner") || err?.message?.includes("already owned") ? err.message : `Saved "${name}" locally.`, "error");
+        }
+      } else {
+        showToast(`Saved "${name}" & updated QR code.`, "success");
+      }
+      generateQrFor(id, name, true);
+      renderCloudStrip();
+    });
+
+    document.getElementById("newBlankRestaurantBtn").addEventListener("click", async () => {
+      const name = prompt("Name of the new restaurant:");
+      if (!name || !name.trim()) return;
+      const cleanName = name.trim();
+      const id = slugify(cleanName);
+      switchOrCreateRestaurant(id, cleanName, true);
+      if (currentUser) {
+        try {
+          await upsertRestaurant(id, cleanName, true, cloudRestaurants[id] || null);
+          attachActiveCloudListener();
+        } catch (err) {
+          console.error(err);
+        }
+      }
+      renderCloudStrip();
+      showToast(`Created blank restaurant "${cleanName}". Add dishes in Menu tab.`, "success");
+    });
+
+    document.getElementById("downloadQR").addEventListener("click", () => {
+      const container = document.getElementById("qrcode");
+      const img = container.querySelector("img");
+      const canvas = container.querySelector("canvas");
+      const url = img?.src || (canvas ? canvas.toDataURL("image/png") : "");
+      if (!url) {
+        showToast("Generate a QR code first.", "error");
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${getActiveRestaurant().id}-qr.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      showToast("QR PNG downloaded.", "success");
+    });
+
+    document.getElementById("copyQrLinkBtn").addEventListener("click", async () => {
+      const link = buildRestaurantLink(getActiveRestaurant().id);
+      try {
+        await navigator.clipboard.writeText(link);
+        showToast("Share link copied to clipboard!", "success");
+      } catch (_) {
+        showToast("Copy failed — select the link shown below the QR code.", "error");
+      }
+    });
+
+    document.getElementById("startScanner").addEventListener("click", startQrScanner);
+    document.getElementById("stopScanner").addEventListener("click", stopQrScanner);
+
+    document.getElementById("manualCodeForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const raw = document.getElementById("manualRestaurantId").value.trim();
+      if (!raw) return;
+      switchOrCreateRestaurant(raw);
+      attachActiveCloudListener();
+      renderCloudStrip();
+      document.getElementById("manualRestaurantId").value = "";
+      showToast(`Loaded "${getActiveRestaurant().name}".`, "success");
+      switchView("rate");
+    });
+
+    // Google Sign-In / Sign-Out controls
+    document.getElementById("googleSignInBtn").addEventListener("click", handleGoogleSignInClick);
+    document.getElementById("authUserBtn").addEventListener("click", async () => {
+      try {
+        await signOutUser();
+        showToast("Signed out. Viewing local mode.");
+      } catch (err) {
+        showToast("Could not sign out right now.", "error");
+      }
+    });
+  }
+
+  /* =========================== CLOUD SYNC & AUTH =========================== */
+
+  function isEmbeddedFrame() {
+    try {
+      return window.self !== window.top;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  async function handleGoogleSignInClick() {
+    try {
+      authFallbackNeeded = false;
+      await signInWithGoogle();
+      showToast("Signed in with Google! Live cloud sync enabled.", "success");
+    } catch (err) {
+      const code = err?.code || "";
+      console.warn("Google Sign-In error:", code, err?.message);
+      if (
+        isEmbeddedFrame() ||
+        code === "auth/popup-blocked" ||
+        code === "auth/popup-closed-by-user" ||
+        code === "auth/cancelled-popup-request" ||
+        code === "auth/unauthorized-domain"
+      ) {
+        authFallbackNeeded = true;
+        renderCloudStrip();
+        showToast("Pop-up sign-in blocked here — tap 'Open in Browser to Sign In'.", "error");
+      } else {
+        showToast("Google Sign-In failed. Check your connection and try again.", "error");
       }
     }
-});
+  }
 
-// INITIALIZE
+  function renderAuthButton() {
+    const signInBtn = document.getElementById("googleSignInBtn");
+    const userBtn = document.getElementById("authUserBtn");
+    if (!currentUser) {
+      signInBtn.hidden = false;
+      userBtn.hidden = true;
+      return;
+    }
+    signInBtn.hidden = true;
+    userBtn.hidden = false;
+    const label = currentUser.displayName || currentUser.email || "Account";
+    document.getElementById("authUserName").textContent = label.split(" ")[0];
+    document.getElementById("authAvatar").textContent = label.trim()[0].toUpperCase();
+  }
 
-renderCategories();
-renderMenu();
+  function renderCloudStrip() {
+    const strip = document.getElementById("cloudStrip");
+    const textEl = document.getElementById("cloudStripText");
+    const actionsEl = document.getElementById("cloudStripActions");
+    actionsEl.innerHTML = "";
+    strip.className = "cloud-strip";
 
-// READ RESTAURANT ID FROM QR LINK
+    if (authFallbackNeeded) {
+      strip.hidden = false;
+      strip.classList.add("is-error");
+      textEl.textContent = "Sign-in pop-up was blocked in this preview.";
+      const link = document.createElement("a");
+      link.className = "cloud-strip-link";
+      link.href = getStandaloneUrl();
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Open in Browser to Sign In";
+      actionsEl.appendChild(link);
+      return;
+    }
 
-const params = new URLSearchParams(window.location.search);
-const restaurantId = params.get("restaurant");
+    if (!currentUser) {
+      strip.hidden = false;
+      textEl.textContent = "Previewing local data — sign in with Google to sync diner ratings across phones in real time.";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-sm btn-primary";
+      btn.textContent = "Sign in with Google";
+      btn.addEventListener("click", handleGoogleSignInClick);
+      actionsEl.appendChild(btn);
+      return;
+    }
 
-if (restaurantId) {
-  console.log("Restaurant ID:", restaurantId);
-}
+    const rest = getActiveRestaurant();
+    const cloudRest = cloudRestaurants[rest.id];
+    if (!cloudRest) {
+      strip.hidden = false;
+      textEl.textContent = `Signed in as ${currentUser.displayName || currentUser.email}. "${rest.name}" is only on this device right now.`;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-sm btn-primary";
+      btn.textContent = "Publish to Cloud";
+      btn.addEventListener("click", async () => {
+        try {
+          btn.disabled = true;
+          btn.textContent = "Publishing...";
+          await publishStarterRestaurant(rest.id, rest.name, rest.foods, true);
+          attachActiveCloudListener();
+          showToast(`"${rest.name}" is now live in Firestore! Share the QR link with diners.`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not publish restaurant. Try again.", "error");
+        } finally {
+          renderCloudStrip();
+        }
+      });
+      actionsEl.appendChild(btn);
+      return;
+    }
+
+    strip.hidden = false;
+    strip.classList.add("is-live");
+    const roleLabel = cloudRest.ownerId === currentUser.uid ? "Owner" : "Diner";
+    textEl.textContent = `Live cloud sync active (${roleLabel}) · Changes update across all devices automatically.`;
+  }
+
+  function attachActiveCloudListener() {
+    if (unsubActiveData) {
+      unsubActiveData();
+      unsubActiveData = null;
+    }
+    activeCloudSynced = false;
+    if (!currentUser) return;
+
+    const restId = getActiveRestaurant().id;
+    const cloudRest = cloudRestaurants[restId];
+    if (!cloudRest) return;
+
+    activeCloudSynced = true;
+    const isOwner = cloudRest.ownerId === currentUser.uid;
+
+    unsubActiveData = subscribeRestaurantData(
+      restId,
+      currentUser,
+      isOwner,
+      dishes => {
+        const rest = state.restaurants[restId] || {
+          id: restId,
+          name: cloudRest.name,
+          isDemoSeeded: false,
+          foods: [],
+          reviews: [],
+          statuses: {}
+        };
+        rest.name = cloudRest.name;
+        rest.ownerId = cloudRest.ownerId;
+        rest.isPublic = cloudRest.isPublic;
+        rest.foods = dishes.sort((a, b) => a.name.localeCompare(b.name));
+        rest.statuses = {};
+        dishes.forEach(d => { rest.statuses[d.id] = d.status || "open"; });
+        state.restaurants[restId] = rest;
+        renderHeaderAndBadges();
+        renderMenu();
+        if (activeView === "insights") renderInsights();
+        if (activeView === "menu") renderMenuManager();
+      },
+      reviews => {
+        const rest = state.restaurants[restId];
+        if (!rest) return;
+        rest.reviews = reviews.sort((a, b) => b.createdAt - a.createdAt);
+        renderHeaderAndBadges();
+        renderMenu();
+        if (activeView === "insights") renderInsights();
+      },
+      err => {
+        console.warn("Realtime listener error:", err);
+      }
+    );
+  }
+
+  function initCloudAuth() {
+    onAuthChange(user => {
+      currentUser = user || null;
+      if (unsubRestaurants) {
+        unsubRestaurants();
+        unsubRestaurants = null;
+      }
+      if (unsubActiveData) {
+        unsubActiveData();
+        unsubActiveData = null;
+      }
+      cloudRestaurants = {};
+      activeCloudSynced = false;
+
+      renderAuthButton();
+
+      if (!currentUser) {
+        renderCloudStrip();
+        return;
+      }
+
+      authFallbackNeeded = false;
+      unsubRestaurants = subscribeRestaurants(
+        currentUser,
+        list => {
+          const nextMap = {};
+          list.forEach(r => {
+            nextMap[r.id] = r;
+            if (!state.restaurants[r.id]) {
+              state.restaurants[r.id] = {
+                id: r.id,
+                name: r.name,
+                ownerId: r.ownerId,
+                isPublic: r.isPublic,
+                isDemoSeeded: false,
+                foods: [],
+                reviews: [],
+                statuses: {}
+              };
+            } else {
+              state.restaurants[r.id].name = r.name;
+              state.restaurants[r.id].ownerId = r.ownerId;
+              state.restaurants[r.id].isPublic = r.isPublic;
+            }
+          });
+          cloudRestaurants = nextMap;
+          const activeId = getActiveRestaurant().id;
+          if (cloudRestaurants[activeId] && !unsubActiveData) {
+            attachActiveCloudListener();
+          }
+          renderCloudStrip();
+          if (activeView === "qr") renderQrView();
+        },
+        err => {
+          console.warn("Restaurant subscription error:", err);
+        }
+      );
+
+      renderCloudStrip();
+    });
+  }
+
+  /* =========================== INIT =========================== */
+
+  function init() {
+    const params = new URLSearchParams(window.location.search);
+    const paramRestId = params.get("restaurant");
+    if (paramRestId) {
+      const cleanId = slugify(paramRestId);
+      if (!state.restaurants[cleanId]) {
+        state.restaurants[cleanId] = {
+          id: cleanId,
+          name: cleanId.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
+          isDemoSeeded: false,
+          foods: DEFAULT_MENU.map(f => ({ ...f })),
+          reviews: [],
+          statuses: {}
+        };
+      }
+      state.activeRestaurantId = cleanId;
+      saveState();
+    }
+
+    bindEvents();
+    renderAuthButton();
+    renderCloudStrip();
+    renderHeaderAndBadges();
+    renderCategories();
+    renderMenu();
+    initCloudAuth();
+  }
+
+  init();
+})();

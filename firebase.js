@@ -1,133 +1,620 @@
+// ================================================================
+// RestaurantRate — Firebase Auth (Google Sign-In) & Firestore Sync
+// Uses named Enterprise database: restaurantrate-db (Starter Tier)
+// ================================================================
 
-import { initializeApp } from
-  "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   getFirestore,
   collection,
-  addDoc,
+  doc,
+  getDoc,
   getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  writeBatch,
   query,
   where,
+  onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-import {
-  getAuth,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-
-import {
-  getStorage,
-  ref,
-  uploadBytes,
-  getDownloadURL
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
-
-// Replace these values with your Firebase project details.
-
-const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+// Mirrors ./firebase-applet-config.json
+export const firebaseConfig = {
+  apiKey: "AIzaSyAEsf8HfuV3S5I9DnqLXYcyQ_YLDyP3nZU",
+  appId: "1:513495301489:web:27131ac8f1c6de119d4ad0",
+  authDomain: "majestic-text-p4flp.firebaseapp.com",
+  messagingSenderId: "513495301489",
+  projectId: "majestic-text-p4flp",
+  projectNumber: "513495301489",
+  storageBucket: "majestic-text-p4flp.firebasestorage.app",
+  version: "2",
+  firestoreDatabaseId: "restaurantrate-db"
 };
 
-// Initialize Firebase
+export const ALLOWED_TAGS = [
+  "Too salty",
+  "Too spicy",
+  "Bland / underseasoned",
+  "Too oily",
+  "Served cold",
+  "Small portion",
+  "Overcooked",
+  "Undercooked",
+  "Slow serving",
+  "Overpriced",
+  "Not fresh",
+  "Texture off",
+  "Great flavor",
+  "Perfect spice",
+  "Served hot",
+  "Generous portion",
+  "Fresh ingredients",
+  "Great value",
+  "Nice plating"
+];
+
+export const ALLOWED_CATEGORIES = [
+  "Starters",
+  "Biryani",
+  "Main Course",
+  "Desserts",
+  "Drinks"
+];
+
+export const ALLOWED_ASPECT_KEYS = [
+  "taste",
+  "temperature",
+  "portion",
+  "value",
+  "presentation"
+];
+
+export const OperationType = Object.freeze({
+  CREATE: "create",
+  UPDATE: "update",
+  DELETE: "delete",
+  LIST: "list",
+  GET: "get",
+  WRITE: "write"
+});
 
 const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
-const db = getFirestore(app);
-const auth = getAuth(app);
-const storage = getStorage(app);
+const googleProvider = new GoogleAuthProvider();
 
-// Save customer food review
+export function handleFirestoreError(error, operationType, path) {
+  const u = auth.currentUser;
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path: path ?? null,
+    authInfo: {
+      userId: u?.uid ?? null,
+      email: u?.email ?? null,
+      emailVerified: u?.emailVerified ?? null,
+      isAnonymous: u?.isAnonymous ?? null,
+      tenantId: u?.tenantId ?? null,
+      providerInfo: (u?.providerData || []).map(p => ({
+        providerId: p.providerId,
+        email: p.email
+      }))
+    }
+  };
+  console.error("Firestore Error:", JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
 
-async function saveReview(restaurantId, foodId, stars, text) {
-  if (!restaurantId || !foodId || !Number.isInteger(stars) ||
-      stars < 1 || stars > 5 || !text.trim()) {
+export function normalizeLocalhostForAuth() {
+  const standaloneUrl = new URL(window.location.href);
+  if (standaloneUrl.hostname === "127.0.0.1") {
+    standaloneUrl.hostname = "localhost";
+    window.location.replace(standaloneUrl.toString());
+    return true;
+  }
+  return false;
+}
+
+export function getStandaloneUrl() {
+  const u = new URL(window.location.href);
+  if (u.hostname === "127.0.0.1") u.hostname = "localhost";
+  return u.toString();
+}
+
+export async function signInWithGoogle() {
+  if (normalizeLocalhostForAuth()) return null;
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+export async function signOutUser() {
+  await signOut(auth);
+}
+
+export function onAuthChange(callback) {
+  return onAuthStateChanged(auth, callback);
+}
+
+function sanitizeImage(url, allowExternal = true) {
+  if (!url) return "";
+  const trimmed = String(url).trim();
+  if (/^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
+  if (
+    allowExternal &&
+    /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]+)?(\/[^ \t\r\n"'<>\\`]*)?$/.test(trimmed)
+  ) {
+    return trimmed.slice(0, 2048);
+  }
+  return "";
+}
+
+function sanitizeAspects(rawAspects) {
+  const clean = {};
+  if (!rawAspects || typeof rawAspects !== "object") return clean;
+  for (const key of ALLOWED_ASPECT_KEYS) {
+    const val = Number(rawAspects[key]);
+    if (Number.isInteger(val) && val >= 1 && val <= 5) {
+      clean[key] = val;
+    }
+  }
+  return clean;
+}
+
+function sanitizeTags(rawTags) {
+  if (!Array.isArray(rawTags)) return [];
+  const seen = new Set();
+  for (const tag of rawTags) {
+    if (typeof tag === "string" && ALLOWED_TAGS.includes(tag)) {
+      seen.add(tag);
+    }
+  }
+  return Array.from(seen).slice(0, 19);
+}
+
+function toMillis(ts) {
+  if (!ts) return Date.now();
+  if (typeof ts === "number") return ts;
+  if (typeof ts.toMillis === "function") return ts.toMillis();
+  return Date.now();
+}
+
+function makeDocId(prefix) {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${Date.now()}-${rand}`.slice(0, 60);
+}
+
+/* ==================== RESTAURANTS ==================== */
+
+async function commitInChunks(operations, chunkSize = 450) {
+  for (let i = 0; i < operations.length; i += chunkSize) {
+    const batch = writeBatch(db);
+    operations.slice(i, i + chunkSize).forEach(op => op(batch));
+    await batch.commit();
+  }
+}
+
+export async function upsertRestaurant(id, name, isPublic = true, knownExisting = null) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const cleanName = String(name || "").trim().slice(0, 80);
+  if (!cleanName) throw new Error("Restaurant name is required.");
+  const nextPublic = Boolean(isPublic);
+  const ref = doc(db, "restaurants", id);
+
+  try {
+    if (knownExisting) {
+      if (knownExisting.ownerId !== user.uid) {
+        throw new Error("Only the restaurant owner can update this restaurant.");
+      }
+      await updateDoc(ref, {
+        name: cleanName,
+        isPublic: nextPublic,
+        updatedAt: serverTimestamp()
+      });
+      if (Boolean(knownExisting.isPublic) !== nextPublic) {
+        await cascadeRestaurantVisibility(id, user.uid, nextPublic);
+      }
+      return { ...knownExisting, name: cleanName, isPublic: nextPublic };
+    }
+
+    const payload = {
+      id,
+      name: cleanName,
+      ownerId: user.uid,
+      isPublic: nextPublic,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+    await setDoc(ref, payload);
+    return { ...payload, createdAt: Date.now(), updatedAt: Date.now() };
+  } catch (err) {
+    if (err?.message?.includes("Only the restaurant owner") || err?.message?.includes("required")) {
+      throw err;
+    }
+    if (err?.code === "permission-denied") {
+      throw new Error("This Restaurant ID is already owned by another account. Try a different ID.");
+    }
+    handleFirestoreError(err, OperationType.WRITE, `restaurants/${id}`);
+  }
+}
+
+export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsPublic) {
+  const path = `restaurants/${restaurantId}`;
+  try {
+    const [dishSnap, revSnap] = await Promise.all([
+      getDocs(query(
+        collection(db, "dishes"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", ownerId)
+      )),
+      getDocs(query(
+        collection(db, "reviews"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", ownerId)
+      ))
+    ]);
+
+    const ops = [];
+    dishSnap.docs.forEach(d => {
+      ops.push(batch => batch.update(d.ref, { isPublic: Boolean(nextIsPublic), updatedAt: serverTimestamp() }));
+    });
+    revSnap.docs.forEach(r => {
+      ops.push(batch => batch.update(r.ref, { isPublic: Boolean(nextIsPublic) }));
+    });
+    await commitInChunks(ops, 450);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function publishStarterRestaurant(id, name, localFoods, isPublic = true) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const cleanName = String(name || "").trim().slice(0, 80);
+  if (!cleanName) throw new Error("Restaurant name is required.");
+  const restRef = doc(db, "restaurants", id);
+
+  try {
+    await setDoc(restRef, {
+      id,
+      name: cleanName,
+      ownerId: user.uid,
+      isPublic: Boolean(isPublic),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+
+    const ops = localFoods.map(f => {
+      const dishId = makeDocId("dish");
+      const dishRef = doc(db, "dishes", dishId);
+      const dishPayload = {
+        id: dishId,
+        restaurantId: id,
+        restaurantOwnerId: user.uid,
+        createdBy: user.uid,
+        name: String(f.name || "Untitled Dish").trim().slice(0, 60) || "Untitled Dish",
+        category: ALLOWED_CATEGORIES.includes(f.category) ? f.category : "Main Course",
+        price: Math.max(0, Math.min(50000, Number(f.price) || 0)),
+        diet: f.diet === "non-veg" ? "non-veg" : "veg",
+        description: String(f.description || "").trim().slice(0, 200),
+        image: sanitizeImage(f.image, true),
+        status: "open",
+        isPublic: Boolean(isPublic),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      return batch => batch.set(dishRef, dishPayload);
+    });
+    await commitInChunks(ops, 450);
+    return { id, name: cleanName, ownerId: user.uid, isPublic: Boolean(isPublic) };
+  } catch (err) {
+    if (err?.code === "permission-denied") {
+      throw new Error("This Restaurant ID already exists in cloud. Pick a unique ID in QR & Scan before publishing.");
+    }
+    handleFirestoreError(err, OperationType.WRITE, `restaurants/${id}`);
+  }
+}
+
+/* ==================== DISHES ==================== */
+
+export async function createDish(restaurant, dishInput) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const dishId = makeDocId("dish");
+  const isOwner = restaurant.ownerId === user.uid;
+  const payload = {
+    id: dishId,
+    restaurantId: restaurant.id,
+    restaurantOwnerId: restaurant.ownerId,
+    createdBy: user.uid,
+    name: String(dishInput.name || "").trim().slice(0, 60),
+    category: ALLOWED_CATEGORIES.includes(dishInput.category) ? dishInput.category : "Main Course",
+    price: Math.max(0, Math.min(50000, Number(dishInput.price) || 0)),
+    diet: dishInput.diet === "non-veg" ? "non-veg" : "veg",
+    description: String(dishInput.description || "").trim().slice(0, 200),
+    image: isOwner ? sanitizeImage(dishInput.image, true) : "",
+    status: "open",
+    isPublic: Boolean(restaurant.isPublic),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  try {
+    await setDoc(doc(db, "dishes", dishId), payload);
+    return { ...payload, createdAt: Date.now(), updatedAt: Date.now() };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `dishes/${dishId}`);
+  }
+}
+
+export async function updateDish(dish, updates) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const ref = doc(db, "dishes", dish.id);
+  try {
+    await updateDoc(ref, {
+      name: String(updates.name ?? dish.name).trim().slice(0, 60),
+      category: ALLOWED_CATEGORIES.includes(updates.category) ? updates.category : dish.category,
+      price: Math.max(0, Math.min(50000, Number(updates.price ?? dish.price) || 0)),
+      diet: (updates.diet ?? dish.diet) === "non-veg" ? "non-veg" : "veg",
+      description: String(updates.description ?? dish.description ?? "").trim().slice(0, 200),
+      image: updates.image !== undefined ? sanitizeImage(updates.image, true) : sanitizeImage(dish.image, true),
+      status: ["open", "progress", "resolved"].includes(updates.status ?? dish.status) ? (updates.status ?? dish.status) : "open",
+      isPublic: Boolean(updates.isPublic ?? dish.isPublic),
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `dishes/${dish.id}`);
+  }
+}
+
+export async function updateDishStatus(dishId, status) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const safeStatus = ["open", "progress", "resolved"].includes(status) ? status : "open";
+  try {
+    await updateDoc(doc(db, "dishes", dishId), {
+      status: safeStatus,
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `dishes/${dishId}`);
+  }
+}
+
+export async function deleteDishDoc(dishId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  try {
+    await deleteDoc(doc(db, "dishes", dishId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `dishes/${dishId}`);
+  }
+}
+
+/* ==================== REVIEWS ==================== */
+
+export async function saveReview(restaurantId, dishId, stars, text, extra = {}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const starInt = Number(stars);
+  if (!restaurantId || !dishId || !Number.isInteger(starInt) || starInt < 1 || starInt > 5) {
     throw new Error("Invalid review details");
   }
 
-  return await addDoc(collection(db, "reviews"), {
-    restaurantId,
-    foodId,
-    stars,
-    text: text.trim(),
-    createdAt: serverTimestamp()
-  });
+  const reviewId = makeDocId("rev");
+  try {
+    let restSnap;
+    let dishSnap;
+    try {
+      [restSnap, dishSnap] = await Promise.all([
+        getDoc(doc(db, "restaurants", restaurantId)),
+        getDoc(doc(db, "dishes", dishId))
+      ]);
+    } catch (lookupErr) {
+      if (lookupErr?.code === "permission-denied") {
+        throw new Error("Restaurant or dish is not available in the cloud database.");
+      }
+      throw lookupErr;
+    }
+    if (!restSnap.exists()) throw new Error("Restaurant not found in cloud database.");
+    if (!dishSnap.exists()) throw new Error("Dish not found in cloud database.");
+    const rest = restSnap.data();
+
+    const safeDisplayName = user.displayName && !user.displayName.includes("@") ? user.displayName : "Anonymous";
+    const payload = {
+      id: reviewId,
+      restaurantId,
+      restaurantOwnerId: rest.ownerId,
+      dishId,
+      authorId: user.uid,
+      stars: starInt,
+      aspects: sanitizeAspects(extra.aspects),
+      tags: sanitizeTags(extra.tags),
+      comment: String(text ?? extra.comment ?? "").trim().slice(0, 500),
+      reviewerName: String(extra.reviewerName || safeDisplayName).trim().slice(0, 40),
+      table: String(extra.table || "").trim().slice(0, 12),
+      isPublic: Boolean(rest.isPublic),
+      createdAt: serverTimestamp()
+    };
+
+    await setDoc(doc(db, "reviews", reviewId), payload);
+    return { ...payload, createdAt: Date.now() };
+  } catch (err) {
+    if (err?.message?.includes("not found in cloud") || err?.message?.includes("not available in the cloud")) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.CREATE, `reviews/${reviewId}`);
+  }
 }
 
-// Get restaurant reviews
+export async function getRestaurantReviews(restaurantId, isOwner = false) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const q = isOwner
+    ? query(
+        collection(db, "reviews"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", user.uid)
+      )
+    : query(
+        collection(db, "reviews"),
+        where("restaurantId", "==", restaurantId),
+        where("isPublic", "==", true)
+      );
+  try {
+    const snap = await getDocs(q);
+    return snap.docs.map(d => {
+      const data = d.data();
+      return { ...data, id: d.id, createdAt: toMillis(data.createdAt) };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, "reviews");
+  }
+}
 
-async function getRestaurantReviews(restaurantId) {
-  const q = query(
-    collection(db, "reviews"),
-    where("restaurantId", "==", restaurantId)
+export async function deleteReviewDoc(reviewId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  try {
+    await deleteDoc(doc(db, "reviews", reviewId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `reviews/${reviewId}`);
+  }
+}
+
+/* ==================== REALTIME LISTENERS ==================== */
+
+export function subscribeRestaurants(user, onUpdate, onError) {
+  if (!user) return () => {};
+  const map = new Map();
+  const emit = () => {
+    const list = Array.from(map.values()).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    onUpdate(list);
+  };
+
+  const qPublic = query(collection(db, "restaurants"), where("isPublic", "==", true));
+  const qMine = query(collection(db, "restaurants"), where("ownerId", "==", user.uid));
+
+  const unsubPublic = onSnapshot(
+    qPublic,
+    snap => {
+      for (const [k, v] of map.entries()) {
+        if (v.isPublic && v.ownerId !== user.uid) map.delete(k);
+      }
+      snap.docs.forEach(d => {
+        const data = d.data();
+        map.set(d.id, { ...data, id: d.id, createdAt: toMillis(data.createdAt), updatedAt: toMillis(data.updatedAt) });
+      });
+      emit();
+    },
+    err => {
+      if (onError) onError(err);
+      handleFirestoreError(err, OperationType.LIST, "restaurants");
+    }
   );
 
-  const snapshot = await getDocs(q);
-
-  return snapshot.docs.map(doc => ({
-    id: doc.id,
-    ...doc.data()
-  }));
-}
-
-// Restaurant owner registration
-
-async function registerOwner(email, password) {
-  return await createUserWithEmailAndPassword(
-    auth,
-    email,
-    password
-  );
-}
-
-// Restaurant owner login
-
-async function loginOwner(email, password) {
-  return await signInWithEmailAndPassword(
-    auth,
-    email,
-    password
-  );
-}
-
-// Owner logout
-
-async function logoutOwner() {
-  return await signOut(auth);
-}
-
-// Upload food image
-
-async function uploadFoodImage(file) {
-  const imageRef = ref(
-    storage,
-    "food-images/" + Date.now() + "-" + file.name
+  const unsubMine = onSnapshot(
+    qMine,
+    snap => {
+      for (const [k, v] of map.entries()) {
+        if (v.ownerId === user.uid && !v.isPublic) map.delete(k);
+      }
+      snap.docs.forEach(d => {
+        const data = d.data();
+        map.set(d.id, { ...data, id: d.id, createdAt: toMillis(data.createdAt), updatedAt: toMillis(data.updatedAt) });
+      });
+      emit();
+    },
+    err => {
+      if (onError) onError(err);
+      handleFirestoreError(err, OperationType.LIST, "restaurants");
+    }
   );
 
-  await uploadBytes(imageRef, file);
-
-  return await getDownloadURL(imageRef);
+  return () => {
+    unsubPublic();
+    unsubMine();
+  };
 }
 
-// Export functions
+export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, onReviews, onError) {
+  if (!user || !restaurantId) return () => {};
 
-export {
-  app,
-  db,
-  auth,
-  storage,
-  saveReview,
-  getRestaurantReviews,
-  registerOwner,
-  loginOwner,
-  logoutOwner,
-  uploadFoodImage
-};
+  const dishesQuery = isOwner
+    ? query(
+        collection(db, "dishes"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", user.uid)
+      )
+    : query(
+        collection(db, "dishes"),
+        where("restaurantId", "==", restaurantId),
+        where("isPublic", "==", true)
+      );
+
+  const reviewsQuery = isOwner
+    ? query(
+        collection(db, "reviews"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", user.uid)
+      )
+    : query(
+        collection(db, "reviews"),
+        where("restaurantId", "==", restaurantId),
+        where("isPublic", "==", true)
+      );
+
+  const unsubDishes = onSnapshot(
+    dishesQuery,
+    snap => {
+      const list = snap.docs.map(d => {
+        const data = d.data();
+        return {
+          ...data,
+          id: d.id,
+          createdAt: toMillis(data.createdAt),
+          updatedAt: toMillis(data.updatedAt)
+        };
+      });
+      onDishes(list);
+    },
+    err => {
+      if (onError) onError(err);
+      handleFirestoreError(err, OperationType.LIST, "dishes");
+    }
+  );
+
+  const unsubReviews = onSnapshot(
+    reviewsQuery,
+    snap => {
+      const list = snap.docs.map(d => {
+        const data = d.data();
+        return {
+          ...data,
+          id: d.id,
+          createdAt: toMillis(data.createdAt)
+        };
+      });
+      onReviews(list);
+    },
+    err => {
+      if (onError) onError(err);
+      handleFirestoreError(err, OperationType.LIST, "reviews");
+    }
+  );
+
+  return () => {
+    unsubDishes();
+    unsubReviews();
+  };
+}

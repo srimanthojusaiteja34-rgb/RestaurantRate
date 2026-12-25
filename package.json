@@ -1,0 +1,13 @@
+{
+  "name": "restaurant-rate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RestaurantRate — Rate dishes and help restaurant owners improve.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

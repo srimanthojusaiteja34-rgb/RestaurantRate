@@ -1,0 +1,226 @@
+{
+  "entities": {
+    "Restaurant": {
+      "title": "Restaurant",
+      "description": "A restaurant profile managed by its authenticated owner, with public or private menu visibility.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "URL-safe slug matching the document ID.",
+          "maxLength": 40,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the restaurant.",
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the restaurant owner (immutable)."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether signed-in diners can discover and rate this restaurant."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["id", "name", "ownerId", "isPublic", "createdAt", "updatedAt"]
+    },
+    "Dish": {
+      "title": "Dish",
+      "description": "A food or beverage menu item belonging to a restaurant, with owner improvement workflow status.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique dish identifier matching the document ID.",
+          "maxLength": 60
+        },
+        "restaurantId": {
+          "type": "string",
+          "description": "Parent restaurant slug ID (immutable).",
+          "maxLength": 40
+        },
+        "restaurantOwnerId": {
+          "type": "string",
+          "description": "Owner UID copied from the parent restaurant document (immutable)."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the owner or diner who added the dish (immutable)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Dish display name.",
+          "maxLength": 60
+        },
+        "category": {
+          "type": "string",
+          "description": "Menu category.",
+          "enum": ["Starters", "Biryani", "Main Course", "Desserts", "Drinks"]
+        },
+        "price": {
+          "type": "number",
+          "description": "Price in INR (0 to 50000)."
+        },
+        "diet": {
+          "type": "string",
+          "description": "Dietary classification.",
+          "enum": ["veg", "non-veg"]
+        },
+        "description": {
+          "type": "string",
+          "description": "Short dish description.",
+          "maxLength": 200
+        },
+        "image": {
+          "type": "string",
+          "description": "Local assets/ path or https:// URL (empty string allowed).",
+          "maxLength": 2048
+        },
+        "status": {
+          "type": "string",
+          "description": "Owner improvement tracking status.",
+          "enum": ["open", "progress", "resolved"]
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Visibility synced from the parent restaurant."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "restaurantId",
+        "restaurantOwnerId",
+        "createdBy",
+        "name",
+        "category",
+        "price",
+        "diet",
+        "description",
+        "image",
+        "status",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "A PII-free diner food rating with aspect scores, improvement/praise tags, and chef suggestion.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique review identifier matching the document ID.",
+          "maxLength": 60
+        },
+        "restaurantId": {
+          "type": "string",
+          "description": "Parent restaurant slug ID (immutable).",
+          "maxLength": 40
+        },
+        "restaurantOwnerId": {
+          "type": "string",
+          "description": "Owner UID copied from the parent restaurant (immutable)."
+        },
+        "dishId": {
+          "type": "string",
+          "description": "Rated dish ID (immutable).",
+          "maxLength": 60
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the reviewer (immutable)."
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Overall rating from 1 to 5."
+        },
+        "aspects": {
+          "type": "object",
+          "description": "Optional integer scores (1-5) for taste, temperature, portion, value, presentation."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Selected improvement and praise tags (max 19).",
+          "items": { "type": "string" }
+        },
+        "comment": {
+          "type": "string",
+          "description": "Optional suggestion for the chef or owner.",
+          "maxLength": 500
+        },
+        "reviewerName": {
+          "type": "string",
+          "description": "Optional non-PII display alias (e.g. Anonymous or first name).",
+          "maxLength": 40
+        },
+        "table": {
+          "type": "string",
+          "description": "Optional table identifier.",
+          "maxLength": 12
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether visible to signed-in diners viewing the restaurant menu."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when submitted (immutable)."
+        }
+      },
+      "required": [
+        "id",
+        "restaurantId",
+        "restaurantOwnerId",
+        "dishId",
+        "authorId",
+        "stars",
+        "aspects",
+        "tags",
+        "comment",
+        "reviewerName",
+        "table",
+        "isPublic",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/restaurants/{restaurantId}": {
+      "schema": "Restaurant",
+      "description": "Restaurant profiles owned by authenticated users."
+    },
+    "/dishes/{dishId}": {
+      "schema": "Dish",
+      "description": "Menu dishes linked to parent restaurants and owner tracking statuses."
+    },
+    "/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Diner dish ratings synced in real time to restaurant owners."
+    }
+  }
+}
