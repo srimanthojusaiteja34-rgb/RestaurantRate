@@ -2,7 +2,7 @@
    RestaurantRate — Progressive Web App Service Worker
    ================================================================ */
 
-const CACHE_NAME = "restaurantrate-pwa-v1";
+const CACHE_NAME = "restaurantrate-pwa-v2";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [

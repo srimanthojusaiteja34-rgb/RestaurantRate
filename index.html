@@ -43,11 +43,11 @@
         <button type="button" class="nav-tab active" data-view="rate">
           <span>Rate Food</span>
         </button>
-        <button type="button" class="nav-tab" data-view="insights">
+        <button type="button" class="nav-tab" data-view="insights" data-owner-only hidden>
           <span>Owner Insights</span>
           <span class="nav-badge" id="desktopAlertBadge" hidden>0</span>
         </button>
-        <button type="button" class="nav-tab" data-view="menu">
+        <button type="button" class="nav-tab" data-view="menu" data-owner-only hidden>
           <span>Menu</span>
         </button>
         <button type="button" class="nav-tab" data-view="qr">
@@ -110,13 +110,13 @@
         <div class="hero-content">
           <p class="hero-eyebrow" id="heroRestaurantSubtitle">Spice Garden Kitchen · Dine-in Feedback</p>
           <h1 id="rateHeading">Rate what you ate.<br>Help the kitchen improve.</h1>
-          <p class="hero-lead">Tap any dish below to share flavor, temperature, portion, and value feedback in under 15 seconds. Every review flows straight into the owner's improvement board.</p>
+          <p class="hero-lead" id="heroLeadText">Tap any dish below to share private feedback on flavor, temperature, portion, and value. Only the restaurant owner can see submitted ratings and reviews.</p>
           <div class="hero-actions">
             <button type="button" class="btn btn-primary" id="openCustomDishBtn">+ Rate an unlisted dish</button>
-            <button type="button" class="btn btn-secondary" data-jump-view="insights">View Owner Insights →</button>
+            <button type="button" class="btn btn-secondary" data-jump-view="insights" data-owner-only hidden>View Owner Insights →</button>
           </div>
         </div>
-        <div class="hero-stats" aria-label="Restaurant quick summary">
+        <div class="hero-stats" id="heroStatsBox" aria-label="Restaurant quick summary" data-owner-only hidden>
           <div class="hero-stat">
             <span class="hero-stat-value" id="heroAvgRating">—</span>
             <span class="hero-stat-label">Avg rating</span>
@@ -153,8 +153,8 @@
 
           <select id="sortSelect" class="sort-select" aria-label="Sort menu items">
             <option value="default">Sort: Featured</option>
-            <option value="highest">Highest Rated</option>
-            <option value="lowest">Needs Attention First</option>
+            <option value="highest" data-owner-only hidden>Highest Rated</option>
+            <option value="lowest" data-owner-only hidden>Needs Attention First</option>
             <option value="price-asc">Price: Low to High</option>
             <option value="price-desc">Price: High to Low</option>
           </select>
@@ -502,14 +502,14 @@
       </svg>
       <span>Rate</span>
     </button>
-    <button type="button" class="bottom-tab" data-view="insights">
+    <button type="button" class="bottom-tab" data-view="insights" data-owner-only hidden>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <path d="M4 19V9M10 19V5M16 19v-7M22 19H2"></path>
       </svg>
       <span>Insights</span>
       <span class="bottom-badge" id="mobileAlertBadge" hidden>0</span>
     </button>
-    <button type="button" class="bottom-tab" data-view="menu">
+    <button type="button" class="bottom-tab" data-view="menu" data-owner-only hidden>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <path d="M4 6h16M4 12h16M4 18h10"></path>
       </svg>

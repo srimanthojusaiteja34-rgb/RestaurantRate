@@ -442,14 +442,10 @@ import {
   function safeImageUrl(url) {
     if (!url) return "";
     const trimmed = String(url).trim();
+    if (trimmed.length > 2048) return "";
     if (/^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
-    try {
-      const parsed = new URL(trimmed, window.location.href);
-      if (parsed.protocol === "https:") {
-        return parsed.href;
-      }
-    } catch (_) {
-      return "";
+    if (/^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(\/[^ \t\r\n"'<>\\`]*)?$/.test(trimmed)) {
+      return trimmed;
     }
     return "";
   }
@@ -689,9 +685,39 @@ import {
     };
   }
 
+  /* =========================== ROLE & VISIBILITY =========================== */
+
+  const sessionSubmittedDishes = new Set();
+
+  function isCurrentUserOwner(restaurantId = null) {
+    const rest = restaurantId ? state.restaurants[restaurantId] : getActiveRestaurant();
+    if (!rest || !currentUser) return false;
+    const cloudRest = cloudRestaurants[rest.id];
+    if (cloudRest) {
+      return cloudRest.ownerId === currentUser.uid;
+    }
+    return false;
+  }
+
+  function applyOwnerOnlyVisibility(ownerMode) {
+    document.querySelectorAll("[data-owner-only]").forEach(el => {
+      el.hidden = !ownerMode;
+    });
+    if (!ownerMode) {
+      const sortEl = document.getElementById("sortSelect");
+      if (sortEl && (sortEl.value === "highest" || sortEl.value === "lowest")) {
+        sortEl.value = "default";
+      }
+    }
+  }
+
   /* =========================== NAVIGATION =========================== */
 
   function switchView(viewName) {
+    if ((viewName === "insights" || viewName === "menu") && !isCurrentUserOwner()) {
+      showToast("Only the restaurant owner can view ratings, reviews, and menu settings.", "info");
+      viewName = "rate";
+    }
     activeView = viewName;
     document.querySelectorAll(".view").forEach(v => {
       v.classList.toggle("active", v.id === `view-${viewName}`);
@@ -709,13 +735,36 @@ import {
 
   function renderHeaderAndBadges() {
     const rest = getActiveRestaurant();
-    const analysis = analyzeRestaurant(rest);
+    const ownerMode = isCurrentUserOwner();
+    applyOwnerOnlyVisibility(ownerMode);
 
     document.getElementById("headerRestaurantName").textContent = rest.name;
-    document.getElementById("heroRestaurantSubtitle").textContent = `${rest.name} · Table Feedback`;
+    document.getElementById("heroRestaurantSubtitle").textContent = ownerMode
+      ? `${rest.name} · Owner & Menu View`
+      : `${rest.name} · Private Dish Feedback`;
     document.getElementById("insightsRestaurantName").textContent = rest.name;
     document.getElementById("menuMgrRestaurantName").textContent = rest.name;
 
+    const lead = document.getElementById("heroLeadText");
+    if (lead) {
+      lead.textContent = ownerMode
+        ? "Manage your menu and review private customer ratings and improvement insights in Owner Insights."
+        : "Tap any dish below to share private feedback on flavor, temperature, portion, and value. Only the restaurant owner can see ratings and reviews.";
+    }
+
+    if (!ownerMode) {
+      ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
+        const badge = document.getElementById(id);
+        badge.textContent = "0";
+        badge.hidden = true;
+      });
+      if (activeView === "insights" || activeView === "menu") {
+        switchView("rate");
+      }
+      return;
+    }
+
+    const analysis = analyzeRestaurant(rest);
     const count = analysis.dishesNeedingFocus;
     ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
       const badge = document.getElementById(id);
@@ -742,8 +791,9 @@ import {
 
   function renderMenu() {
     const rest = getActiveRestaurant();
-    const analysis = analyzeRestaurant(rest);
-    const statMap = new Map(analysis.dishStats.map(d => [d.food.id, d]));
+    const ownerMode = isCurrentUserOwner();
+    const analysis = ownerMode ? analyzeRestaurant(rest) : null;
+    const statMap = ownerMode ? new Map(analysis.dishStats.map(d => [d.food.id, d])) : new Map();
 
     const query = document.getElementById("searchInput").value.trim().toLowerCase();
     const sortBy = document.getElementById("sortSelect").value;
@@ -758,9 +808,9 @@ import {
       return matchCat && matchDiet && matchQuery;
     });
 
-    if (sortBy === "highest") {
+    if (ownerMode && sortBy === "highest") {
       items = [...items].sort((a, b) => (statMap.get(b.id)?.avg ?? -1) - (statMap.get(a.id)?.avg ?? -1));
-    } else if (sortBy === "lowest") {
+    } else if (ownerMode && sortBy === "lowest") {
       items = [...items].sort((a, b) => (statMap.get(b.id)?.urgencyScore ?? -1) - (statMap.get(a.id)?.urgencyScore ?? -1));
     } else if (sortBy === "price-asc") {
       items = [...items].sort((a, b) => a.price - b.price);
@@ -781,62 +831,71 @@ import {
     }
 
     grid.innerHTML = items.map(food => {
-      const stat = statMap.get(food.id);
-      const hasReviews = stat && stat.count > 0;
-      const avgLabel = hasReviews ? stat.avg.toFixed(1) : "New";
-      const overlayWarn = hasReviews && stat.avg < 3.4 ? "status-warn" : "";
+      let overlayHtml = "";
+      let signalHtml = "";
+      let subtitleSuffix = "";
+      let prefillStars = 0;
+      let ctaLabel = sessionSubmittedDishes.has(food.id) ? "Rate again" : "Rate dish";
 
-      let signalClass = "";
-      let signalText = "Be the first to share feedback";
-      let signalCount = "";
-      if (hasReviews) {
-        signalCount = `${stat.count} review${stat.count > 1 ? "s" : ""}`;
-        if (stat.needsAttention && stat.topIssues.length) {
-          signalClass = "is-warn";
-          signalText = `Focus: ${stat.topIssues[0][0]}`;
-        } else if (stat.topPraises.length) {
-          signalClass = "is-good";
-          signalText = `Loved for: ${stat.topPraises[0][0]}`;
-        } else {
-          signalText = `Avg ${stat.avg.toFixed(1)} out of 5`;
+      if (ownerMode) {
+        const stat = statMap.get(food.id);
+        const hasReviews = stat && stat.count > 0;
+        const avgLabel = hasReviews ? stat.avg.toFixed(1) : "New";
+        const overlayWarn = hasReviews && stat.avg < 3.4 ? "status-warn" : "";
+        overlayHtml = `
+            <span class="rating-overlay ${overlayWarn}">
+              <span class="star-icon" aria-hidden="true">★</span>
+              <span>${escapeHtml(avgLabel)}</span>
+            </span>`;
+
+        let signalClass = "";
+        let signalText = "No customer ratings yet";
+        let signalCount = "";
+        if (hasReviews) {
+          signalCount = `${stat.count} review${stat.count > 1 ? "s" : ""}`;
+          if (stat.needsAttention && stat.topIssues.length) {
+            signalClass = "is-warn";
+            signalText = `Focus: ${stat.topIssues[0][0]}`;
+          } else if (stat.topPraises.length) {
+            signalClass = "is-good";
+            signalText = `Loved for: ${stat.topPraises[0][0]}`;
+          } else {
+            signalText = `Avg ${stat.avg.toFixed(1)} out of 5`;
+          }
         }
+        signalHtml = `
+            <div class="food-signal ${signalClass}">
+              <span>${escapeHtml(signalText)}</span>
+              ${signalCount ? `<span class="food-signal-count">${escapeHtml(signalCount)}</span>` : ""}
+            </div>`;
+      } else if (sessionSubmittedDishes.has(food.id)) {
+        subtitleSuffix = " · Sent privately ✓";
       }
-
-      const lastUserReview = [...(stat?.reviews || [])]
-        .filter(r => !r.isSample)
-        .sort((a, b) => b.createdAt - a.createdAt)[0];
-      const prefillStars = lastUserReview ? lastUserReview.stars : 0;
 
       return `
         <article class="food-card" data-dish-id="${escapeHtml(food.id)}">
           <div class="food-media">
             ${dishMediaHtml(food, "", "food-fallback-art")}
             <span class="diet-badge ${food.diet === "non-veg" ? "non-veg" : ""}" title="${food.diet === "non-veg" ? "Non-Vegetarian" : "Vegetarian"}"></span>
-            <span class="rating-overlay ${overlayWarn}">
-              <span class="star-icon" aria-hidden="true">★</span>
-              <span>${escapeHtml(avgLabel)}</span>
-            </span>
+            ${overlayHtml}
           </div>
           <div class="food-body">
             <div class="food-top-row">
               <div>
                 <h3>${escapeHtml(food.name)}</h3>
-                <p class="food-cat-label">${escapeHtml(food.category)}${lastUserReview ? ` · You rated ${lastUserReview.stars}★` : ""}</p>
+                <p class="food-cat-label">${escapeHtml(food.category)}${escapeHtml(subtitleSuffix)}</p>
               </div>
               <span class="food-price">₹${Number(food.price) || 0}</span>
             </div>
             <p class="food-desc">${escapeHtml(food.description || "Share how this dish tasted so the kitchen can keep improving.")}</p>
-            <div class="food-signal ${signalClass}">
-              <span>${escapeHtml(signalText)}</span>
-              ${signalCount ? `<span class="food-signal-count">${escapeHtml(signalCount)}</span>` : ""}
-            </div>
+            ${signalHtml}
             <div class="card-rate-row">
               <div class="inline-stars" aria-label="Quick star rating for ${escapeHtml(food.name)}">
                 ${[1, 2, 3, 4, 5].map(n => `
                   <button type="button" class="inline-star-btn ${n <= prefillStars ? "filled" : ""}" data-quick-rate="${escapeHtml(food.id)}" data-stars="${n}" aria-label="Rate ${escapeHtml(food.name)} ${n} out of 5">★</button>
                 `).join("")}
               </div>
-              <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${lastUserReview ? "Rate again" : "Rate dish"}</button>
+              <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${escapeHtml(ctaLabel)}</button>
             </div>
           </div>
         </article>`;
@@ -950,56 +1009,103 @@ import {
       if (Number.isInteger(n) && n >= 1 && n <= 5) cleanAspects[k] = n;
     });
 
+    const rawAlias = reviewerName || (currentUser?.displayName && !currentUser.displayName.includes("@") ? currentUser.displayName : "Anonymous");
+    const safeAlias = rawAlias.includes("@") ? "Anonymous" : rawAlias;
+    const ownerMode = isCurrentUserOwner();
+
     if (currentUser && activeCloudSynced && cloudRestaurants[rest.id]) {
       try {
-        const safeAlias = reviewerName || (currentUser.displayName && !currentUser.displayName.includes("@") ? currentUser.displayName : "Anonymous");
         await saveReview(rest.id, modalDishId, draftStars, comment, {
           aspects: cleanAspects,
           tags: Array.from(draftTags),
           reviewerName: safeAlias,
           table: reviewerTable
         });
+        sessionSubmittedDishes.add(modalDishId);
         saveState();
         closeRatingModal();
-        showToast(
-          `Synced ${draftStars}★ feedback for ${dish?.name || "this dish"}!`,
-          "success",
-          "View Insights",
-          () => switchView("insights")
-        );
+        renderHeaderAndBadges();
+        renderMenu();
+        if (ownerMode) {
+          showToast(
+            `Synced ${draftStars}★ feedback for ${dish?.name || "this dish"}!`,
+            "success",
+            "View Insights",
+            () => switchView("insights")
+          );
+        } else {
+          showToast(
+            `Thank you! Your rating for ${dish?.name || "this dish"} was sent privately to the owner.`,
+            "success"
+          );
+        }
         return;
       } catch (err) {
         console.error(err);
-        showToast("Could not sync to cloud — saved locally instead.", "error");
+        showToast("Could not send feedback right now. Please check your connection and try again.", "error");
+        return;
       }
     }
 
-    const review = {
-      id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      dishId: modalDishId,
-      stars: draftStars,
-      aspects: cleanAspects,
-      tags: Array.from(draftTags),
-      comment,
-      reviewerName: reviewerName || "Anonymous",
-      table: reviewerTable,
-      createdAt: Date.now(),
-      isSample: false
-    };
+    // Require Google Sign-In for cloud-published restaurants or prompt cleanly in local preview
+    if (!currentUser && cloudRestaurants[rest.id]) {
+      showToast("Please sign in with Google to send your rating to the owner.", "error");
+      return;
+    }
 
-    rest.reviews.unshift(review);
-    saveState();
+    sessionSubmittedDishes.add(modalDishId);
+    if (ownerMode) {
+      const review = {
+        id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        dishId: modalDishId,
+        stars: draftStars,
+        aspects: cleanAspects,
+        tags: Array.from(draftTags),
+        comment,
+        reviewerName: safeAlias,
+        table: reviewerTable,
+        createdAt: Date.now(),
+        isSample: false
+      };
+      rest.reviews.unshift(review);
+      saveState();
+    } else if (!activeCloudSynced) {
+      // Unauthenticated local preview: keep in owner's local storage so owner can test if desired,
+      // while customer UI stays strictly blind to all ratings and reviews.
+      const review = {
+        id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        dishId: modalDishId,
+        stars: draftStars,
+        aspects: cleanAspects,
+        tags: Array.from(draftTags),
+        comment,
+        reviewerName: safeAlias,
+        table: reviewerTable,
+        createdAt: Date.now(),
+        isSample: false
+      };
+      rest.reviews.unshift(review);
+      saveState();
+    }
+
     closeRatingModal();
     renderHeaderAndBadges();
     renderMenu();
-    if (activeView === "insights") renderInsights();
+    if (ownerMode && activeView === "insights") renderInsights();
 
-    showToast(
-      `Thanks! ${draftStars}★ feedback saved for ${dish?.name || "this dish"}.`,
-      "success",
-      "View Insights",
-      () => switchView("insights")
-    );
+    if (ownerMode) {
+      showToast(
+        `Thanks! ${draftStars}★ feedback saved for ${dish?.name || "this dish"}.`,
+        "success",
+        "View Insights",
+        () => switchView("insights")
+      );
+    } else {
+      showToast(
+        `Thank you! Your feedback for ${dish?.name || "this dish"} has been submitted privately for the owner.`,
+        "success"
+      );
+    }
   }
 
   /* =========================== UNLISTED DISH MODAL =========================== */
@@ -1570,11 +1676,13 @@ import {
     document.getElementById("qrPreviewName").textContent = rest.name;
 
     const savedList = document.getElementById("savedRestaurantsList");
-    savedList.innerHTML = Object.values(state.restaurants).map(r => `
+    savedList.innerHTML = Object.values(state.restaurants).map(r => {
+      const countSuffix = isCurrentUserOwner(r.id) ? ` (${r.reviews.length})` : "";
+      return `
       <button type="button" class="rest-chip ${r.id === rest.id ? "active" : ""}" data-switch-rest="${escapeHtml(r.id)}">
-        ${escapeHtml(r.name)} (${r.reviews.length})
-      </button>
-    `).join("");
+        ${escapeHtml(r.name)}${escapeHtml(countSuffix)}
+      </button>`;
+    }).join("");
 
     generateQrFor(rest.id, rest.name, false);
   }
@@ -2195,8 +2303,11 @@ import {
 
     strip.hidden = false;
     strip.classList.add("is-live");
-    const roleLabel = cloudRest.ownerId === currentUser.uid ? "Owner" : "Diner";
-    textEl.textContent = `Live cloud sync active (${roleLabel}) · Changes update across all devices automatically.`;
+    if (cloudRest.ownerId === currentUser.uid) {
+      textEl.textContent = "Owner live sync active · Only you can see ratings, reviews, and insights.";
+    } else {
+      textEl.textContent = "Private feedback mode · Your ratings go directly to the restaurant owner.";
+    }
   }
 
   function attachActiveCloudListener() {
@@ -2236,16 +2347,16 @@ import {
         state.restaurants[restId] = rest;
         renderHeaderAndBadges();
         renderMenu();
-        if (activeView === "insights") renderInsights();
-        if (activeView === "menu") renderMenuManager();
+        if (isCurrentUserOwner() && activeView === "insights") renderInsights();
+        if (isCurrentUserOwner() && activeView === "menu") renderMenuManager();
       },
       reviews => {
         const rest = state.restaurants[restId];
         if (!rest) return;
-        rest.reviews = reviews.sort((a, b) => b.createdAt - a.createdAt);
+        rest.reviews = isOwner ? reviews.sort((a, b) => b.createdAt - a.createdAt) : [];
         renderHeaderAndBadges();
         renderMenu();
-        if (activeView === "insights") renderInsights();
+        if (isCurrentUserOwner() && activeView === "insights") renderInsights();
       },
       err => {
         console.warn("Realtime listener error:", err);
@@ -2268,6 +2379,8 @@ import {
       activeCloudSynced = false;
 
       renderAuthButton();
+      renderHeaderAndBadges();
+      renderMenu();
 
       if (!currentUser) {
         renderCloudStrip();
@@ -2303,6 +2416,8 @@ import {
           if (cloudRestaurants[activeId] && !unsubActiveData) {
             attachActiveCloudListener();
           }
+          renderHeaderAndBadges();
+          renderMenu();
           renderCloudStrip();
           if (activeView === "qr") renderQrView();
         },

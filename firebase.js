@@ -148,12 +148,13 @@ export function onAuthChange(callback) {
 function sanitizeImage(url, allowExternal = true) {
   if (!url) return "";
   const trimmed = String(url).trim();
+  if (trimmed.length > 2048) return "";
   if (/^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
   if (
     allowExternal &&
-    /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]+)?(\/[^ \t\r\n"'<>\\`]*)?$/.test(trimmed)
+    /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(\/[^ \t\r\n"'<>\\`]*)?$/.test(trimmed)
   ) {
-    return trimmed.slice(0, 2048);
+    return trimmed;
   }
   return "";
 }
@@ -431,6 +432,8 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
     const rest = restSnap.data();
 
     const safeDisplayName = user.displayName && !user.displayName.includes("@") ? user.displayName : "Anonymous";
+    const rawReviewer = String(extra.reviewerName || safeDisplayName).trim().slice(0, 40);
+    const safeReviewer = rawReviewer.includes("@") ? "Anonymous" : rawReviewer;
     const payload = {
       id: reviewId,
       restaurantId,
@@ -441,7 +444,7 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
       aspects: sanitizeAspects(extra.aspects),
       tags: sanitizeTags(extra.tags),
       comment: String(text ?? extra.comment ?? "").trim().slice(0, 500),
-      reviewerName: String(extra.reviewerName || safeDisplayName).trim().slice(0, 40),
+      reviewerName: safeReviewer,
       table: String(extra.table || "").trim().slice(0, 12),
       isPublic: Boolean(rest.isPublic),
       createdAt: serverTimestamp()
@@ -457,20 +460,14 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
   }
 }
 
-export async function getRestaurantReviews(restaurantId, isOwner = false) {
+export async function getRestaurantReviews(restaurantId) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
-  const q = isOwner
-    ? query(
-        collection(db, "reviews"),
-        where("restaurantId", "==", restaurantId),
-        where("restaurantOwnerId", "==", user.uid)
-      )
-    : query(
-        collection(db, "reviews"),
-        where("restaurantId", "==", restaurantId),
-        where("isPublic", "==", true)
-      );
+  const q = query(
+    collection(db, "reviews"),
+    where("restaurantId", "==", restaurantId),
+    where("restaurantOwnerId", "==", user.uid)
+  );
   try {
     const snap = await getDocs(q);
     return snap.docs.map(d => {
@@ -562,18 +559,6 @@ export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, o
         where("isPublic", "==", true)
       );
 
-  const reviewsQuery = isOwner
-    ? query(
-        collection(db, "reviews"),
-        where("restaurantId", "==", restaurantId),
-        where("restaurantOwnerId", "==", user.uid)
-      )
-    : query(
-        collection(db, "reviews"),
-        where("restaurantId", "==", restaurantId),
-        where("isPublic", "==", true)
-      );
-
   const unsubDishes = onSnapshot(
     dishesQuery,
     snap => {
@@ -592,6 +577,20 @@ export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, o
       if (onError) onError(err);
       handleFirestoreError(err, OperationType.LIST, "dishes");
     }
+  );
+
+  // Customers MUST NOT subscribe to or read reviews — owner only.
+  if (!isOwner) {
+    onReviews([]);
+    return () => {
+      unsubDishes();
+    };
+  }
+
+  const reviewsQuery = query(
+    collection(db, "reviews"),
+    where("restaurantId", "==", restaurantId),
+    where("restaurantOwnerId", "==", user.uid)
   );
 
   const unsubReviews = onSnapshot(

@@ -128,7 +128,7 @@
     },
     "Review": {
       "title": "Review",
-      "description": "A PII-free diner food rating with aspect scores, improvement/praise tags, and chef suggestion.",
+      "description": "A private diner food rating write-only for diners and readable/manageable strictly by the restaurant owner.",
       "type": "object",
       "properties": {
         "id": {
@@ -174,7 +174,7 @@
         },
         "reviewerName": {
           "type": "string",
-          "description": "Optional non-PII display alias (e.g. Anonymous or first name).",
+          "description": "Optional non-PII display alias (no '@' / email).",
           "maxLength": 40
         },
         "table": {
@@ -184,7 +184,7 @@
         },
         "isPublic": {
           "type": "boolean",
-          "description": "Whether visible to signed-in diners viewing the restaurant menu."
+          "description": "Mirrors parent restaurant visibility flag; does not grant customer read access."
         },
         "createdAt": {
           "type": "string",
