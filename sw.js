@@ -3,7 +3,7 @@
    Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "restaurantrate-pwa-v4";
+const CACHE_NAME = "restaurantrate-pwa-v5";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [
@@ -26,7 +26,11 @@ const PRECACHE_URLS = [
   "/assets/chicken-65.jpg",
   "/assets/fresh-juice.jpg",
   "/assets/veg-fried-rice.jpg",
-  "/assets/gulab-jamun.jpg"
+  "/assets/gulab-jamun.jpg",
+  "/assets/crispy-corn.jpg",
+  "/assets/tandoori-chicken.jpg",
+  "/assets/hara-bhara-kabab.jpg",
+  "/assets/garlic-pepper-prawns.jpg"
 ];
 
 // Never cache Firebase Auth, Firestore live sync, or external API calls

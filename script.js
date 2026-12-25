@@ -162,6 +162,186 @@ import {
       diet: "veg",
       description: "Golden milk dumplings steeped in warm saffron-cardamom syrup with pistachios.",
       image: "assets/gulab-jamun.jpg"
+    },
+    {
+      id: "dish-crispy-corn",
+      name: "Crispy Corn",
+      category: "Starters",
+      price: 159,
+      diet: "veg",
+      description: "Golden sweet corn tossed with bell peppers, scallions, garlic, and tangy chaat spice.",
+      image: "assets/crispy-corn.jpg"
+    },
+    {
+      id: "dish-tandoori-chicken",
+      name: "Tandoori Chicken",
+      category: "Starters",
+      price: 279,
+      diet: "non-veg",
+      description: "Half chicken marinated in yogurt and Kashmiri chili, roasted smoky in a clay oven.",
+      image: "assets/tandoori-chicken.jpg"
+    },
+    {
+      id: "dish-hara-bhara-kabab",
+      name: "Hara Bhara Kabab",
+      category: "Starters",
+      price: 169,
+      diet: "veg",
+      description: "Pan-seared spinach, green pea, and potato patties served with mint-cilantro chutney.",
+      image: "assets/hara-bhara-kabab.jpg"
+    },
+    {
+      id: "dish-garlic-pepper-prawns",
+      name: "Garlic Pepper Prawns",
+      category: "Starters",
+      price: 329,
+      diet: "non-veg",
+      description: "Succulent prawns wok-tossed in cracked black pepper, roasted garlic, and butter.",
+      image: "assets/garlic-pepper-prawns.jpg"
+    },
+    {
+      id: "dish-mutton-dum-biryani",
+      name: "Mutton Dum Biryani",
+      category: "Biryani",
+      price: 329,
+      diet: "non-veg",
+      description: "Slow-cooked tender goat and saffron basmati rice sealed in aromatic spices with salan.",
+      image: ""
+    },
+    {
+      id: "dish-paneer-dum-biryani",
+      name: "Paneer Dum Biryani",
+      category: "Biryani",
+      price: 229,
+      diet: "veg",
+      description: "Charred spiced paneer layered with fragrant mint-saffron rice and crispy onions.",
+      image: ""
+    },
+    {
+      id: "dish-egg-biryani",
+      name: "Egg Biryani",
+      category: "Biryani",
+      price: 179,
+      diet: "non-veg",
+      description: "Roasted spiced eggs nestled in dum-cooked Hyderabadi basmati rice with cooling raita.",
+      image: ""
+    },
+    {
+      id: "dish-veg-hyderabadi-biryani",
+      name: "Veg Hyderabadi Biryani",
+      category: "Biryani",
+      price: 189,
+      diet: "veg",
+      description: "Seasonal vegetables slow-steamed with whole garam masala, saffron, and rose water.",
+      image: ""
+    },
+    {
+      id: "dish-dal-makhani",
+      name: "Dal Makhani",
+      category: "Main Course",
+      price: 199,
+      diet: "veg",
+      description: "Black lentils slow-simmered overnight with tomatoes, cream, and smoky butter.",
+      image: ""
+    },
+    {
+      id: "dish-palak-paneer",
+      name: "Palak Paneer",
+      category: "Main Course",
+      price: 219,
+      diet: "veg",
+      description: "Soft paneer cubes folded into velvety tempered spinach gravy with toasted garlic.",
+      image: ""
+    },
+    {
+      id: "dish-chicken-tikka-masala",
+      name: "Chicken Tikka Masala",
+      category: "Main Course",
+      price: 269,
+      diet: "non-veg",
+      description: "Flame-grilled chicken tikka simmered in a bold spiced onion-tomato cream masala.",
+      image: ""
+    },
+    {
+      id: "dish-garlic-butter-naan",
+      name: "Garlic Butter Naan",
+      category: "Main Course",
+      price: 59,
+      diet: "veg",
+      description: "Soft tandoor-baked flatbread brushed with melted butter, garlic, and fresh cilantro.",
+      image: ""
+    },
+    {
+      id: "dish-rasmalai",
+      name: "Rasmalai",
+      category: "Desserts",
+      price: 109,
+      diet: "veg",
+      description: "Delicate cheese discs soaked in chilled saffron-cardamom milk with pistachios.",
+      image: ""
+    },
+    {
+      id: "dish-mango-kulfi",
+      name: "Mango Kulfi",
+      category: "Desserts",
+      price: 99,
+      diet: "veg",
+      description: "Dense slow-reduced milk ice cream infused with ripe Alphonso mango pulp.",
+      image: ""
+    },
+    {
+      id: "dish-gajar-ka-halwa",
+      name: "Gajar Ka Halwa",
+      category: "Desserts",
+      price: 119,
+      diet: "veg",
+      description: "Warm slow-cooked carrot pudding in ghee, milk, cardamom, and roasted cashews.",
+      image: ""
+    },
+    {
+      id: "dish-classic-tiramisu",
+      name: "Classic Tiramisu",
+      category: "Desserts",
+      price: 179,
+      diet: "veg",
+      description: "Espresso-soaked sponge layered with whipped mascarpone cream and cocoa dust.",
+      image: ""
+    },
+    {
+      id: "dish-mango-lassi",
+      name: "Mango Lassi",
+      category: "Drinks",
+      price: 119,
+      diet: "veg",
+      description: "Thick chilled yogurt blended with sweet Alphonso mango and a pinch of cardamom.",
+      image: ""
+    },
+    {
+      id: "dish-mint-lime-cooler",
+      name: "Mint Lime Cooler",
+      category: "Drinks",
+      price: 89,
+      diet: "veg",
+      description: "Sparkling limeade crushed with fresh garden mint leaves, black salt, and ice.",
+      image: ""
+    },
+    {
+      id: "dish-masala-chai",
+      name: "Masala Chai",
+      category: "Drinks",
+      price: 59,
+      diet: "veg",
+      description: "Strong Assam black tea simmered with milk, crushed ginger, cardamom, and cloves.",
+      image: ""
+    },
+    {
+      id: "dish-cold-coffee",
+      name: "Cold Coffee",
+      category: "Drinks",
+      price: 129,
+      diet: "veg",
+      description: "Frothy iced espresso blended with chilled milk, vanilla cream, and cocoa drizzle.",
+      image: ""
     }
   ];
 
@@ -518,22 +698,71 @@ import {
       .join("");
   }
 
+  function categorySlug(category) {
+    const c = String(category || "").toLowerCase();
+    if (c.includes("biryani")) return "biryani";
+    if (c.includes("main")) return "main-course";
+    if (c.includes("dessert")) return "desserts";
+    if (c.includes("drink") || c.includes("bev")) return "drinks";
+    if (c.includes("starter") || c.includes("appetizer")) return "starters";
+    return "default";
+  }
+
+  function categorySvgIcon(slug) {
+    switch (slug) {
+      case "biryani":
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M6 12v3a5 5 0 0 0 5 5h2a5 5 0 0 0 5-5v-3"/><path d="M3 12h18"/><path d="M9 9c0-1.5 1-2 1-3.5"/><path d="M14 9c0-1.5 1-2 1-3.5"/><path d="M7.5 12a4.5 4.5 0 0 1 9 0"/></svg>`;
+      case "main-course":
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16h16"/><path d="M5 16a7 7 0 0 1 14 0"/><circle cx="12" cy="7.5" r="1.5"/><path d="M3 19h18"/></svg>`;
+      case "desserts":
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13h14v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5Z"/><path d="M5 13c1.5 1.5 3.2 1.5 4.7 0 1.5 1.5 3.1 1.5 4.6 0 1.5 1.5 3.2 1.5 4.7 0"/><path d="M7 13a5 5 0 0 1 10 0"/><circle cx="12" cy="6" r="1.8"/></svg>`;
+      case "drinks":
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 7h11l-1.3 12.2a2 2 0 0 1-2 1.8H9.8a2 2 0 0 1-2-1.8L6.5 7Z"/><path d="M7 11.5h10"/><path d="M13 7l2-3.5 3-.5"/><circle cx="10.5" cy="15.2" r=".9"/><circle cx="13.8" cy="14" r=".7"/></svg>`;
+      case "starters":
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5"/><circle cx="9.5" cy="14.5" r="2.2"/><circle cx="14.5" cy="9.5" r="2.2"/><path d="M16.5 4.5 19.5 7.5"/><path d="M4.5 16.5 7.5 19.5"/></svg>`;
+      default:
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="4"/><path d="M3 7v10"/><path d="M21 7v10"/></svg>`;
+    }
+  }
+
+  function renderFallbackNodeHtml(fallbackClass, name, category) {
+    const slug = categorySlug(category);
+    const icon = categorySvgIcon(slug);
+    const isFullCard = fallbackClass === "food-fallback-art";
+    if (!isFullCard) {
+      return `<div class="${fallbackClass} cat-${slug}" aria-hidden="true">${icon}</div>`;
+    }
+    const label = escapeHtml(category || "Chef Special");
+    const dishTitle = escapeHtml(name || "");
+    return `
+      <div class="food-fallback-art cat-${slug}" aria-hidden="true">
+        <div class="fallback-icon-ring">${icon}</div>
+        <span class="fallback-cat-label">${label}</span>
+        ${dishTitle ? `<span class="fallback-dish-name">${dishTitle}</span>` : ""}
+      </div>
+    `;
+  }
+
   function dishMediaHtml(food, className, fallbackClass) {
     const src = safeImageUrl(food.image);
     if (!src) {
-      return `<div class="${fallbackClass}" aria-hidden="true">${escapeHtml(dishInitials(food.name))}</div>`;
+      return renderFallbackNodeHtml(fallbackClass, food.name, food.category);
     }
-    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(food.name)}" class="${className}" loading="lazy" data-fallback-initials="${escapeHtml(dishInitials(food.name))}" data-fallback-class="${fallbackClass}">`;
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(food.name)}" class="${className}" loading="lazy" data-fallback-initials="${escapeHtml(dishInitials(food.name))}" data-fallback-class="${fallbackClass}" data-fallback-category="${escapeHtml(food.category || "")}" data-fallback-name="${escapeHtml(food.name || "")}">`;
   }
 
   // Global error handler for broken external user-entered images
   document.addEventListener("error", event => {
     const img = event.target;
     if (img && img.tagName === "IMG" && img.dataset.fallbackInitials) {
-      const div = document.createElement("div");
-      div.className = img.dataset.fallbackClass || "food-fallback-art";
-      div.textContent = img.dataset.fallbackInitials;
-      img.replaceWith(div);
+      const wrap = document.createElement("div");
+      wrap.innerHTML = renderFallbackNodeHtml(
+        img.dataset.fallbackClass || "food-fallback-art",
+        img.dataset.fallbackName || "",
+        img.dataset.fallbackCategory || ""
+      ).trim();
+      const replacement = wrap.firstElementChild;
+      if (replacement) img.replaceWith(replacement);
     }
   }, true);
 

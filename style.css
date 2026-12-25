@@ -892,19 +892,110 @@ code {
 }
 
 .food-fallback-art {
+  --cat-a: #241b13;
+  --cat-b: #14171f;
+  --cat-accent: var(--accent);
+  --cat-glow: rgba(242, 169, 59, 0.14);
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #211a14, #171a22);
-  color: var(--accent);
-  gap: 6px;
-  font-family: var(--font-display);
-  font-size: 18px;
-  padding: 16px;
+  background:
+    radial-gradient(circle at 50% 34%, var(--cat-glow), transparent 62%),
+    linear-gradient(145deg, var(--cat-a) 0%, var(--cat-b) 100%);
+  color: var(--cat-accent);
+  gap: 8px;
+  padding: 20px 18px;
   text-align: center;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 248, 236, 0.05);
+}
+
+.food-fallback-art::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 248, 236, 0.06);
+  pointer-events: none;
+}
+
+.fallback-icon-ring {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 13, 17, 0.45);
+  border: 1px solid rgba(255, 248, 236, 0.12);
+  color: var(--cat-accent);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+.fallback-icon-ring svg {
+  width: 26px;
+  height: 26px;
+}
+
+.fallback-cat-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cat-accent);
+  opacity: 0.9;
+}
+
+.fallback-dish-name {
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #f6efe3;
+  max-width: 90%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cat-starters {
+  --cat-a: #2c1b14;
+  --cat-b: #16151c;
+  --cat-accent: #f0925a;
+  --cat-glow: rgba(240, 146, 90, 0.18);
+}
+
+.cat-biryani {
+  --cat-a: #2e2212;
+  --cat-b: #161419;
+  --cat-accent: #f4b64b;
+  --cat-glow: rgba(244, 182, 75, 0.2);
+}
+
+.cat-main-course {
+  --cat-a: #2a1914;
+  --cat-b: #14161e;
+  --cat-accent: #e5a066;
+  --cat-glow: rgba(229, 160, 102, 0.16);
+}
+
+.cat-desserts {
+  --cat-a: #2a1c1b;
+  --cat-b: #16141c;
+  --cat-accent: #e6a997;
+  --cat-glow: rgba(230, 169, 151, 0.17);
+}
+
+.cat-drinks {
+  --cat-a: #152527;
+  --cat-b: #13161e;
+  --cat-accent: #7ec4b8;
+  --cat-glow: rgba(126, 196, 184, 0.18);
 }
 
 .diet-badge {
@@ -1371,14 +1462,20 @@ code {
   width: 56px;
   height: 56px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #2b2016, #1b1e27);
-  color: var(--accent);
+  background: linear-gradient(145deg, var(--cat-a, #2b2016), var(--cat-b, #1b1e27));
+  color: var(--cat-accent, var(--accent));
+  border: 1px solid rgba(255, 248, 236, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 18px;
+}
+
+.priority-thumb-fallback svg {
+  width: 24px;
+  height: 24px;
 }
 
 .priority-head {
@@ -1715,14 +1812,20 @@ code {
   width: 48px;
   height: 48px;
   border-radius: 8px;
-  background: #231d17;
-  color: var(--accent);
+  background: linear-gradient(145deg, var(--cat-a, #231d17), var(--cat-b, #171a22));
+  color: var(--cat-accent, var(--accent));
+  border: 1px solid rgba(255, 248, 236, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-display);
   font-weight: 700;
   flex-shrink: 0;
+}
+
+.mgr-thumb-fallback svg {
+  width: 22px;
+  height: 22px;
 }
 
 .mgr-title {
