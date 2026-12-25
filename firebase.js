@@ -149,11 +149,18 @@ export function onAuthChange(callback) {
 function sanitizeImage(url, allowExternal = true) {
   if (!url) return "";
   const trimmed = String(url).trim();
-  if (trimmed.length > 2048) return "";
-  if (/^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
+  if (trimmed.length <= 200 && /^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
+  if (!allowExternal) return "";
   if (
-    allowExternal &&
+    trimmed.length <= 2048 &&
     /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(\/[^ \t\r\n"'<>\\`]*)?$/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  if (
+    trimmed.length >= 30 &&
+    trimmed.length <= 220000 &&
+    /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(trimmed)
   ) {
     return trimmed;
   }
@@ -333,6 +340,56 @@ export async function publishStarterRestaurant(id, name, localFoods, isPublic = 
       throw new Error("This Restaurant ID already exists in cloud. Pick a unique ID in QR & Scan before publishing.");
     }
     handleFirestoreError(err, OperationType.WRITE, `restaurants/${id}`);
+  }
+}
+
+/**
+ * Owner-only cascading delete:
+ * 1) Delete dishes while parent restaurant still exists (satisfies isParentOwnedBy).
+ * 2) Delete reviews once dishes are gone (satisfies !exists(dish)).
+ * 3) Delete the restaurant document last.
+ */
+export async function deleteRestaurantCascade(restaurantId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  if (!restaurantId) throw new Error("Restaurant ID is required");
+
+  try {
+    const restRef = doc(db, "restaurants", restaurantId);
+    const restSnap = await getDoc(restRef);
+    if (!restSnap.exists()) return { deletedDishes: 0, deletedReviews: 0 };
+    if (restSnap.data()?.ownerId !== user.uid) {
+      throw new Error("Only the restaurant owner can delete this restaurant.");
+    }
+
+    const [dishSnap, revSnap] = await Promise.all([
+      getDocs(query(
+        collection(db, "dishes"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", user.uid)
+      )),
+      getDocs(query(
+        collection(db, "reviews"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", user.uid)
+      ))
+    ]);
+
+    if (!dishSnap.empty) {
+      await commitInChunks(dishSnap.docs.map(d => batch => batch.delete(d.ref)), 450);
+    }
+    if (!revSnap.empty) {
+      await commitInChunks(revSnap.docs.map(r => batch => batch.delete(r.ref)), 450);
+    }
+    await deleteDoc(restRef);
+
+    return {
+      deletedDishes: dishSnap.size,
+      deletedReviews: revSnap.size
+    };
+  } catch (err) {
+    if (err?.message?.includes("Only the restaurant owner")) throw err;
+    handleFirestoreError(err, OperationType.DELETE, `restaurants/${restaurantId}`);
   }
 }
 

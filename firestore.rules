@@ -19,7 +19,7 @@ rules_version = '2';
 //     - price: number (required, 0..50000)
 //     - diet: string (required, enum: veg|non-veg)
 //     - description: string (required, 0..200 chars)
-//     - image: string (required, 0..2048 chars, '', safe assets/ path, or https:// URL; must be '' for non-owner diners)
+//     - image: string (required, '', safe assets/ path <=200 chars, https:// URL <=2048 chars, or base64 jpeg/webp/png data URL <=220000 chars; must be '' for non-owner diners)
 //     - status: string (required, enum: open|progress|resolved; must be 'open' on create)
 //     - isPublic: bool (required; matches parent for owner, strictly false for non-owner unlisted dishes)
 //     - ratingCount: int (optional, 0..10000000; public aggregate count of customer ratings, must be 0 or omitted on create)
@@ -87,11 +87,20 @@ service cloud.firestore {
     }
 
     function isValidImage(url) {
-      return url is string && url.size() <= 2048
+      return url is string
         && (
           url == ''
-          || url.matches("^assets/[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+$")
-          || url.matches("^https://[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(/[^ \\t\\r\\n\"'<>\\\\`]*)?$")
+          || (url.size() <= 200 && url.matches("^assets/[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+$"))
+          || (url.size() <= 2048 && url.matches("^https://[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?([.][a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(/[^ \\t\\r\\n\"'<>\\\\`]*)?$"))
+          || (
+            url.size() >= 30
+            && url.size() <= 220000
+            && (
+              (url[0:23] == 'data:image/jpeg;base64,' && url[23:url.size()].matches("^[A-Za-z0-9+/=]+$"))
+              || (url[0:23] == 'data:image/webp;base64,' && url[23:url.size()].matches("^[A-Za-z0-9+/=]+$"))
+              || (url[0:22] == 'data:image/png;base64,' && url[22:url.size()].matches("^[A-Za-z0-9+/=]+$"))
+            )
+          )
         );
     }
 

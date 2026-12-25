@@ -9,6 +9,7 @@ import {
   getStandaloneUrl,
   upsertRestaurant,
   publishStarterRestaurant,
+  deleteRestaurantCascade,
   createDish,
   updateDish,
   updateDishStatus,
@@ -586,11 +587,38 @@ import {
   let scanner = null;
   let scannerRunning = false;
 
+  // Dish photo upload draft & restaurant modal state
+  let draftDishImageData = "";
+  let draftDishImageCleared = false;
+  let editingRestaurantId = null;
+  let pendingDeleteRestId = null;
+
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
-      showToast("Storage full — export a JSON backup to save your data.", "error");
+      // Fallback: strip large base64 images from local cache copy (cloud Firestore keeps full images)
+      try {
+        const slim = {
+          ...state,
+          restaurants: Object.fromEntries(
+            Object.entries(state.restaurants).map(([rid, r]) => [
+              rid,
+              {
+                ...r,
+                foods: (r.foods || []).map(f =>
+                  f && typeof f.image === "string" && f.image.startsWith("data:")
+                    ? { ...f, image: "" }
+                    : f
+                )
+              }
+            ])
+          )
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+      } catch (_) {
+        showToast("Storage full — export a JSON backup to save your data.", "error");
+      }
     }
   }
 
@@ -624,9 +652,18 @@ import {
   function safeImageUrl(url) {
     if (!url) return "";
     const trimmed = String(url).trim();
-    if (trimmed.length > 2048) return "";
-    if (/^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
-    if (/^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(\/[^ \t\r\n"'<>\\`]*)?$/.test(trimmed)) {
+    if (trimmed.length <= 200 && /^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
+    if (
+      trimmed.length <= 2048 &&
+      /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(\/[^ \t\r\n"'<>\\`]*)?$/.test(trimmed)
+    ) {
+      return trimmed;
+    }
+    if (
+      trimmed.length >= 30 &&
+      trimmed.length <= 220000 &&
+      /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(trimmed)
+    ) {
       return trimmed;
     }
     return "";
@@ -947,18 +984,21 @@ import {
   function switchView(viewName) {
     if ((viewName === "insights" || viewName === "menu") && !isCurrentUserOwner()) {
       showToast("Only the restaurant owner can view ratings, reviews, and menu settings.", "info");
-      viewName = "rate";
+      viewName = "owner-auth";
     }
     activeView = viewName;
     document.querySelectorAll(".view").forEach(v => {
       v.classList.toggle("active", v.id === `view-${viewName}`);
     });
     document.querySelectorAll(".nav-tab, .bottom-tab").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.view === viewName);
+      const isMatch = btn.dataset.view === viewName ||
+        (btn.id === "mobileAccountTab" && (viewName === "owner-auth" || viewName === "customer-auth"));
+      btn.classList.toggle("active", isMatch);
     });
     if (viewName === "insights") renderInsights();
     if (viewName === "menu") renderMenuManager();
     if (viewName === "qr") renderQrView();
+    if (viewName === "owner-auth" || viewName === "customer-auth") renderAuthPages();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -982,6 +1022,8 @@ import {
         ? "Manage your menu and review private customer feedback and improvement insights in Owner Insights."
         : "Browse dishes with live ratings from previous customers. Tap any dish to rate — written reviews and detailed feedback remain private to the restaurant owner.";
     }
+    const roleStrip = document.getElementById("heroRoleEntryStrip");
+    if (roleStrip) roleStrip.hidden = ownerMode;
 
     if (!ownerMode) {
       ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
@@ -1884,10 +1926,87 @@ import {
     }).join("");
   }
 
+  function updateDishPhotoPreview(url, hintText = "Auto-compressed for fast mobile loading") {
+    const wrap = document.getElementById("dishImagePreviewWrap");
+    const img = document.getElementById("dishImagePreview");
+    const hint = document.getElementById("dishPhotoHint");
+    const clean = safeImageUrl(url);
+    if (wrap && img) {
+      if (clean) {
+        img.src = clean;
+        wrap.hidden = false;
+      } else {
+        img.removeAttribute("src");
+        wrap.hidden = true;
+      }
+    }
+    if (hint) hint.textContent = hintText;
+  }
+
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type || !file.type.startsWith("image/")) {
+        reject(new Error("Please pick a valid image file (JPG, PNG, or WebP)."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read selected photo."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Unsupported image format. Try JPG or PNG."));
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Image processing unavailable on this browser."));
+            return;
+          }
+          const tryEncode = (maxW, maxH, mime, quality) => {
+            const scale = Math.min(1, maxW / img.width, maxH / img.height);
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            ctx.fillStyle = "#171410";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL(mime, quality);
+          };
+
+          const attempts = [
+            [640, 480, "image/webp", 0.72],
+            [640, 480, "image/jpeg", 0.72],
+            [560, 420, "image/jpeg", 0.6],
+            [480, 360, "image/jpeg", 0.5],
+            [400, 300, "image/jpeg", 0.42]
+          ];
+          const maxLen = 220000;
+          for (const [w, h, mime, q] of attempts) {
+            const dataUrl = tryEncode(w, h, mime, q);
+            if (
+              dataUrl &&
+              dataUrl.length <= maxLen &&
+              /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)
+            ) {
+              resolve(dataUrl);
+              return;
+            }
+          }
+          reject(new Error("Photo is too large to optimize. Please choose a smaller image."));
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   function resetDishForm() {
     editingDishId = null;
+    draftDishImageData = "";
+    draftDishImageCleared = false;
     document.getElementById("dishForm").reset();
     document.getElementById("editDishId").value = "";
+    const fileInput = document.getElementById("dishImageFileInput");
+    if (fileInput) fileInput.value = "";
+    updateDishPhotoPreview("");
     document.getElementById("dishFormTitle").textContent = "Add New Dish";
     document.getElementById("dishSubmitBtn").textContent = "Add Dish to Menu";
     document.getElementById("cancelEditDishBtn").hidden = true;
@@ -1901,8 +2020,17 @@ import {
     const price = Math.max(1, Number(document.getElementById("dishPriceInput").value) || 0);
     const diet = document.querySelector('input[name="dishDiet"]:checked')?.value || "veg";
     const description = document.getElementById("dishDescInput").value.trim();
-    const rawImg = document.getElementById("dishImageInput").value.trim();
-    const image = rawImg ? safeImageUrl(rawImg) : "";
+    const rawImgUrl = document.getElementById("dishImageInput").value.trim();
+    const safeUrl = rawImgUrl ? safeImageUrl(rawImgUrl) : "";
+
+    if (rawImgUrl && !safeUrl) {
+      showToast("Please use a valid https:// image URL or upload a photo.", "error");
+      return;
+    }
+
+    const chosenImage = draftDishImageData
+      ? safeImageUrl(draftDishImageData)
+      : (rawImgUrl ? safeUrl : "");
 
     if (!name) return;
 
@@ -1912,6 +2040,9 @@ import {
     if (editingDishId) {
       const target = rest.foods.find(f => f.id === editingDishId);
       if (target) {
+        const nextImage = draftDishImageData
+          ? chosenImage
+          : (rawImgUrl ? safeUrl : (draftDishImageCleared ? "" : (target.image || "")));
         if (isCloudOwner) {
           try {
             await updateDish(target, {
@@ -1920,14 +2051,14 @@ import {
               price,
               diet,
               description,
-              image: rawImg ? image : target.image
+              image: nextImage
             });
             showToast(`Updated "${name}" in cloud.`, "success");
             resetDishForm();
             return;
           } catch (err) {
             console.error(err);
-            showToast("Cloud update failed — check permissions.", "error");
+            showToast("Cloud update failed — check photo size and permissions.", "error");
             return;
           }
         }
@@ -1936,19 +2067,19 @@ import {
         target.price = price;
         target.diet = diet;
         target.description = description;
-        if (rawImg) target.image = image;
+        target.image = nextImage;
         showToast(`Updated "${name}".`, "success");
       }
     } else {
       if (isCloudOwner) {
         try {
-          await createDish(cloudRest, { name, category, price, diet, description, image });
+          await createDish(cloudRest, { name, category, price, diet, description, image: chosenImage });
           showToast(`Added "${name}" to cloud menu.`, "success");
           resetDishForm();
           return;
         } catch (err) {
           console.error(err);
-          showToast("Cloud add failed — check permissions.", "error");
+          showToast("Cloud add failed — check photo size and permissions.", "error");
           return;
         }
       }
@@ -1959,7 +2090,7 @@ import {
         price,
         diet,
         description,
-        image
+        image: chosenImage
       });
       showToast(`Added "${name}" to the menu.`, "success");
     }
@@ -1980,6 +2111,124 @@ import {
     return url.href;
   }
 
+  function openEditRestaurantModal(restId) {
+    const cloudRest = cloudRestaurants[restId];
+    const localRest = state.restaurants[restId];
+    const target = cloudRest || localRest;
+    if (!target) return;
+    if (cloudRest && (!currentUser || cloudRest.ownerId !== currentUser.uid)) {
+      showToast("Only the restaurant owner can edit this restaurant.", "error");
+      return;
+    }
+    editingRestaurantId = restId;
+    document.getElementById("editRestId").value = restId;
+    document.getElementById("editRestNameInput").value = target.name || "";
+    const isPub = cloudRest ? cloudRest.isPublic !== false : target.isPublic !== false;
+    const visRadio = document.querySelector(`input[name="editRestVisibility"][value="${isPub ? "public" : "private"}"]`);
+    if (visRadio) visRadio.checked = true;
+    const modal = document.getElementById("editRestaurantModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeEditRestaurantModal() {
+    editingRestaurantId = null;
+    const modal = document.getElementById("editRestaurantModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+  }
+
+  function openDeleteRestaurantModal(restId) {
+    const cloudRest = cloudRestaurants[restId];
+    const localRest = state.restaurants[restId];
+    const target = cloudRest || localRest;
+    if (!target) return;
+    if (cloudRest && (!currentUser || cloudRest.ownerId !== currentUser.uid)) {
+      showToast("Only the restaurant owner can delete this restaurant.", "error");
+      return;
+    }
+    pendingDeleteRestId = restId;
+    document.getElementById("deleteRestTargetName").textContent = target.name || restId;
+    const modal = document.getElementById("deleteRestaurantModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeDeleteRestaurantModal() {
+    pendingDeleteRestId = null;
+    const btn = document.getElementById("confirmDeleteRestBtn");
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Delete Restaurant";
+    }
+    const modal = document.getElementById("deleteRestaurantModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+  }
+
+  function renderMyRestaurantsList(activeId) {
+    const section = document.getElementById("myRestaurantsSection");
+    const list = document.getElementById("myRestaurantsList");
+    if (!section || !list) return;
+
+    const merged = new Map();
+    Object.values(state.restaurants).forEach(r => {
+      const cr = cloudRestaurants[r.id];
+      if (cr && (!currentUser || cr.ownerId !== currentUser.uid)) return;
+      merged.set(r.id, {
+        id: r.id,
+        name: cr?.name || r.name,
+        isPublic: cr ? cr.isPublic !== false : r.isPublic !== false,
+        dishCount: Array.isArray(r.foods) ? r.foods.length : 0,
+        isCloud: Boolean(cr)
+      });
+    });
+    if (currentUser) {
+      Object.values(cloudRestaurants).forEach(cr => {
+        if (cr.ownerId !== currentUser.uid) return;
+        const prev = merged.get(cr.id);
+        merged.set(cr.id, {
+          id: cr.id,
+          name: cr.name,
+          isPublic: cr.isPublic !== false,
+          dishCount: prev ? prev.dishCount : null,
+          isCloud: true
+        });
+      });
+    }
+
+    const items = Array.from(merged.values()).sort((a, b) => a.name.localeCompare(b.name));
+    if (!items.length) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    list.innerHTML = items.map(item => {
+      const visCls = item.isPublic ? "is-public" : "is-private";
+      const visText = item.isPublic ? "Public" : "Private";
+      const dishMeta = item.dishCount !== null ? ` · ${item.dishCount} dish${item.dishCount === 1 ? "" : "es"}` : "";
+      const activeTag = item.id === activeId ? ` · Active` : "";
+      return `
+        <div class="my-rest-row ${item.id === activeId ? "is-active" : ""}">
+          <div class="my-rest-info">
+            <div class="my-rest-name">${escapeHtml(item.name)}</div>
+            <div class="my-rest-meta">
+              <span class="vis-pill ${visCls}">${visText}</span>
+              <span>${escapeHtml(item.id)}${escapeHtml(dishMeta)}${escapeHtml(activeTag)}</span>
+            </div>
+          </div>
+          <div class="my-rest-actions">
+            <button type="button" class="btn btn-sm btn-ghost" data-edit-rest="${escapeHtml(item.id)}">Edit</button>
+            <button type="button" class="btn-danger-ghost" data-delete-rest="${escapeHtml(item.id)}">Delete</button>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
   function renderQrView() {
     const rest = getActiveRestaurant();
     document.getElementById("restaurantName").value = rest.name;
@@ -1995,6 +2244,7 @@ import {
       </button>`;
     }).join("");
 
+    renderMyRestaurantsList(rest.id);
     generateQrFor(rest.id, rest.name, false);
   }
 
@@ -2302,12 +2552,20 @@ import {
         const dish = rest.foods.find(f => f.id === editDish.dataset.editDish);
         if (!dish) return;
         editingDishId = dish.id;
+        draftDishImageData = "";
+        draftDishImageCleared = false;
+        const fileInput = document.getElementById("dishImageFileInput");
+        if (fileInput) fileInput.value = "";
         document.getElementById("editDishId").value = dish.id;
         document.getElementById("dishNameInput").value = dish.name;
         document.getElementById("dishCategoryInput").value = dish.category;
         document.getElementById("dishPriceInput").value = dish.price;
         document.getElementById("dishDescInput").value = dish.description || "";
-        document.getElementById("dishImageInput").value = dish.image && dish.image.startsWith("http") ? dish.image : "";
+        document.getElementById("dishImageInput").value = dish.image && dish.image.startsWith("https://") ? dish.image : "";
+        updateDishPhotoPreview(
+          dish.image || "",
+          dish.image ? "Current photo — upload a new one or tap Remove" : "Auto-compressed for fast mobile loading"
+        );
         const radio = document.querySelector(`input[name="dishDiet"][value="${dish.diet}"]`);
         if (radio) radio.checked = true;
         document.getElementById("dishFormTitle").textContent = `Edit: ${dish.name}`;
@@ -2340,6 +2598,18 @@ import {
         renderMenuManager();
         renderMenu();
         showToast(`Deleted "${dish?.name || "dish"}" from menu.`);
+        return;
+      }
+
+      const editRestBtn = event.target.closest("[data-edit-rest]");
+      if (editRestBtn) {
+        openEditRestaurantModal(editRestBtn.dataset.editRest);
+        return;
+      }
+
+      const deleteRestBtn = event.target.closest("[data-delete-rest]");
+      if (deleteRestBtn) {
+        openDeleteRestaurantModal(deleteRestBtn.dataset.deleteRest);
         return;
       }
 
@@ -2412,12 +2682,167 @@ import {
       if (e.key === "Escape") {
         if (!document.getElementById("ratingModal").hidden) closeRatingModal();
         if (!document.getElementById("customDishModal").hidden) closeCustomDishModal();
+        if (!document.getElementById("editRestaurantModal").hidden) closeEditRestaurantModal();
+        if (!document.getElementById("deleteRestaurantModal").hidden) closeDeleteRestaurantModal();
       }
     });
 
-    // Menu Manager form
+    // Edit & Delete Restaurant modals
+    document.getElementById("closeEditRestModal").addEventListener("click", closeEditRestaurantModal);
+    document.getElementById("cancelEditRestBtn").addEventListener("click", closeEditRestaurantModal);
+    document.getElementById("editRestaurantModal").addEventListener("click", e => {
+      if (e.target.id === "editRestaurantModal") closeEditRestaurantModal();
+    });
+
+    document.getElementById("editRestaurantForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const restId = editingRestaurantId || document.getElementById("editRestId").value;
+      const newName = document.getElementById("editRestNameInput").value.trim();
+      const isPublic = (document.querySelector('input[name="editRestVisibility"]:checked')?.value || "public") === "public";
+      if (!restId || !newName) return;
+
+      const saveBtn = document.getElementById("saveEditRestBtn");
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+      try {
+        const cloudRest = cloudRestaurants[restId];
+        if (cloudRest && currentUser) {
+          const saved = await upsertRestaurant(restId, newName, isPublic, cloudRest);
+          if (saved) cloudRestaurants[restId] = saved;
+        }
+        if (state.restaurants[restId]) {
+          state.restaurants[restId].name = newName;
+          state.restaurants[restId].isPublic = isPublic;
+        }
+        saveState();
+        closeEditRestaurantModal();
+        renderHeaderAndBadges();
+        renderQrView();
+        renderCloudStrip();
+        if (activeView === "menu") renderMenuManager();
+        showToast(`Updated "${newName}" (${isPublic ? "Public" : "Private"}).`, "success");
+      } catch (err) {
+        console.error(err);
+        showToast(err?.message || "Could not update restaurant.", "error");
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save Changes";
+      }
+    });
+
+    document.getElementById("closeDeleteRestModal").addEventListener("click", closeDeleteRestaurantModal);
+    document.getElementById("cancelDeleteRestBtn").addEventListener("click", closeDeleteRestaurantModal);
+    document.getElementById("deleteRestaurantModal").addEventListener("click", e => {
+      if (e.target.id === "deleteRestaurantModal") closeDeleteRestaurantModal();
+    });
+
+    document.getElementById("confirmDeleteRestBtn").addEventListener("click", async () => {
+      const restId = pendingDeleteRestId;
+      if (!restId) return;
+      const cloudRest = cloudRestaurants[restId];
+      const deletedName = cloudRest?.name || state.restaurants[restId]?.name || restId;
+      const btn = document.getElementById("confirmDeleteRestBtn");
+      btn.disabled = true;
+      btn.textContent = "Deleting...";
+
+      try {
+        if (cloudRest && currentUser) {
+          await deleteRestaurantCascade(restId);
+          delete cloudRestaurants[restId];
+        }
+        delete state.restaurants[restId];
+
+        const nextOwnedId = Object.keys(cloudRestaurants).find(id => currentUser && cloudRestaurants[id].ownerId === currentUser.uid);
+        const nextLocalId = Object.keys(state.restaurants)[0];
+        const nextId = nextOwnedId || nextLocalId;
+
+        if (state.activeRestaurantId === restId) {
+          if (nextId) {
+            state.activeRestaurantId = nextId;
+            if (!state.restaurants[nextId] && cloudRestaurants[nextId]) {
+              state.restaurants[nextId] = {
+                id: nextId,
+                name: cloudRestaurants[nextId].name,
+                ownerId: cloudRestaurants[nextId].ownerId,
+                isPublic: cloudRestaurants[nextId].isPublic,
+                isDemoSeeded: false,
+                foods: [],
+                reviews: [],
+                statuses: {}
+              };
+            }
+          } else {
+            state = createInitialState();
+          }
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set("restaurant", state.activeRestaurantId);
+          window.history.replaceState({}, "", nextUrl.href);
+        }
+
+        saveState();
+        closeDeleteRestaurantModal();
+        attachActiveCloudListener();
+        renderHeaderAndBadges();
+        renderCategories();
+        renderMenu();
+        renderQrView();
+        renderCloudStrip();
+        if (activeView === "menu") renderMenuManager();
+        if (activeView === "insights") renderInsights();
+        showToast(`Deleted "${deletedName}" and its dishes & reviews.`, "success");
+      } catch (err) {
+        console.error(err);
+        btn.disabled = false;
+        btn.textContent = "Delete Restaurant";
+        showToast(err?.message || "Could not delete restaurant right now.", "error");
+      }
+    });
+
+    // Menu Manager form & Dish Photo Upload
     document.getElementById("dishForm").addEventListener("submit", handleDishFormSubmit);
     document.getElementById("cancelEditDishBtn").addEventListener("click", resetDishForm);
+
+    document.getElementById("dishImageFileInput").addEventListener("change", async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const hint = document.getElementById("dishPhotoHint");
+      if (hint) hint.textContent = "Optimizing photo...";
+      try {
+        const compressed = await compressImageFile(file);
+        draftDishImageData = compressed;
+        draftDishImageCleared = false;
+        document.getElementById("dishImageInput").value = "";
+        const kb = Math.round((compressed.length * 0.75) / 1024);
+        updateDishPhotoPreview(compressed, `Photo ready (~${kb} KB)`);
+      } catch (err) {
+        console.error(err);
+        e.target.value = "";
+        updateDishPhotoPreview(draftDishImageData || document.getElementById("dishImageInput").value, "Auto-compressed for fast mobile loading");
+        showToast(err?.message || "Could not process selected photo.", "error");
+      }
+    });
+
+    document.getElementById("dishImageInput").addEventListener("input", e => {
+      const val = e.target.value.trim();
+      if (val) {
+        draftDishImageData = "";
+        draftDishImageCleared = false;
+        const fileInput = document.getElementById("dishImageFileInput");
+        if (fileInput) fileInput.value = "";
+        updateDishPhotoPreview(val, safeImageUrl(val) ? "Image URL preview ready" : "Enter a valid https:// image URL");
+      } else if (!draftDishImageData) {
+        updateDishPhotoPreview("");
+      }
+    });
+
+    document.getElementById("clearDishImageBtn").addEventListener("click", () => {
+      draftDishImageData = "";
+      draftDishImageCleared = true;
+      const fileInput = document.getElementById("dishImageFileInput");
+      if (fileInput) fileInput.value = "";
+      document.getElementById("dishImageInput").value = "";
+      updateDishPhotoPreview("", "Photo removed — styled card will be shown");
+    });
 
     // QR Generator & Scanner
     document.getElementById("qrForm").addEventListener("submit", async e => {
@@ -2428,17 +2853,21 @@ import {
       switchOrCreateRestaurant(id, name);
       if (currentUser) {
         try {
-          const saved = await upsertRestaurant(id, name, true, cloudRestaurants[id] || null);
+          const existing = cloudRestaurants[id] || null;
+          const keepPublic = existing ? existing.isPublic !== false : true;
+          const saved = await upsertRestaurant(id, name, keepPublic, existing);
           if (saved) cloudRestaurants[id] = saved;
           attachActiveCloudListener();
           renderHeaderAndBadges();
           renderMenu();
+          renderQrView();
           showToast(`Saved "${name}" to cloud & updated QR code.`, "success");
         } catch (err) {
           console.error(err);
           showToast(err?.message?.includes("owner") || err?.message?.includes("already owned") ? err.message : `Saved "${name}" locally.`, "error");
         }
       } else {
+        renderQrView();
         showToast(`Saved "${name}" & updated QR code.`, "success");
       }
       generateQrFor(id, name, true);
@@ -2453,15 +2882,19 @@ import {
       switchOrCreateRestaurant(id, cleanName, true);
       if (currentUser) {
         try {
-          const saved = await upsertRestaurant(id, cleanName, true, cloudRestaurants[id] || null);
+          const existing = cloudRestaurants[id] || null;
+          const saved = await upsertRestaurant(id, cleanName, existing ? existing.isPublic !== false : true, existing);
           if (saved) cloudRestaurants[id] = saved;
           attachActiveCloudListener();
           renderHeaderAndBadges();
           renderMenu();
+          renderQrView();
         } catch (err) {
           console.error(err);
           showToast(err?.message || "Could not save restaurant to cloud.", "error");
         }
+      } else {
+        renderQrView();
       }
       renderCloudStrip();
       showToast(`Created blank restaurant "${cleanName}". Add dishes in Menu tab.`, "success");
@@ -2510,15 +2943,39 @@ import {
       switchView("rate");
     });
 
-    // Google Sign-In / Sign-Out controls
-    document.getElementById("googleSignInBtn").addEventListener("click", handleGoogleSignInClick);
-    document.getElementById("authUserBtn").addEventListener("click", async () => {
+    // Google Sign-In / Sign-Out controls & Dual Login Portal buttons
+    document.getElementById("googleSignInBtn").addEventListener("click", () => {
+      switchView("customer-auth");
+    });
+    document.getElementById("authUserBtn").addEventListener("click", () => {
+      switchView(isCurrentUserOwner() ? "owner-auth" : "customer-auth");
+    });
+    document.getElementById("ownerGoogleSignInBtn").addEventListener("click", () => handleGoogleSignInClick("owner-auth"));
+    document.getElementById("customerGoogleSignInBtn").addEventListener("click", () => handleGoogleSignInClick("rate"));
+    document.getElementById("ownerGoInsightsBtn").addEventListener("click", () => switchView("insights"));
+    document.getElementById("ownerGoMenuBtn").addEventListener("click", () => switchView("menu"));
+
+    const handleSignOut = async () => {
       try {
         await signOutUser();
-        showToast("Signed out. Viewing local mode.");
+        showToast("Signed out.");
+        renderAuthPages();
       } catch (err) {
         showToast("Could not sign out right now.", "error");
       }
+    };
+    document.getElementById("ownerSignOutBtn").addEventListener("click", handleSignOut);
+    document.getElementById("customerSignOutBtn").addEventListener("click", handleSignOut);
+
+    document.getElementById("ownerPortalRestList").addEventListener("click", e => {
+      const btn = e.target.closest("[data-portal-open-rest]");
+      if (!btn) return;
+      const rid = btn.dataset.portalOpenRest;
+      switchOrCreateRestaurant(rid);
+      attachActiveCloudListener();
+      renderCloudStrip();
+      renderAuthPages();
+      switchView("insights");
     });
   }
 
@@ -2532,11 +2989,13 @@ import {
     }
   }
 
-  async function handleGoogleSignInClick() {
+  async function handleGoogleSignInClick(afterView = null) {
     try {
       authFallbackNeeded = false;
       await signInWithGoogle();
       showToast("Signed in with Google! Live cloud sync enabled.", "success");
+      renderAuthPages();
+      if (afterView) switchView(afterView);
     } catch (err) {
       const code = err?.code || "";
       console.warn("Google Sign-In error:", code, err?.message);
@@ -2556,12 +3015,72 @@ import {
     }
   }
 
+  function renderAuthPages() {
+    const rest = getActiveRestaurant();
+    const restNameEl = document.getElementById("customerAuthRestName");
+    if (restNameEl) restNameEl.textContent = rest.name;
+
+    const ownerOut = document.getElementById("ownerAuthSignedOut");
+    const ownerIn = document.getElementById("ownerAuthSignedIn");
+    const custOut = document.getElementById("customerAuthSignedOut");
+    const custIn = document.getElementById("customerAuthSignedIn");
+    const mobileTabLabel = document.getElementById("mobileAccountTabLabel");
+    if (!ownerOut || !ownerIn || !custOut || !custIn) return;
+
+    if (!currentUser) {
+      ownerOut.hidden = false;
+      ownerIn.hidden = true;
+      custOut.hidden = false;
+      custIn.hidden = true;
+      if (mobileTabLabel) mobileTabLabel.textContent = "Login";
+      return;
+    }
+
+    const displayName = currentUser.displayName || currentUser.email || "Account";
+    const initial = displayName.trim()[0].toUpperCase();
+    const email = currentUser.email || "";
+
+    ownerOut.hidden = true;
+    ownerIn.hidden = false;
+    custOut.hidden = true;
+    custIn.hidden = false;
+    if (mobileTabLabel) mobileTabLabel.textContent = "Account";
+
+    document.getElementById("ownerProfileName").textContent = displayName;
+    document.getElementById("ownerProfileEmail").textContent = email;
+    document.getElementById("ownerProfileAvatar").textContent = initial;
+
+    document.getElementById("customerProfileName").textContent = displayName;
+    document.getElementById("customerProfileEmail").textContent = email;
+    document.getElementById("customerProfileAvatar").textContent = initial;
+
+    const ownerMode = isCurrentUserOwner();
+    document.getElementById("ownerGoInsightsBtn").hidden = !ownerMode;
+    document.getElementById("ownerGoMenuBtn").hidden = !ownerMode;
+
+    const listEl = document.getElementById("ownerPortalRestList");
+    const ownedCloud = Object.values(cloudRestaurants)
+      .filter(cr => cr.ownerId === currentUser.uid)
+      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    if (ownedCloud.length) {
+      listEl.innerHTML = ownedCloud.map(cr => `
+        <div class="auth-rest-item">
+          <strong>${escapeHtml(cr.name)}</strong>
+          <button type="button" class="btn btn-sm btn-secondary" data-portal-open-rest="${escapeHtml(cr.id)}">Open →</button>
+        </div>
+      `).join("");
+    } else {
+      listEl.innerHTML = `<p class="auth-note">No restaurants registered yet. Tap below to create your first restaurant.</p>`;
+    }
+  }
+
   function renderAuthButton() {
     const signInBtn = document.getElementById("googleSignInBtn");
     const userBtn = document.getElementById("authUserBtn");
     if (!currentUser) {
       signInBtn.hidden = false;
       userBtn.hidden = true;
+      renderAuthPages();
       return;
     }
     signInBtn.hidden = true;
@@ -2569,6 +3088,7 @@ import {
     const label = currentUser.displayName || currentUser.email || "Account";
     document.getElementById("authUserName").textContent = label.split(" ")[0];
     document.getElementById("authAvatar").textContent = label.trim()[0].toUpperCase();
+    renderAuthPages();
   }
 
   function renderCloudStrip() {
@@ -2840,6 +3360,7 @@ import {
           renderMenu();
           renderCloudStrip();
           if (activeView === "qr") renderQrView();
+          renderAuthPages();
         },
         err => {
           console.warn("Restaurant subscription error:", err);
@@ -3011,6 +3532,12 @@ import {
     renderHeaderAndBadges();
     renderCategories();
     renderMenu();
+    const pageParam = (params.get("page") || params.get("mode") || "").toLowerCase();
+    if (pageParam === "owner" || pageParam === "owner-login" || pageParam === "owner-auth") {
+      switchView("owner-auth");
+    } else if (pageParam === "customer" || pageParam === "customer-login" || pageParam === "customer-auth") {
+      switchView("customer-auth");
+    }
     initCloudAuth();
     initPwa();
   }
