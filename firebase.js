@@ -21,6 +21,7 @@ import {
   updateDoc,
   deleteDoc,
   writeBatch,
+  runTransaction,
   query,
   where,
   onSnapshot,
@@ -421,46 +422,71 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
     throw new Error("Invalid review details");
   }
 
-  const reviewId = makeDocId("rev");
-  try {
-    let restSnap;
-    let dishSnap;
-    try {
-      [restSnap, dishSnap] = await Promise.all([
-        getDoc(doc(db, "restaurants", restaurantId)),
-        getDoc(doc(db, "dishes", dishId))
-      ]);
-    } catch (lookupErr) {
-      if (lookupErr?.code === "permission-denied") {
-        throw new Error("Restaurant or dish is not available in the cloud database.");
-      }
-      throw lookupErr;
-    }
-    if (!restSnap.exists()) throw new Error("Restaurant not found in cloud database.");
-    if (!dishSnap.exists()) throw new Error("Dish not found in cloud database.");
-    const rest = restSnap.data();
+  const revRef = doc(collection(db, "reviews"));
+  const reviewId = revRef.id;
+  const restRef = doc(db, "restaurants", restaurantId);
+  const dishRef = doc(db, "dishes", dishId);
 
+  try {
     const safeDisplayName = user.displayName && !user.displayName.includes("@") ? user.displayName : "Anonymous";
     const rawReviewer = String(extra.reviewerName || safeDisplayName).replace(/[\r\n]+/g, " ").trim().slice(0, 40);
     const safeReviewer = rawReviewer.includes("@") ? "Anonymous" : rawReviewer;
-    const payload = {
-      id: reviewId,
-      restaurantId,
-      restaurantOwnerId: rest.ownerId,
-      dishId,
-      authorId: user.uid,
-      stars: starInt,
-      aspects: sanitizeAspects(extra.aspects),
-      tags: sanitizeTags(extra.tags),
-      comment: String(text ?? extra.comment ?? "").trim().slice(0, 500),
-      reviewerName: safeReviewer,
-      table: String(extra.table || "").trim().slice(0, 12),
-      isPublic: Boolean(rest.isPublic),
-      createdAt: serverTimestamp()
-    };
 
-    await setDoc(doc(db, "reviews", reviewId), payload);
-    return { ...payload, createdAt: Date.now() };
+    let savedPayload = null;
+
+    await runTransaction(db, async transaction => {
+      let restSnap;
+      let dishSnap;
+      try {
+        [restSnap, dishSnap] = await Promise.all([
+          transaction.get(restRef),
+          transaction.get(dishRef)
+        ]);
+      } catch (lookupErr) {
+        if (lookupErr?.code === "permission-denied") {
+          throw new Error("Restaurant or dish is not available in the cloud database.");
+        }
+        throw lookupErr;
+      }
+      if (!restSnap.exists()) throw new Error("Restaurant not found in cloud database.");
+      if (!dishSnap.exists()) throw new Error("Dish not found in cloud database.");
+
+      const rest = restSnap.data();
+      const dish = dishSnap.data();
+
+      savedPayload = {
+        id: reviewId,
+        restaurantId,
+        restaurantOwnerId: rest.ownerId,
+        dishId,
+        authorId: user.uid,
+        stars: starInt,
+        aspects: sanitizeAspects(extra.aspects),
+        tags: sanitizeTags(extra.tags),
+        comment: String(text ?? extra.comment ?? "").trim().slice(0, 500),
+        reviewerName: safeReviewer,
+        table: String(extra.table || "").trim().slice(0, 12),
+        isPublic: Boolean(rest.isPublic),
+        countedInDishAggregate: dish.isPublic === true,
+        createdAt: serverTimestamp()
+      };
+
+      transaction.set(revRef, savedPayload);
+
+      // Update public numeric aggregate on public dishes so customers see live average ratings
+      // without ever gaining read access to /reviews.
+      if (dish.isPublic === true) {
+        const prevCount = Number.isInteger(dish.ratingCount) && dish.ratingCount >= 0 ? dish.ratingCount : 0;
+        const prevSum = Number.isInteger(dish.ratingSum) && dish.ratingSum >= 0 ? dish.ratingSum : 0;
+        transaction.update(dishRef, {
+          ratingCount: prevCount + 1,
+          ratingSum: prevSum + starInt,
+          lastReviewId: reviewId
+        });
+      }
+    });
+
+    return { ...savedPayload, createdAt: Date.now() };
   } catch (err) {
     if (err?.message?.includes("not found in cloud") || err?.message?.includes("not available in the cloud")) {
       throw err;
@@ -488,11 +514,43 @@ export async function getRestaurantReviews(restaurantId) {
   }
 }
 
-export async function deleteReviewDoc(reviewId) {
+export async function deleteReviewDoc(reviewId, dishId = null, stars = 0) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   try {
-    await deleteDoc(doc(db, "reviews", reviewId));
+    if (dishId) {
+      const revRef = doc(db, "reviews", reviewId);
+      const dishRef = doc(db, "dishes", dishId);
+      await runTransaction(db, async transaction => {
+        const [revSnap, dishSnap] = await Promise.all([
+          transaction.get(revRef),
+          transaction.get(dishRef)
+        ]);
+        if (!revSnap.exists()) return;
+        const revData = revSnap.data() || {};
+        const actualStars = Number(revData.stars ?? stars) || 0;
+        const wasCounted = revData.countedInDishAggregate !== false;
+        transaction.delete(revRef);
+        if (wasCounted && dishSnap.exists()) {
+          const dish = dishSnap.data();
+          const prevCount = Number.isInteger(dish.ratingCount) ? dish.ratingCount : 0;
+          const prevSum = Number.isInteger(dish.ratingSum) ? dish.ratingSum : 0;
+          if (prevCount > 0) {
+            const nextCount = prevCount - 1;
+            const nextSum = nextCount === 0
+              ? 0
+              : Math.min(nextCount * 5, Math.max(nextCount, prevSum - actualStars));
+            transaction.update(dishRef, {
+              ratingCount: nextCount,
+              ratingSum: nextSum,
+              lastReviewId: reviewId
+            });
+          }
+        }
+      });
+    } else {
+      await deleteDoc(doc(db, "reviews", reviewId));
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `reviews/${reviewId}`);
   }
@@ -614,7 +672,7 @@ export function subscribePublicMenu(restaurantId, onRestaurant, onDishes, onErro
     dishesQuery,
     snap => {
       const list = snap.docs.map(d => {
-        const data = d.data();
+        const { lastReviewId: _omitLastReviewId, ...data } = d.data();
         return {
           ...data,
           id: d.id,
@@ -655,7 +713,7 @@ export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, o
     dishesQuery,
     snap => {
       const list = snap.docs.map(d => {
-        const data = d.data();
+        const { lastReviewId: _omitLastReviewId, ...data } = d.data();
         return {
           ...data,
           id: d.id,

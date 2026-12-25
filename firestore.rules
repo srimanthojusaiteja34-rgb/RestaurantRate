@@ -22,6 +22,9 @@ rules_version = '2';
 //     - image: string (required, 0..2048 chars, '', safe assets/ path, or https:// URL; must be '' for non-owner diners)
 //     - status: string (required, enum: open|progress|resolved; must be 'open' on create)
 //     - isPublic: bool (required; matches parent for owner, strictly false for non-owner unlisted dishes)
+//     - ratingCount: int (optional, 0..10000000; public aggregate count of customer ratings, must be 0 or omitted on create)
+//     - ratingSum: int (optional, 0..50000000; sum of star ratings 1..5, must be 0 or omitted on create)
+//     - lastReviewId: string (optional, opaque random doc ID readable on public dishes; security relies on atomic ratingCount/ratingSum delta checks rather than field opacity; /reviews/{lastReviewId} remains strictly owner-only)
 //     - createdAt: timestamp (required, immutable, == request.time on create)
 //     - updatedAt: timestamp (required, == request.time on create/update)
 //
@@ -38,12 +41,13 @@ rules_version = '2';
 //     - reviewerName: string (required, 0..40 chars, optional display alias, no '@' or newlines)
 //     - table: string (required, 0..12 chars)
 //     - isPublic: bool (required, mirrors parent restaurant; does NOT grant customer read access)
+//     - countedInDishAggregate: bool (required, immutable, == target dish isPublic on create; enforces bidirectional create/delete coupling with dish ratingCount/ratingSum)
 //     - createdAt: timestamp (required, immutable, == request.time on create)
 //
 // Access Matrix:
 //   restaurants: get/list: public menu catalog (isPublic == true) OR owner; create: authenticated (ownerId == uid); update/delete: owner only.
-//   dishes: get: public menu dish OR restaurantOwner OR diner creator (for unlisted dish); list: public menu dish OR restaurantOwner; create: owner (matches parent isPublic) OR diner (strictly unlisted isPublic == false, image == '', status == 'open'); update/delete: restaurantOwner only.
-//   reviews: get/list: STRICTLY restaurantOwner ONLY (no cross-doc get() in allow list); create: authenticated diner (authorId == uid, parent restaurant & dish exist & match owner, dish is public or created by caller or caller is owner); update: restaurantOwner only (syncing isPublic); delete: restaurantOwner only.
+//   dishes: get: public menu dish OR restaurantOwner OR diner creator (for unlisted dish); list: public menu dish OR restaurantOwner; create: owner (matches parent isPublic) OR diner (strictly unlisted isPublic == false, image == '', status == 'open'), initial rating aggregates must be 0 or omitted; update: restaurantOwner full update (rating aggregates immutable!) OR restaurantOwner atomic decrement paired with counted review deletion OR authenticated diner atomic increment paired with a brand-new review via getAfter(); delete: restaurantOwner only.
+//   reviews: get/list: STRICTLY restaurantOwner ONLY (no cross-doc get() in allow list); create: authenticated diner (authorId == uid, parent restaurant & dish exist & match owner, countedInDishAggregate == dish.isPublic, requires atomic lastReviewId update on dish when countedInDishAggregate == true); update: restaurantOwner only (syncing isPublic); delete: restaurantOwner only (requires atomic lastReviewId decrement on dish when countedInDishAggregate == true and dish exists).
 //   All other paths: denied by default.
 
 service cloud.firestore {
@@ -153,6 +157,19 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDishRatingFields(data) {
+      return (('ratingCount' in data) == ('ratingSum' in data))
+        && (!('ratingCount' in data) || (
+          data.ratingCount is int
+          && data.ratingCount >= 0
+          && data.ratingCount <= 10000000
+          && data.ratingSum is int
+          && data.ratingSum >= data.ratingCount
+          && data.ratingSum <= data.ratingCount * 5
+        ))
+        && (!('lastReviewId' in data) || isValidDocId(data.lastReviewId));
+    }
+
     function isValidDish(data, dishId) {
       return hasRequiredFields([
           'id', 'restaurantId', 'restaurantOwnerId', 'createdBy',
@@ -162,7 +179,8 @@ service cloud.firestore {
         && hasOnlyAllowedFields([
           'id', 'restaurantId', 'restaurantOwnerId', 'createdBy',
           'name', 'category', 'price', 'diet', 'description',
-          'image', 'status', 'isPublic', 'createdAt', 'updatedAt'
+          'image', 'status', 'isPublic', 'ratingCount', 'ratingSum',
+          'lastReviewId', 'createdAt', 'updatedAt'
         ])
         && data.id == dishId
         && isValidDocId(data.id)
@@ -177,6 +195,7 @@ service cloud.firestore {
         && isValidImage(data.image)
         && data.status in ['open', 'progress', 'resolved']
         && data.isPublic is bool
+        && isValidDishRatingFields(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -185,12 +204,14 @@ service cloud.firestore {
       return hasRequiredFields([
           'id', 'restaurantId', 'restaurantOwnerId', 'dishId',
           'authorId', 'stars', 'aspects', 'tags', 'comment',
-          'reviewerName', 'table', 'isPublic', 'createdAt'
+          'reviewerName', 'table', 'isPublic', 'countedInDishAggregate',
+          'createdAt'
         ])
         && hasOnlyAllowedFields([
           'id', 'restaurantId', 'restaurantOwnerId', 'dishId',
           'authorId', 'stars', 'aspects', 'tags', 'comment',
-          'reviewerName', 'table', 'isPublic', 'createdAt'
+          'reviewerName', 'table', 'isPublic', 'countedInDishAggregate',
+          'createdAt'
         ])
         && data.id == reviewId
         && isValidDocId(data.id)
@@ -205,6 +226,7 @@ service cloud.firestore {
         && data.reviewerName is string && data.reviewerName.size() <= 40 && !data.reviewerName.matches("(?s).*@.*") && !data.reviewerName.matches("(?s).*[\\r\\n].*")
         && data.table is string && data.table.size() <= 12
         && data.isPublic is bool
+        && data.countedInDishAggregate is bool
         && data.createdAt is timestamp;
     }
 
@@ -241,6 +263,9 @@ service cloud.firestore {
         && isValidDish(request.resource.data, dishId)
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.status == 'open'
+        && request.resource.data.get('ratingCount', 0) == 0
+        && request.resource.data.get('ratingSum', 0) == 0
+        && !('lastReviewId' in request.resource.data)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && isParentOwnedBy(request.resource.data.restaurantId, request.resource.data.restaurantOwnerId)
@@ -257,15 +282,57 @@ service cloud.firestore {
         );
 
       allow update: if isAuthenticated()
-        && resource.data.restaurantOwnerId == request.auth.uid
-        && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
-        && isValidDish(request.resource.data, dishId)
-        && areImmutableFieldsUnchanged(['id', 'restaurantId', 'restaurantOwnerId', 'createdBy', 'createdAt'])
         && (
-          request.resource.data.isPublic == false
-          || get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic == true
-        )
-        && request.resource.data.updatedAt == request.time;
+          (
+            resource.data.restaurantOwnerId == request.auth.uid
+            && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
+            && isValidDish(request.resource.data, dishId)
+            && areImmutableFieldsUnchanged(['id', 'restaurantId', 'restaurantOwnerId', 'createdBy', 'createdAt', 'ratingCount', 'ratingSum', 'lastReviewId'])
+            && (
+              request.resource.data.isPublic == false
+              || get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic == true
+            )
+            && request.resource.data.updatedAt == request.time
+          )
+          || (
+            resource.data.restaurantOwnerId == request.auth.uid
+            && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingCount', 'ratingSum', 'lastReviewId'])
+            && request.resource.data.keys().hasAll(['ratingCount', 'ratingSum', 'lastReviewId'])
+            && isValidDocId(request.resource.data.lastReviewId)
+            && exists(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId))
+            && !existsAfter(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId))
+            && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.dishId == dishId
+            && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.restaurantId == resource.data.restaurantId
+            && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.restaurantOwnerId == request.auth.uid
+            && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.get('countedInDishAggregate', true) == true
+            && request.resource.data.ratingCount is int
+            && request.resource.data.ratingSum is int
+            && request.resource.data.ratingCount == resource.data.get('ratingCount', 0) - 1
+            && request.resource.data.ratingCount >= 0
+            && request.resource.data.ratingSum == resource.data.get('ratingSum', 0) - get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.stars
+            && request.resource.data.ratingSum >= request.resource.data.ratingCount
+            && request.resource.data.ratingSum <= request.resource.data.ratingCount * 5
+          )
+          || (
+            resource.data.isPublic == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingCount', 'ratingSum', 'lastReviewId'])
+            && request.resource.data.keys().hasAll(['ratingCount', 'ratingSum', 'lastReviewId'])
+            && isValidDocId(request.resource.data.lastReviewId)
+            && !exists(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId))
+            && existsAfter(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId))
+            && getAfter(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.authorId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.dishId == dishId
+            && getAfter(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.restaurantId == resource.data.restaurantId
+            && request.resource.data.ratingCount is int
+            && request.resource.data.ratingSum is int
+            && request.resource.data.ratingCount == resource.data.get('ratingCount', 0) + 1
+            && request.resource.data.ratingSum == resource.data.get('ratingSum', 0) + getAfter(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.stars
+            && request.resource.data.ratingCount <= 10000000
+            && request.resource.data.ratingSum >= request.resource.data.ratingCount
+            && request.resource.data.ratingSum <= request.resource.data.ratingCount * 5
+          )
+        );
 
       allow delete: if isAuthenticated()
         && resource.data.restaurantOwnerId == request.auth.uid
@@ -287,6 +354,16 @@ service cloud.firestore {
         && request.resource.data.isPublic == get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic
         && get(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.restaurantId == request.resource.data.restaurantId
         && get(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.restaurantOwnerId == request.resource.data.restaurantOwnerId
+        && request.resource.data.countedInDishAggregate == get(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.isPublic
+        && (
+          request.resource.data.countedInDishAggregate == false
+          || (
+            existsAfter(/databases/$(database)/documents/dishes/$(request.resource.data.dishId))
+            && getAfter(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.lastReviewId == reviewId
+            && getAfter(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.get('ratingCount', -1) == get(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.get('ratingCount', 0) + 1
+            && getAfter(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.get('ratingSum', -1) == get(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.get('ratingSum', 0) + request.resource.data.stars
+          )
+        )
         && (
           request.resource.data.restaurantOwnerId == request.auth.uid
           || (
@@ -307,7 +384,17 @@ service cloud.firestore {
 
       allow delete: if isAuthenticated()
         && resource.data.restaurantOwnerId == request.auth.uid
-        && (!isParentExists(resource.data.restaurantId) || isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId));
+        && (!isParentExists(resource.data.restaurantId) || isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId))
+        && (
+          resource.data.get('countedInDishAggregate', true) == false
+          || !exists(/databases/$(database)/documents/dishes/$(resource.data.dishId))
+          || (
+            existsAfter(/databases/$(database)/documents/dishes/$(resource.data.dishId))
+            && getAfter(/databases/$(database)/documents/dishes/$(resource.data.dishId)).data.lastReviewId == reviewId
+            && getAfter(/databases/$(database)/documents/dishes/$(resource.data.dishId)).data.get('ratingCount', -1) == get(/databases/$(database)/documents/dishes/$(resource.data.dishId)).data.get('ratingCount', 0) - 1
+            && getAfter(/databases/$(database)/documents/dishes/$(resource.data.dishId)).data.get('ratingSum', -1) == get(/databases/$(database)/documents/dishes/$(resource.data.dishId)).data.get('ratingSum', 0) - resource.data.stars
+          )
+        );
     }
 
     match /{document=**} {
