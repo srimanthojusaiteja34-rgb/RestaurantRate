@@ -266,9 +266,18 @@ export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsP
     ]);
 
     const ops = [];
-    dishSnap.docs.forEach(d => {
-      ops.push(batch => batch.update(d.ref, { isPublic: Boolean(nextIsPublic), updatedAt: serverTimestamp() }));
-    });
+    if (!nextIsPublic) {
+      dishSnap.docs.forEach(d => {
+        ops.push(batch => batch.update(d.ref, { isPublic: false, updatedAt: serverTimestamp() }));
+      });
+    } else {
+      dishSnap.docs.forEach(d => {
+        const data = d.data();
+        if (data.createdBy === ownerId) {
+          ops.push(batch => batch.update(d.ref, { isPublic: true, updatedAt: serverTimestamp() }));
+        }
+      });
+    }
     revSnap.docs.forEach(r => {
       ops.push(batch => batch.update(r.ref, { isPublic: Boolean(nextIsPublic) }));
     });
@@ -345,7 +354,7 @@ export async function createDish(restaurant, dishInput) {
     description: String(dishInput.description || "").trim().slice(0, 200),
     image: isOwner ? sanitizeImage(dishInput.image, true) : "",
     status: "open",
-    isPublic: Boolean(restaurant.isPublic),
+    isPublic: isOwner ? Boolean(restaurant.isPublic) : false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   };
@@ -432,7 +441,7 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
     const rest = restSnap.data();
 
     const safeDisplayName = user.displayName && !user.displayName.includes("@") ? user.displayName : "Anonymous";
-    const rawReviewer = String(extra.reviewerName || safeDisplayName).trim().slice(0, 40);
+    const rawReviewer = String(extra.reviewerName || safeDisplayName).replace(/[\r\n]+/g, " ").trim().slice(0, 40);
     const safeReviewer = rawReviewer.includes("@") ? "Anonymous" : rawReviewer;
     const payload = {
       id: reviewId,
@@ -544,10 +553,93 @@ export function subscribeRestaurants(user, onUpdate, onError) {
   };
 }
 
-export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, onReviews, onError) {
-  if (!user || !restaurantId) return () => {};
+function logFirestoreError(error, operationType, path) {
+  const u = auth.currentUser;
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    code: error?.code ?? null,
+    operationType,
+    path: path ?? null,
+    authInfo: {
+      userId: u?.uid ?? null,
+      email: u?.email ?? null
+    }
+  };
+  console.error("Firestore Error:", JSON.stringify(errInfo));
+  return errInfo;
+}
 
-  const dishesQuery = isOwner
+/**
+ * Subscribe to a public restaurant's live menu WITHOUT requiring sign-in.
+ * Only reads public restaurant metadata and public dishes — NEVER reads reviews.
+ */
+export function subscribePublicMenu(restaurantId, onRestaurant, onDishes, onError) {
+  if (!restaurantId) return () => {};
+
+  const restQuery = query(
+    collection(db, "restaurants"),
+    where("id", "==", restaurantId),
+    where("isPublic", "==", true)
+  );
+
+  const dishesQuery = query(
+    collection(db, "dishes"),
+    where("restaurantId", "==", restaurantId),
+    where("isPublic", "==", true)
+  );
+
+  const unsubRest = onSnapshot(
+    restQuery,
+    snap => {
+      if (snap.empty) {
+        onRestaurant(null);
+        return;
+      }
+      const d = snap.docs[0];
+      const data = d.data();
+      onRestaurant({
+        ...data,
+        id: d.id,
+        createdAt: toMillis(data.createdAt),
+        updatedAt: toMillis(data.updatedAt)
+      });
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, `restaurants/${restaurantId}`);
+      if (onError) onError(err);
+    }
+  );
+
+  const unsubDishes = onSnapshot(
+    dishesQuery,
+    snap => {
+      const list = snap.docs.map(d => {
+        const data = d.data();
+        return {
+          ...data,
+          id: d.id,
+          createdAt: toMillis(data.createdAt),
+          updatedAt: toMillis(data.updatedAt)
+        };
+      });
+      onDishes(list);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, `dishes:${restaurantId}`);
+      if (onError) onError(err);
+    }
+  );
+
+  return () => {
+    unsubRest();
+    unsubDishes();
+  };
+}
+
+export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, onReviews, onError) {
+  if (!restaurantId) return () => {};
+
+  const dishesQuery = isOwner && user
     ? query(
         collection(db, "dishes"),
         where("restaurantId", "==", restaurantId),
@@ -574,13 +666,13 @@ export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, o
       onDishes(list);
     },
     err => {
+      logFirestoreError(err, OperationType.LIST, `dishes:${restaurantId}`);
       if (onError) onError(err);
-      handleFirestoreError(err, OperationType.LIST, "dishes");
     }
   );
 
   // Customers MUST NOT subscribe to or read reviews — owner only.
-  if (!isOwner) {
+  if (!isOwner || !user) {
     onReviews([]);
     return () => {
       unsubDishes();
@@ -607,8 +699,8 @@ export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, o
       onReviews(list);
     },
     err => {
+      logFirestoreError(err, OperationType.LIST, `reviews:${restaurantId}`);
       if (onError) onError(err);
-      handleFirestoreError(err, OperationType.LIST, "reviews");
     }
   );
 

@@ -21,11 +21,11 @@ rules_version = '2';
 //     - description: string (required, 0..200 chars)
 //     - image: string (required, 0..2048 chars, '', safe assets/ path, or https:// URL; must be '' for non-owner diners)
 //     - status: string (required, enum: open|progress|resolved; must be 'open' on create)
-//     - isPublic: bool (required, must match parent restaurant isPublic on create and update)
+//     - isPublic: bool (required; matches parent for owner, strictly false for non-owner unlisted dishes)
 //     - createdAt: timestamp (required, immutable, == request.time on create)
 //     - updatedAt: timestamp (required, == request.time on create/update)
 //
-//   Collection reviews/{reviewId} (ID: 1..60 chars, private to restaurant owner)
+//   Collection reviews/{reviewId} (ID: 1..60 chars, strictly private to restaurant owner)
 //     - id: string (required, immutable, == reviewId, 1..60 chars)
 //     - restaurantId: string (required, immutable, exists in restaurants)
 //     - restaurantOwnerId: string (required, immutable, == parent restaurant ownerId)
@@ -35,15 +35,15 @@ rules_version = '2';
 //     - aspects: map (required, keys subset of taste|temperature|portion|value|presentation, values int 1..5)
 //     - tags: list (required, unique subset of the 19 allowed feedback tags)
 //     - comment: string (required, 0..500 chars)
-//     - reviewerName: string (required, 0..40 chars, optional display alias, no '@'/email)
+//     - reviewerName: string (required, 0..40 chars, optional display alias, no '@' or newlines)
 //     - table: string (required, 0..12 chars)
-//     - isPublic: bool (required, kept synced with parent restaurant; does NOT grant diner read access)
+//     - isPublic: bool (required, mirrors parent restaurant; does NOT grant customer read access)
 //     - createdAt: timestamp (required, immutable, == request.time on create)
 //
 // Access Matrix:
-//   restaurants: get/list: authenticated & (isPublic || owner); create: authenticated (ownerId == uid); update/delete: owner only.
-//   dishes: get/list: authenticated & (isParentOwnedBy & (restaurantOwner || (isPublic && isParentPublic))); create: authenticated owner (or diner adding unlisted dish with empty image and status == 'open' to a public restaurant); update/delete: restaurantOwner only & isParentOwnedBy.
-//   reviews: get/list: STRICTLY restaurantOwner ONLY (customers CANNOT read ratings or reviews); create: authenticated diner (authorId == uid, parent restaurant & dish exist & match owner); update: restaurantOwner only (syncing isPublic to match parent); delete: restaurantOwner only.
+//   restaurants: get/list: public menu catalog (isPublic == true) OR owner; create: authenticated (ownerId == uid); update/delete: owner only.
+//   dishes: get: public menu dish OR restaurantOwner OR diner creator (for unlisted dish); list: public menu dish OR restaurantOwner; create: owner (matches parent isPublic) OR diner (strictly unlisted isPublic == false, image == '', status == 'open'); update/delete: restaurantOwner only.
+//   reviews: get/list: STRICTLY restaurantOwner ONLY (no cross-doc get() in allow list); create: authenticated diner (authorId == uid, parent restaurant & dish exist & match owner, dish is public or created by caller or caller is owner); update: restaurantOwner only (syncing isPublic); delete: restaurantOwner only.
 //   All other paths: denied by default.
 
 service cloud.firestore {
@@ -72,11 +72,6 @@ service cloud.firestore {
     function isParentOwnedBy(restaurantId, ownerId) {
       return isParentExists(restaurantId)
         && get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.ownerId == ownerId;
-    }
-
-    function isParentPublic(restaurantId) {
-      return isParentExists(restaurantId)
-        && get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.isPublic == true;
     }
 
     function isValidSlug(id) {
@@ -143,7 +138,7 @@ service cloud.firestore {
         && name.size() >= 1
         && name.size() <= maxLen
         && name.matches(".*[^ \\t\\r\\n].*")
-        && !name.matches(".*[\\r\\n].*");
+        && !name.matches("(?s).*[\\r\\n].*");
     }
 
     function isValidRestaurant(data, restaurantId) {
@@ -207,15 +202,16 @@ service cloud.firestore {
         && isValidAspects(data.aspects)
         && isValidTags(data.tags)
         && data.comment is string && data.comment.size() <= 500
-        && data.reviewerName is string && data.reviewerName.size() <= 40 && !data.reviewerName.matches(".*@.*")
+        && data.reviewerName is string && data.reviewerName.size() <= 40 && !data.reviewerName.matches("(?s).*@.*") && !data.reviewerName.matches("(?s).*[\\r\\n].*")
         && data.table is string && data.table.size() <= 12
         && data.isPublic is bool
         && data.createdAt is timestamp;
     }
 
     match /restaurants/{restaurantId} {
-      allow get, list: if isAuthenticated()
-        && (resource.data.isPublic == true || resource.data.ownerId == request.auth.uid);
+      // Public restaurant menu info (name/id only, no PII or reviews) is viewable by QR-scanning customers without login
+      allow get, list: if resource.data.isPublic == true
+        || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
 
       allow create: if isAuthenticated()
         && isValidRestaurant(request.resource.data, restaurantId)
@@ -234,15 +230,12 @@ service cloud.firestore {
     }
 
     match /dishes/{dishId} {
-      allow get, list: if isAuthenticated()
-        && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
-        && (
-          resource.data.restaurantOwnerId == request.auth.uid
-          || (
-            resource.data.isPublic == true
-            && isParentPublic(resource.data.restaurantId)
-          )
-        );
+      // Public menu dishes are viewable live by all customers; unlisted diner dishes only by owner or creator
+      allow get: if resource.data.isPublic == true
+        || (isAuthenticated() && (resource.data.restaurantOwnerId == request.auth.uid || resource.data.createdBy == request.auth.uid));
+
+      allow list: if resource.data.isPublic == true
+        || (isAuthenticated() && resource.data.restaurantOwnerId == request.auth.uid);
 
       allow create: if isAuthenticated()
         && isValidDish(request.resource.data, dishId)
@@ -251,11 +244,14 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && isParentOwnedBy(request.resource.data.restaurantId, request.resource.data.restaurantOwnerId)
-        && request.resource.data.isPublic == get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic
         && (
-          request.resource.data.restaurantOwnerId == request.auth.uid
+          (
+            request.resource.data.restaurantOwnerId == request.auth.uid
+            && request.resource.data.isPublic == get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic
+          )
           || (
             get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic == true
+            && request.resource.data.isPublic == false
             && request.resource.data.image == ''
           )
         );
@@ -265,19 +261,22 @@ service cloud.firestore {
         && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
         && isValidDish(request.resource.data, dishId)
         && areImmutableFieldsUnchanged(['id', 'restaurantId', 'restaurantOwnerId', 'createdBy', 'createdAt'])
-        && request.resource.data.isPublic == get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic
+        && (
+          request.resource.data.isPublic == false
+          || get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic == true
+        )
         && request.resource.data.updatedAt == request.time;
 
       allow delete: if isAuthenticated()
         && resource.data.restaurantOwnerId == request.auth.uid
-        && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId);
+        && (!isParentExists(resource.data.restaurantId) || isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId));
     }
 
     match /reviews/{reviewId} {
       // OWNER-ONLY: Customers submit reviews but CANNOT read ratings or reviews.
+      // No cross-doc get() inside allow list so real-time owner queries always succeed.
       allow get, list: if isAuthenticated()
-        && resource.data.restaurantOwnerId == request.auth.uid
-        && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId);
+        && resource.data.restaurantOwnerId == request.auth.uid;
 
       allow create: if isAuthenticated()
         && isValidReview(request.resource.data, reviewId)
@@ -290,7 +289,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.restaurantOwnerId == request.resource.data.restaurantOwnerId
         && (
           request.resource.data.restaurantOwnerId == request.auth.uid
-          || get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic == true
+          || (
+            get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic == true
+            && (
+              get(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.isPublic == true
+              || get(/databases/$(database)/documents/dishes/$(request.resource.data.dishId)).data.createdBy == request.auth.uid
+            )
+          )
         );
 
       allow update: if isAuthenticated()
@@ -302,7 +307,7 @@ service cloud.firestore {
 
       allow delete: if isAuthenticated()
         && resource.data.restaurantOwnerId == request.auth.uid
-        && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId);
+        && (!isParentExists(resource.data.restaurantId) || isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId));
     }
 
     match /{document=**} {

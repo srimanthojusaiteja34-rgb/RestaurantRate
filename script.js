@@ -16,6 +16,7 @@ import {
   saveReview,
   deleteReviewDoc,
   subscribeRestaurants,
+  subscribePublicMenu,
   subscribeRestaurantData
 } from "./firebase.js";
 
@@ -28,6 +29,7 @@ import {
   let currentUser = null;
   let cloudRestaurants = {};
   let unsubRestaurants = null;
+  let unsubPublicMenu = null;
   let unsubActiveData = null;
   let activeCloudSynced = false;
   let authFallbackNeeded = false;
@@ -1009,13 +1011,36 @@ import {
       if (Number.isInteger(n) && n >= 1 && n <= 5) cleanAspects[k] = n;
     });
 
-    const rawAlias = reviewerName || (currentUser?.displayName && !currentUser.displayName.includes("@") ? currentUser.displayName : "Anonymous");
-    const safeAlias = rawAlias.includes("@") ? "Anonymous" : rawAlias;
-    const ownerMode = isCurrentUserOwner();
+    const targetRestId = rest.id;
+    const cloudRestSnapshot = cloudRestaurants[targetRestId] || null;
+    const isCloudRestaurant = Boolean(cloudRestSnapshot || activeCloudSynced);
 
-    if (currentUser && activeCloudSynced && cloudRestaurants[rest.id]) {
+    // Require Google Sign-In on cloud-published restaurants: prompt immediately on first save
+    let actingUser = currentUser;
+    if (!actingUser && isCloudRestaurant) {
       try {
-        await saveReview(rest.id, modalDishId, draftStars, comment, {
+        const signedUser = await signInWithGoogle();
+        if (!signedUser) return;
+        actingUser = signedUser;
+        currentUser = signedUser;
+      } catch (err) {
+        const code = err?.code || "";
+        if (isEmbeddedFrame() || code === "auth/popup-blocked" || code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/unauthorized-domain") {
+          authFallbackNeeded = true;
+          renderCloudStrip();
+        }
+        showToast("Please sign in with Google to send your rating to the owner.", "error");
+        return;
+      }
+    }
+
+    const rawAlias = reviewerName || (actingUser?.displayName && !actingUser.displayName.includes("@") ? actingUser.displayName : "Anonymous");
+    const safeAlias = rawAlias.includes("@") ? "Anonymous" : rawAlias;
+    const ownerMode = Boolean(actingUser && (cloudRestaurants[targetRestId]?.ownerId === actingUser.uid || cloudRestSnapshot?.ownerId === actingUser.uid));
+
+    if (actingUser && isCloudRestaurant) {
+      try {
+        await saveReview(targetRestId, modalDishId, draftStars, comment, {
           aspects: cleanAspects,
           tags: Array.from(draftTags),
           reviewerName: safeAlias,
@@ -1042,15 +1067,9 @@ import {
         return;
       } catch (err) {
         console.error(err);
-        showToast("Could not send feedback right now. Please check your connection and try again.", "error");
+        showToast(err?.message || "Could not send feedback right now. Please check your connection and try again.", "error");
         return;
       }
-    }
-
-    // Require Google Sign-In for cloud-published restaurants or prompt cleanly in local preview
-    if (!currentUser && cloudRestaurants[rest.id]) {
-      showToast("Please sign in with Google to send your rating to the owner.", "error");
-      return;
     }
 
     sessionSubmittedDishes.add(modalDishId);
@@ -1069,7 +1088,7 @@ import {
       };
       rest.reviews.unshift(review);
       saveState();
-    } else if (!activeCloudSynced) {
+    } else if (!isCloudRestaurant) {
       // Unauthenticated local preview: keep in owner's local storage so owner can test if desired,
       // while customer UI stays strictly blind to all ratings and reviews.
       const review = {
@@ -1136,10 +1155,29 @@ import {
     const diet = document.querySelector('input[name="customDiet"]:checked')?.value || "veg";
 
     const rest = getActiveRestaurant();
-    const cloudRest = cloudRestaurants[rest.id];
-    if (currentUser && activeCloudSynced && cloudRest) {
+    const cloudRestSnapshot = cloudRestaurants[rest.id] || null;
+    const isCloudRestaurant = Boolean(cloudRestSnapshot || activeCloudSynced);
+
+    if (isCloudRestaurant && cloudRestSnapshot) {
+      let actingUser = currentUser;
+      if (!actingUser) {
+        try {
+          const signedUser = await signInWithGoogle();
+          if (!signedUser) return;
+          actingUser = signedUser;
+          currentUser = signedUser;
+        } catch (err) {
+          const code = err?.code || "";
+          if (isEmbeddedFrame() || code === "auth/popup-blocked" || code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/unauthorized-domain") {
+            authFallbackNeeded = true;
+            renderCloudStrip();
+          }
+          showToast("Please sign in with Google to rate an unlisted dish.", "error");
+          return;
+        }
+      }
       try {
-        const created = await createDish(cloudRest, {
+        const created = await createDish(cloudRestSnapshot, {
           name,
           category,
           price,
@@ -1156,7 +1194,8 @@ import {
         return;
       } catch (err) {
         console.error(err);
-        showToast("Could not add dish to cloud — saving locally.", "error");
+        showToast("Could not add unlisted dish to cloud. Please try again.", "error");
+        return;
       }
     }
 
@@ -1793,6 +1832,8 @@ import {
             return;
           }
           switchOrCreateRestaurant(detectedId);
+          attachActiveCloudListener();
+          renderCloudStrip();
           status.className = "inline-status ok";
           status.textContent = `Switched to restaurant: ${detectedId}`;
           showToast(`Loaded menu for "${getActiveRestaurant().name}".`, "success");
@@ -2337,13 +2378,71 @@ import {
     }
   }
 
+  function stopPublicMenuListener() {
+    if (unsubPublicMenu) {
+      unsubPublicMenu();
+      unsubPublicMenu = null;
+    }
+  }
+
+  function attachPublicMenuListener() {
+    stopPublicMenuListener();
+    const restId = getActiveRestaurant().id;
+    unsubPublicMenu = subscribePublicMenu(
+      restId,
+      cloudRest => {
+        if (!cloudRest) return;
+        cloudRestaurants[cloudRest.id] = cloudRest;
+        const rest = state.restaurants[restId] || {
+          id: restId,
+          name: cloudRest.name,
+          isDemoSeeded: false,
+          foods: [],
+          reviews: [],
+          statuses: {}
+        };
+        rest.name = cloudRest.name;
+        rest.ownerId = cloudRest.ownerId;
+        rest.isPublic = cloudRest.isPublic;
+        if (!isCurrentUserOwner(restId)) rest.reviews = [];
+        state.restaurants[restId] = rest;
+        activeCloudSynced = true;
+        renderHeaderAndBadges();
+        renderCloudStrip();
+      },
+      dishes => {
+        if (!cloudRestaurants[restId] && !dishes.length) return;
+        const rest = state.restaurants[restId] || {
+          id: restId,
+          name: getActiveRestaurant().name,
+          isDemoSeeded: false,
+          foods: [],
+          reviews: [],
+          statuses: {}
+        };
+        rest.foods = dishes.sort((a, b) => a.name.localeCompare(b.name));
+        if (!isCurrentUserOwner(restId)) rest.reviews = [];
+        state.restaurants[restId] = rest;
+        renderHeaderAndBadges();
+        renderMenu();
+      },
+      err => {
+        console.warn("Public menu listener error:", err?.code || err);
+      }
+    );
+  }
+
   function attachActiveCloudListener() {
+    stopPublicMenuListener();
     if (unsubActiveData) {
       unsubActiveData();
       unsubActiveData = null;
     }
     activeCloudSynced = false;
-    if (!currentUser) return;
+    if (!currentUser) {
+      attachPublicMenuListener();
+      return;
+    }
 
     const restId = getActiveRestaurant().id;
     const cloudRest = cloudRestaurants[restId];
@@ -2412,6 +2511,7 @@ import {
         unsubActiveData();
         unsubActiveData = null;
       }
+      stopPublicMenuListener();
       cloudRestaurants = {};
       activeCloudSynced = false;
 
@@ -2420,6 +2520,7 @@ import {
       renderMenu();
 
       if (!currentUser) {
+        attachPublicMenuListener();
         renderCloudStrip();
         return;
       }

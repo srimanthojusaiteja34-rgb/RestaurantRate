@@ -3,7 +3,7 @@
    Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "restaurantrate-pwa-v3";
+const CACHE_NAME = "restaurantrate-pwa-v4";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [
