@@ -1,8 +1,9 @@
 /* ================================================================
-   RestaurantRate — Progressive Web App Service Worker
+   RestaurantRate — Progressive Web App Service Worker (v3)
+   Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "restaurantrate-pwa-v2";
+const CACHE_NAME = "restaurantrate-pwa-v3";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [
@@ -31,12 +32,8 @@ const PRECACHE_URLS = [
 // Never cache Firebase Auth, Firestore live sync, or external API calls
 function shouldBypassCache(url) {
   const host = url.hostname;
-  if (url.origin !== self.location.origin) {
-    return true;
-  }
-  if (host.includes("googleapis.com") || host.includes("firebase")) {
-    return true;
-  }
+  if (url.origin !== self.location.origin) return true;
+  if (host.includes("googleapis.com") || host.includes("firebase")) return true;
   return false;
 }
 
@@ -51,7 +48,7 @@ self.addEventListener("install", event => {
               await cache.put(assetUrl, response);
             }
           } catch (_) {
-            // Skip individual optional precache misses so install still succeeds
+            // Skip individual optional precache misses
           }
         })
       );
@@ -88,7 +85,6 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Bypass non-HTTP(S) schemes and cross-origin / Firebase live traffic
   if ((url.protocol !== "http:" && url.protocol !== "https:") || shouldBypassCache(url)) {
     return;
   }
@@ -101,7 +97,6 @@ self.addEventListener("fetch", event => {
           if (response && response.ok) {
             const clone = response.clone();
             caches.open(CACHE_NAME).then(cache => {
-              // Cache the base shell cleanly for root navigations
               if (url.pathname === "/" || url.pathname === "/index.html") {
                 cache.put("/index.html", clone);
               }
@@ -124,7 +119,29 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Same-origin static assets: stale-while-revalidate
+  // Code files (JS/CSS/manifest): network-first so index.html and script.js NEVER go out of sync
+  const isCodeAsset =
+    url.pathname.endsWith(".js") ||
+    url.pathname.endsWith(".css") ||
+    url.pathname.endsWith(".json") ||
+    url.pathname.endsWith(".html");
+
+  if (isCodeAsset) {
+    event.respondWith(
+      fetch(request)
+        .then(networkResponse => {
+          if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(request, clone)).catch(() => {});
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Static images (/assets/*): stale-while-revalidate for fast repeat loads
   event.respondWith(
     caches.match(request).then(cached => {
       const fetchPromise = fetch(request)
@@ -136,7 +153,6 @@ self.addEventListener("fetch", event => {
           return networkResponse;
         })
         .catch(() => cached);
-
       return cached || fetchPromise;
     })
   );

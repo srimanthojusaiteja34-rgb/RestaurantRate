@@ -2105,8 +2105,11 @@ import {
       switchOrCreateRestaurant(id, name);
       if (currentUser) {
         try {
-          await upsertRestaurant(id, name, true, cloudRestaurants[id] || null);
+          const saved = await upsertRestaurant(id, name, true, cloudRestaurants[id] || null);
+          if (saved) cloudRestaurants[id] = saved;
           attachActiveCloudListener();
+          renderHeaderAndBadges();
+          renderMenu();
           showToast(`Saved "${name}" to cloud & updated QR code.`, "success");
         } catch (err) {
           console.error(err);
@@ -2127,10 +2130,14 @@ import {
       switchOrCreateRestaurant(id, cleanName, true);
       if (currentUser) {
         try {
-          await upsertRestaurant(id, cleanName, true, cloudRestaurants[id] || null);
+          const saved = await upsertRestaurant(id, cleanName, true, cloudRestaurants[id] || null);
+          if (saved) cloudRestaurants[id] = saved;
           attachActiveCloudListener();
+          renderHeaderAndBadges();
+          renderMenu();
         } catch (err) {
           console.error(err);
+          showToast(err?.message || "Could not save restaurant to cloud.", "error");
         }
       }
       renderCloudStrip();
@@ -2287,12 +2294,15 @@ import {
         try {
           btn.disabled = true;
           btn.textContent = "Publishing...";
-          await publishStarterRestaurant(rest.id, rest.name, rest.foods, true);
+          const published = await publishStarterRestaurant(rest.id, rest.name, rest.foods, true);
+          if (published) cloudRestaurants[rest.id] = published;
           attachActiveCloudListener();
+          renderHeaderAndBadges();
+          renderMenu();
           showToast(`"${rest.name}" is now live in Firestore! Share the QR link with diners.`, "success");
         } catch (err) {
           console.error(err);
-          showToast("Could not publish restaurant. Try again.", "error");
+          showToast(err?.message || "Could not publish restaurant. Try again.", "error");
         } finally {
           renderCloudStrip();
         }
@@ -2304,9 +2314,26 @@ import {
     strip.hidden = false;
     strip.classList.add("is-live");
     if (cloudRest.ownerId === currentUser.uid) {
-      textEl.textContent = "Owner live sync active · Only you can see ratings, reviews, and insights.";
+      const revCount = rest.reviews?.length || 0;
+      textEl.textContent = `Owner view · ${rest.name} (${revCount} review${revCount === 1 ? "" : "s"})`;
+      const insightsBtn = document.createElement("button");
+      insightsBtn.type = "button";
+      insightsBtn.className = "btn btn-sm btn-primary";
+      insightsBtn.textContent = "View Insights";
+      insightsBtn.addEventListener("click", () => switchView("insights"));
+      actionsEl.appendChild(insightsBtn);
+
+      const ownedCount = Object.values(cloudRestaurants).filter(r => r.ownerId === currentUser.uid).length;
+      if (ownedCount > 1) {
+        const switchBtn = document.createElement("button");
+        switchBtn.type = "button";
+        switchBtn.className = "btn btn-sm btn-secondary";
+        switchBtn.textContent = "Switch";
+        switchBtn.addEventListener("click", () => switchView("qr"));
+        actionsEl.appendChild(switchBtn);
+      }
     } else {
-      textEl.textContent = "Private feedback mode · Your ratings go directly to the restaurant owner.";
+      textEl.textContent = `Private feedback mode · ${rest.name}`;
     }
   }
 
@@ -2347,6 +2374,7 @@ import {
         state.restaurants[restId] = rest;
         renderHeaderAndBadges();
         renderMenu();
+        renderCloudStrip();
         if (isCurrentUserOwner() && activeView === "insights") renderInsights();
         if (isCurrentUserOwner() && activeView === "menu") renderMenuManager();
       },
@@ -2356,10 +2384,19 @@ import {
         rest.reviews = isOwner ? reviews.sort((a, b) => b.createdAt - a.createdAt) : [];
         renderHeaderAndBadges();
         renderMenu();
+        renderCloudStrip();
         if (isCurrentUserOwner() && activeView === "insights") renderInsights();
       },
       err => {
         console.warn("Realtime listener error:", err);
+        const strip = document.getElementById("cloudStrip");
+        const textEl = document.getElementById("cloudStripText");
+        if (strip && textEl) {
+          strip.hidden = false;
+          strip.className = "cloud-strip is-error";
+          textEl.textContent = `Could not load live reviews (${err?.code || "connection error"}). Please refresh.`;
+        }
+        showToast("Could not load live data from cloud. Tap refresh.", "error");
       }
     );
   }
@@ -2530,18 +2567,24 @@ import {
     });
 
     if ("serviceWorker" in navigator) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloading = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (hadController && !reloading) {
+          reloading = true;
+          window.location.reload();
+        }
+      });
       const registerSw = () => {
         navigator.serviceWorker.register("/sw.js", { scope: "/" })
           .then(registration => {
+            registration.update().catch(() => {});
             registration.addEventListener("updatefound", () => {
               const newWorker = registration.installing;
               if (!newWorker) return;
               newWorker.addEventListener("statechange", () => {
                 if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-                  showToast("App update ready!", "info", "Refresh", () => {
-                    newWorker.postMessage({ type: "SKIP_WAITING" });
-                    window.location.reload();
-                  });
+                  newWorker.postMessage({ type: "SKIP_WAITING" });
                 }
               });
             });
