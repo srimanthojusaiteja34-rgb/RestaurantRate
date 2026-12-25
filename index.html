@@ -34,7 +34,7 @@
         </a>
         <button type="button" class="restaurant-pill" id="activeRestaurantBtn" title="Switch or manage restaurant">
           <span class="pill-dot" aria-hidden="true"></span>
-          <span id="headerRestaurantName">Spice Garden Kitchen</span>
+          <span id="headerRestaurantName">Select Restaurant</span>
         </button>
       </div>
 
@@ -112,9 +112,20 @@
 
     <!-- ======================= VIEW 1: RATE FOOD (DINER) ======================= -->
     <section id="view-rate" class="view active" aria-labelledby="rateHeading">
-      <div class="hero-banner">
+      <div class="welcome-empty-card panel" id="noRestaurantWelcome" hidden>
+        <p class="hero-eyebrow">Welcome to RestaurantRate</p>
+        <h2 class="welcome-empty-title">No restaurant connected yet</h2>
+        <p class="hero-lead">Scan a restaurant's table QR code or enter its Restaurant ID to view the menu and rate dishes. Own a restaurant? Request owner access to manage your private menu and reviews.</p>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary" data-jump-view="qr">Scan QR / Enter ID</button>
+          <button type="button" class="btn btn-secondary" data-jump-view="customer-auth">Customer Login</button>
+          <button type="button" class="btn btn-secondary" data-jump-view="owner-auth">Owner Login / Request Access</button>
+        </div>
+      </div>
+
+      <div class="hero-banner" id="rateHeroBanner">
         <div class="hero-content">
-          <p class="hero-eyebrow" id="heroRestaurantSubtitle">Spice Garden Kitchen · Dine-in Feedback</p>
+          <p class="hero-eyebrow" id="heroRestaurantSubtitle">RestaurantRate · Dine-in Feedback</p>
           <h1 id="rateHeading">Rate what you ate.<br>Help the kitchen improve.</h1>
           <p class="hero-lead" id="heroLeadText">Browse food items with ratings based on previous customers. Tap any dish to rate — written reviews and detailed feedback remain private to the restaurant owner.</p>
           <div class="hero-actions">
@@ -191,7 +202,7 @@
     <section id="view-insights" class="view" aria-labelledby="insightsHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Improvement Intelligence · <span id="insightsRestaurantName">Spice Garden Kitchen</span></p>
+          <p class="page-eyebrow">Improvement Intelligence · <span id="insightsRestaurantName">RestaurantRate</span></p>
           <h2 id="insightsHeading" class="page-title">Where to Improve</h2>
           <p class="page-subtitle">Automatically ranked from diner ratings, kitchen aspect scores, and recurring complaint tags.</p>
         </div>
@@ -352,7 +363,7 @@
     <section id="view-menu" class="view" aria-labelledby="menuMgrHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Catalog Setup · <span id="menuMgrRestaurantName">Spice Garden Kitchen</span></p>
+          <p class="page-eyebrow">Catalog Setup · <span id="menuMgrRestaurantName">RestaurantRate</span></p>
           <h2 id="menuMgrHeading" class="page-title">Manage Menu Items</h2>
           <p class="page-subtitle">Add, update, or remove dishes diners can rate at this restaurant.</p>
         </div>
@@ -457,8 +468,8 @@
             <h3>Restaurant Profile &amp; QR Generator</h3>
           </div>
 
-          <div class="saved-restaurants-block">
-            <span class="mini-label">Switch saved restaurant</span>
+          <div class="saved-restaurants-block" id="savedRestaurantsBlock">
+            <span class="mini-label">Your restaurants</span>
             <div id="savedRestaurantsList" class="saved-rest-chips"></div>
           </div>
 
@@ -467,14 +478,20 @@
             <div id="myRestaurantsList" class="my-rest-list"></div>
           </div>
 
+          <div class="approval-gate-box" id="qrOwnerGateNotice" hidden>
+            <strong>Owner approval required</strong>
+            <p>Each account is completely private. Ask the app admin for permission before creating your own restaurant.</p>
+            <button type="button" class="btn btn-sm btn-primary" data-jump-view="owner-auth">Request Owner Access →</button>
+          </div>
+
           <form id="qrForm" class="stack-form">
             <label class="field">
               <span>Restaurant Name *</span>
-              <input id="restaurantName" type="text" required maxlength="60" placeholder="e.g. Spice Garden Kitchen">
+              <input id="restaurantName" type="text" required maxlength="60" placeholder="e.g. Your Restaurant Name">
             </label>
             <label class="field">
               <span>Restaurant ID *</span>
-              <input id="restaurantId" type="text" required maxlength="40" placeholder="e.g. spice-garden-01">
+              <input id="restaurantId" type="text" required maxlength="40" placeholder="e.g. my-restaurant-01">
             </label>
             <div class="btn-row">
               <button type="submit" class="btn btn-primary" id="generateQR">Save &amp; Generate QR</button>
@@ -484,7 +501,7 @@
 
           <div class="qr-card-preview" id="qrPreviewCard">
             <p class="qr-card-kicker">Scan to Rate Our Food</p>
-            <h4 id="qrPreviewName">Spice Garden Kitchen</h4>
+            <h4 id="qrPreviewName">RestaurantRate</h4>
             <div id="qrcode" class="qr-box"></div>
             <p class="qr-card-hint">Tell our chef what you loved &amp; what we should improve.</p>
             <p class="qr-card-link" id="qrLinkDisplay"></p>
@@ -516,14 +533,14 @@
             <label class="field">
               <span>Or enter a Restaurant ID manually</span>
               <div class="inline-input-row">
-                <input id="manualRestaurantId" type="text" placeholder="e.g. spice-garden-01">
+                <input id="manualRestaurantId" type="text" placeholder="e.g. my-restaurant-01">
                 <button type="submit" class="btn btn-secondary">Load</button>
               </div>
             </label>
           </form>
 
           <div class="data-note">
-            <strong>Local-first storage:</strong> Ratings, menus, and improvement statuses are saved in this browser so you can use RestaurantRate instantly with zero setup. Use <em>Export JSON</em> in Owner Insights to back up your data. Firebase config in <code>firebase.js</code> stays ready whenever you want multi-device cloud sync.
+            <strong>Private by default:</strong> Every restaurant account is strictly isolated. New downloads never connect to another owner's restaurant — diners scan a table QR code to rate that specific menu, and new owners require admin approval before creating a restaurant.
           </div>
         </article>
       </div>
@@ -540,13 +557,13 @@
         <article class="panel auth-card is-owner">
           <div class="auth-card-badge">Restaurant Owner Portal</div>
           <h2 id="ownerAuthHeading" class="auth-card-title">Owner Login &amp; Sign Up</h2>
-          <p class="auth-card-lead">Manage your restaurants, upload real dish photos, generate table QR codes, and view private customer reviews and improvement insights.</p>
+          <p class="auth-card-lead">Every owner account is private and isolated. Sign in with Google, request owner permission from the admin, and once approved manage your own restaurants, photos, QR codes, and private customer reviews.</p>
 
           <ul class="auth-feature-list">
-            <li>Create, edit, rename &amp; delete your restaurants</li>
+            <li>Private isolated account — never connected to other restaurants</li>
+            <li>Create, edit, rename &amp; delete your approved restaurants</li>
             <li>Add or update food items with photos from your phone</li>
             <li>Read private customer reviews, tags &amp; star trends</li>
-            <li>Share printable table QR codes for live ratings</li>
           </ul>
 
           <!-- Signed Out -->
@@ -557,7 +574,7 @@
               </svg>
               <span>Continue with Google as Owner</span>
             </button>
-            <p class="auth-note">New owners are automatically registered on first Google sign-in — no password needed.</p>
+            <p class="auth-note">New owners require admin permission before creating a restaurant.</p>
           </div>
 
           <!-- Signed In -->
@@ -568,16 +585,51 @@
                 <strong id="ownerProfileName">Owner</strong>
                 <span id="ownerProfileEmail"></span>
               </div>
+              <span class="approval-status-pill" id="ownerAccessBadge">Checking...</span>
             </div>
 
-            <div id="ownerPortalRestList" class="auth-rest-list"></div>
-
-            <div class="auth-action-stack">
-              <button type="button" class="btn btn-primary btn-block" id="ownerGoInsightsBtn" hidden>Open Owner Insights →</button>
-              <button type="button" class="btn btn-secondary btn-block" id="ownerGoMenuBtn" hidden>Manage Menu &amp; Photos</button>
-              <button type="button" class="btn btn-secondary btn-block" data-jump-view="qr">Create / Edit / Delete Restaurants</button>
-              <button type="button" class="btn btn-ghost btn-block" id="ownerSignOutBtn">Sign Out</button>
+            <!-- Unapproved / Pending / Rejected Request Box -->
+            <div id="ownerAccessRequestBox" class="approval-gate-box" hidden>
+              <strong id="ownerReqTitle">Request Owner Permission</strong>
+              <p id="ownerReqDesc">Ask the platform admin to approve your account so you can create and manage your own private restaurant.</p>
+              <form id="ownerRequestForm" class="stack-form">
+                <label class="field">
+                  <span>Your Restaurant Name *</span>
+                  <input id="ownerReqRestName" type="text" required maxlength="80" placeholder="e.g. Aroma Bistro">
+                </label>
+                <label class="field">
+                  <span>Message for Admin (optional)</span>
+                  <input id="ownerReqNote" type="text" maxlength="250" placeholder="City / phone / short note">
+                </label>
+                <button type="submit" class="btn btn-primary btn-block" id="ownerReqSubmitBtn">Request Owner Permission</button>
+              </form>
             </div>
+
+            <!-- Approved / Admin Owned Restaurants -->
+            <div id="ownerApprovedArea" hidden>
+              <div id="ownerPortalRestList" class="auth-rest-list"></div>
+              <div class="auth-action-stack">
+                <button type="button" class="btn btn-primary btn-block" id="ownerGoInsightsBtn" hidden>Open Owner Insights →</button>
+                <button type="button" class="btn btn-secondary btn-block" id="ownerGoMenuBtn" hidden>Manage Menu &amp; Photos</button>
+                <button type="button" class="btn btn-secondary btn-block" data-jump-view="qr">Create / Edit / Delete Restaurants</button>
+              </div>
+            </div>
+
+            <!-- Admin-Only Owner Approvals Panel -->
+            <div id="adminApprovalsSection" class="admin-approvals-panel" hidden>
+              <div class="admin-approvals-head">
+                <h4>Admin: Owner Permission Approvals</h4>
+                <span class="nav-badge" id="adminPendingCountBadge" hidden>0</span>
+              </div>
+              <p class="auth-note" style="text-align:left;margin:0 0 10px;">Approve or reject who can create restaurants on RestaurantRate. You cannot see other owners' private reviews or dashboards.</p>
+              <div id="adminPendingRequestsList" class="admin-req-list"></div>
+              <div id="adminApprovedOwnersWrap" hidden>
+                <span class="mini-label" style="display:block;margin:14px 0 8px;">Approved Owners</span>
+                <div id="adminApprovedOwnersList" class="admin-req-list"></div>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-ghost btn-block" id="ownerSignOutBtn">Sign Out</button>
           </div>
         </article>
       </div>
@@ -594,7 +646,7 @@
         <article class="panel auth-card">
           <div class="auth-card-badge is-customer">Diner Feedback Portal</div>
           <h2 id="customerAuthHeading" class="auth-card-title">Customer Reviews &amp; Ratings</h2>
-          <p class="auth-card-lead">See live star averages from previous customers on <strong id="customerAuthRestName">Spice Garden Kitchen</strong>, and rate the dishes you tried in seconds.</p>
+          <p class="auth-card-lead" id="customerAuthLead">Scan a restaurant's QR code to view its menu and live star ratings from previous customers — then rate the dishes you tried in seconds.</p>
 
           <ul class="auth-feature-list">
             <li>Browse food items with live average star ratings</li>
@@ -812,7 +864,7 @@
         <input type="hidden" id="editRestId" value="">
         <label class="field">
           <span>Restaurant Name *</span>
-          <input id="editRestNameInput" type="text" required maxlength="80" placeholder="e.g. Spice Garden Kitchen">
+          <input id="editRestNameInput" type="text" required maxlength="80" placeholder="e.g. Your Restaurant Name">
         </label>
         <label class="field">
           <span>Menu Visibility</span>

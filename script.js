@@ -3,6 +3,7 @@
    ================================================================ */
 
 import {
+  ADMIN_UID,
   signInWithGoogle,
   signOutUser,
   onAuthChange,
@@ -16,6 +17,12 @@ import {
   deleteDishDoc,
   saveReview,
   deleteReviewDoc,
+  subscribeMyOwnerAccess,
+  submitOwnerRequest,
+  subscribeAdminOwnerRequests,
+  approveOwnerRequest,
+  rejectOwnerRequest,
+  revokeApprovedOwner,
   subscribeRestaurants,
   subscribePublicMenu,
   subscribeRestaurantData
@@ -24,7 +31,7 @@ import {
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "restaurantRate_v2";
+  const STORAGE_KEY = "restaurantRate_v3";
   const CATEGORIES = ["All", "Starters", "Biryani", "Main Course", "Desserts", "Drinks"];
 
   let currentUser = null;
@@ -32,6 +39,11 @@ import {
   let unsubRestaurants = null;
   let unsubPublicMenu = null;
   let unsubActiveData = null;
+  let unsubMyAccess = null;
+  let unsubAdminApprovals = null;
+  let myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
+  let adminRequests = [];
+  let adminApproved = [];
   let activeCloudSynced = false;
   let authFallbackNeeded = false;
 
@@ -536,22 +548,25 @@ import {
 
   /* =========================== STATE =========================== */
 
+  const EMPTY_RESTAURANT = Object.freeze({
+    id: "",
+    name: "",
+    foods: [],
+    reviews: [],
+    statuses: {},
+    isEmpty: true
+  });
+
   function createInitialState() {
-    const demoId = "spice-garden-01";
     return {
-      activeRestaurantId: demoId,
+      activeRestaurantId: "",
       reviewerPrefs: { name: "", table: "" },
-      restaurants: {
-        [demoId]: {
-          id: demoId,
-          name: "Spice Garden Kitchen",
-          isDemoSeeded: true,
-          foods: DEFAULT_MENU.map(f => ({ ...f })),
-          reviews: makeDemoReviews(),
-          statuses: {}
-        }
-      }
+      restaurants: {}
     };
+  }
+
+  function hasOwnerApproval() {
+    return Boolean(currentUser && (currentUser.uid === ADMIN_UID || myOwnerAccess.isApproved));
   }
 
   function loadState() {
@@ -559,7 +574,7 @@ import {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.restaurants && parsed.activeRestaurantId) {
+        if (parsed && parsed.restaurants && typeof parsed.activeRestaurantId === "string") {
           return parsed;
         }
       }
@@ -623,19 +638,15 @@ import {
   }
 
   function getActiveRestaurant() {
-    let rest = state.restaurants[state.activeRestaurantId];
-    if (!rest) {
-      const firstId = Object.keys(state.restaurants)[0];
-      if (firstId) {
-        state.activeRestaurantId = firstId;
-        rest = state.restaurants[firstId];
-      } else {
-        state = createInitialState();
-        rest = state.restaurants[state.activeRestaurantId];
-        saveState();
-      }
+    if (state.activeRestaurantId && state.restaurants[state.activeRestaurantId]) {
+      return state.restaurants[state.activeRestaurantId];
     }
-    return rest;
+    const firstId = Object.keys(state.restaurants)[0];
+    if (firstId) {
+      state.activeRestaurantId = firstId;
+      return state.restaurants[firstId];
+    }
+    return EMPTY_RESTAURANT;
   }
 
   /* =========================== UTILITIES =========================== */
@@ -1006,15 +1017,27 @@ import {
 
   function renderHeaderAndBadges() {
     const rest = getActiveRestaurant();
-    const ownerMode = isCurrentUserOwner();
+    const isEmpty = Boolean(rest.isEmpty || !rest.id);
+    const ownerMode = !isEmpty && isCurrentUserOwner();
     applyOwnerOnlyVisibility(ownerMode);
 
-    document.getElementById("headerRestaurantName").textContent = rest.name;
+    const welcomeEl = document.getElementById("noRestaurantWelcome");
+    const heroEl = document.getElementById("rateHeroBanner");
+    const controlsEl = document.querySelector("#view-rate .catalog-controls");
+    const menuHeadEl = document.querySelector("#view-rate .section-header-row");
+    const menuGridEl = document.getElementById("menuGrid");
+    if (welcomeEl) welcomeEl.hidden = !isEmpty;
+    if (heroEl) heroEl.hidden = isEmpty;
+    if (controlsEl) controlsEl.hidden = isEmpty;
+    if (menuHeadEl) menuHeadEl.hidden = isEmpty;
+    if (menuGridEl) menuGridEl.hidden = isEmpty;
+
+    document.getElementById("headerRestaurantName").textContent = isEmpty ? "Select Restaurant" : rest.name;
     document.getElementById("heroRestaurantSubtitle").textContent = ownerMode
       ? `${rest.name} · Owner & Menu View`
-      : `${rest.name} · Private Dish Feedback`;
-    document.getElementById("insightsRestaurantName").textContent = rest.name;
-    document.getElementById("menuMgrRestaurantName").textContent = rest.name;
+      : (isEmpty ? "RestaurantRate · Dine-in Feedback" : `${rest.name} · Private Dish Feedback`);
+    document.getElementById("insightsRestaurantName").textContent = isEmpty ? "RestaurantRate" : rest.name;
+    document.getElementById("menuMgrRestaurantName").textContent = isEmpty ? "RestaurantRate" : rest.name;
 
     const lead = document.getElementById("heroLeadText");
     if (lead) {
@@ -2231,12 +2254,23 @@ import {
 
   function renderQrView() {
     const rest = getActiveRestaurant();
-    document.getElementById("restaurantName").value = rest.name;
-    document.getElementById("restaurantId").value = rest.id;
-    document.getElementById("qrPreviewName").textContent = rest.name;
+    const isEmpty = Boolean(rest.isEmpty || !rest.id);
+    const approved = hasOwnerApproval();
 
+    const gateNotice = document.getElementById("qrOwnerGateNotice");
+    const qrForm = document.getElementById("qrForm");
+    if (gateNotice) gateNotice.hidden = approved;
+    if (qrForm) qrForm.hidden = !approved;
+
+    document.getElementById("restaurantName").value = isEmpty ? "" : rest.name;
+    document.getElementById("restaurantId").value = isEmpty ? "" : rest.id;
+    document.getElementById("qrPreviewName").textContent = isEmpty ? "RestaurantRate" : rest.name;
+
+    const savedBlock = document.getElementById("savedRestaurantsBlock");
     const savedList = document.getElementById("savedRestaurantsList");
-    savedList.innerHTML = Object.values(state.restaurants).map(r => {
+    const restEntries = Object.values(state.restaurants);
+    if (savedBlock) savedBlock.hidden = restEntries.length === 0;
+    savedList.innerHTML = restEntries.map(r => {
       const countSuffix = isCurrentUserOwner(r.id) ? ` (${r.reviews.length})` : "";
       return `
       <button type="button" class="rest-chip ${r.id === rest.id ? "active" : ""}" data-switch-rest="${escapeHtml(r.id)}">
@@ -2244,11 +2278,22 @@ import {
       </button>`;
     }).join("");
 
+    const qrPreviewCard = document.getElementById("qrPreviewCard");
+    const qrActions = document.querySelector(".qr-actions");
+    if (qrPreviewCard) qrPreviewCard.hidden = isEmpty;
+    if (qrActions) qrActions.hidden = isEmpty;
+
     renderMyRestaurantsList(rest.id);
-    generateQrFor(rest.id, rest.name, false);
+    if (!isEmpty) {
+      generateQrFor(rest.id, rest.name, false);
+    } else {
+      const container = document.getElementById("qrcode");
+      if (container) container.innerHTML = "";
+    }
   }
 
   function generateQrFor(id, name, notify = true) {
+    if (!id) return;
     const link = buildRestaurantLink(id);
     document.getElementById("qrPreviewName").textContent = name;
     document.getElementById("qrLinkDisplay").textContent = link;
@@ -2285,8 +2330,9 @@ import {
     }
   }
 
-  function switchOrCreateRestaurant(id, optionalName = "", blankMenu = false) {
+  function switchOrCreateRestaurant(id, optionalName = "", blankMenu = true) {
     const cleanId = slugify(id);
+    if (!cleanId) return;
     if (!state.restaurants[cleanId]) {
       state.restaurants[cleanId] = {
         id: cleanId,
@@ -2847,6 +2893,11 @@ import {
     // QR Generator & Scanner
     document.getElementById("qrForm").addEventListener("submit", async e => {
       e.preventDefault();
+      if (!hasOwnerApproval()) {
+        showToast("Admin permission is required before creating a restaurant.", "error");
+        switchView("owner-auth");
+        return;
+      }
       const name = document.getElementById("restaurantName").value.trim();
       const id = slugify(document.getElementById("restaurantId").value);
       if (!name || !id) return;
@@ -2864,7 +2915,7 @@ import {
           showToast(`Saved "${name}" to cloud & updated QR code.`, "success");
         } catch (err) {
           console.error(err);
-          showToast(err?.message?.includes("owner") || err?.message?.includes("already owned") ? err.message : `Saved "${name}" locally.`, "error");
+          showToast(err?.message?.includes("owner") || err?.message?.includes("already owned") ? err.message : `Could not save "${name}" — check approval and Restaurant ID.`, "error");
         }
       } else {
         renderQrView();
@@ -2875,6 +2926,11 @@ import {
     });
 
     document.getElementById("newBlankRestaurantBtn").addEventListener("click", async () => {
+      if (!hasOwnerApproval()) {
+        showToast("Admin permission is required before creating a restaurant.", "error");
+        switchView("owner-auth");
+        return;
+      }
       const name = prompt("Name of the new restaurant:");
       if (!name || !name.trim()) return;
       const cleanName = name.trim();
@@ -2933,13 +2989,13 @@ import {
 
     document.getElementById("manualCodeForm").addEventListener("submit", e => {
       e.preventDefault();
-      const raw = document.getElementById("manualRestaurantId").value.trim();
+      const raw = slugify(document.getElementById("manualRestaurantId").value);
       if (!raw) return;
-      switchOrCreateRestaurant(raw);
+      switchOrCreateRestaurant(raw, "", true);
       attachActiveCloudListener();
       renderCloudStrip();
       document.getElementById("manualRestaurantId").value = "";
-      showToast(`Loaded "${getActiveRestaurant().name}".`, "success");
+      showToast(`Opening menu for "${raw}"...`, "success");
       switchView("rate");
     });
 
@@ -2948,7 +3004,7 @@ import {
       switchView("customer-auth");
     });
     document.getElementById("authUserBtn").addEventListener("click", () => {
-      switchView(isCurrentUserOwner() ? "owner-auth" : "customer-auth");
+      switchView(hasOwnerApproval() || isCurrentUserOwner() ? "owner-auth" : "customer-auth");
     });
     document.getElementById("ownerGoogleSignInBtn").addEventListener("click", () => handleGoogleSignInClick("owner-auth"));
     document.getElementById("customerGoogleSignInBtn").addEventListener("click", () => handleGoogleSignInClick("rate"));
@@ -2958,8 +3014,22 @@ import {
     const handleSignOut = async () => {
       try {
         await signOutUser();
-        showToast("Signed out.");
+        cloudRestaurants = {};
+        myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
+        adminRequests = [];
+        adminApproved = [];
+        const params = new URLSearchParams(window.location.search);
+        if (!params.get("restaurant")) {
+          state = createInitialState();
+          saveState();
+        } else {
+          Object.values(state.restaurants).forEach(r => { r.reviews = []; });
+        }
+        renderHeaderAndBadges();
+        renderMenu();
+        renderQrView();
         renderAuthPages();
+        showToast("Signed out — account cleared from this screen.");
       } catch (err) {
         showToast("Could not sign out right now.", "error");
       }
@@ -2967,11 +3037,87 @@ import {
     document.getElementById("ownerSignOutBtn").addEventListener("click", handleSignOut);
     document.getElementById("customerSignOutBtn").addEventListener("click", handleSignOut);
 
+    document.getElementById("ownerRequestForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!currentUser) {
+        showToast("Please sign in with Google first.", "error");
+        return;
+      }
+      const restaurantName = document.getElementById("ownerReqRestName").value.trim();
+      const note = document.getElementById("ownerReqNote").value.trim();
+      if (!restaurantName) return;
+      const btn = document.getElementById("ownerReqSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Sending Request...";
+      try {
+        await submitOwnerRequest({ restaurantName, note }, myOwnerAccess.request);
+        showToast("Permission request sent to the admin!", "success");
+      } catch (err) {
+        console.error(err);
+        showToast(err?.message || "Could not send request. Please try again.", "error");
+      } finally {
+        btn.disabled = false;
+        renderAuthPages();
+      }
+    });
+
+    document.getElementById("adminApprovalsSection").addEventListener("click", async e => {
+      const approveBtn = e.target.closest("[data-approve-uid]");
+      if (approveBtn) {
+        const uid = approveBtn.dataset.approveUid;
+        const reqDoc = adminRequests.find(r => r.userId === uid);
+        if (!reqDoc) return;
+        approveBtn.disabled = true;
+        try {
+          await approveOwnerRequest(reqDoc);
+          showToast(`Approved ${reqDoc.displayName} as a restaurant owner!`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not approve request.", "error");
+        } finally {
+          approveBtn.disabled = false;
+        }
+        return;
+      }
+
+      const rejectBtn = e.target.closest("[data-reject-uid]");
+      if (rejectBtn) {
+        const uid = rejectBtn.dataset.rejectUid;
+        rejectBtn.disabled = true;
+        try {
+          await rejectOwnerRequest(uid);
+          showToast("Request rejected.");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not reject request.", "error");
+        } finally {
+          rejectBtn.disabled = false;
+        }
+        return;
+      }
+
+      const revokeBtn = e.target.closest("[data-revoke-uid]");
+      if (revokeBtn) {
+        const uid = revokeBtn.dataset.revokeUid;
+        const hasReq = adminRequests.some(r => r.userId === uid);
+        revokeBtn.disabled = true;
+        try {
+          await revokeApprovedOwner(uid, hasReq);
+          showToast("Owner access revoked.");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not revoke access.", "error");
+        } finally {
+          revokeBtn.disabled = false;
+        }
+      }
+    });
+
     document.getElementById("ownerPortalRestList").addEventListener("click", e => {
       const btn = e.target.closest("[data-portal-open-rest]");
       if (!btn) return;
       const rid = btn.dataset.portalOpenRest;
-      switchOrCreateRestaurant(rid);
+      switchOrCreateRestaurant(rid, "", true);
       attachActiveCloudListener();
       renderCloudStrip();
       renderAuthPages();
@@ -3015,10 +3161,64 @@ import {
     }
   }
 
+  function renderAdminApprovals() {
+    const section = document.getElementById("adminApprovalsSection");
+    if (!section) return;
+    const isAdminUser = Boolean(currentUser && currentUser.uid === ADMIN_UID);
+    section.hidden = !isAdminUser;
+    if (!isAdminUser) return;
+
+    const pending = adminRequests.filter(r => r.status === "pending");
+    const badge = document.getElementById("adminPendingCountBadge");
+    if (badge) {
+      badge.hidden = pending.length === 0;
+      badge.textContent = String(pending.length);
+    }
+
+    const pendingEl = document.getElementById("adminPendingRequestsList");
+    if (!pending.length) {
+      pendingEl.innerHTML = `<p class="auth-note" style="text-align:left;margin:0;">No pending owner permission requests right now.</p>`;
+    } else {
+      pendingEl.innerHTML = pending.map(r => `
+        <div class="admin-req-card">
+          <div class="admin-req-meta">
+            <strong>${escapeHtml(r.restaurantName)} · ${escapeHtml(r.displayName)}</strong>
+            <span>${escapeHtml(r.email)}</span>
+          </div>
+          ${r.note ? `<div class="admin-req-note">${escapeHtml(r.note)}</div>` : ""}
+          <div class="admin-req-actions">
+            <button type="button" class="btn btn-sm btn-primary" data-approve-uid="${escapeHtml(r.userId)}">Approve Owner</button>
+            <button type="button" class="btn-danger-ghost" data-reject-uid="${escapeHtml(r.userId)}">Reject</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    const approvedWrap = document.getElementById("adminApprovedOwnersWrap");
+    const approvedList = document.getElementById("adminApprovedOwnersList");
+    const others = adminApproved.filter(a => a.userId !== ADMIN_UID);
+    approvedWrap.hidden = others.length === 0;
+    approvedList.innerHTML = others.map(a => `
+      <div class="admin-req-card">
+        <div class="admin-req-meta">
+          <strong>${escapeHtml(a.displayName)}${a.restaurantName ? ` · ${escapeHtml(a.restaurantName)}` : ""}</strong>
+          <span>${escapeHtml(a.email)}</span>
+        </div>
+        <div class="admin-req-actions">
+          <button type="button" class="btn-danger-ghost" data-revoke-uid="${escapeHtml(a.userId)}">Revoke Access</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
   function renderAuthPages() {
     const rest = getActiveRestaurant();
-    const restNameEl = document.getElementById("customerAuthRestName");
-    if (restNameEl) restNameEl.textContent = rest.name;
+    const custLead = document.getElementById("customerAuthLead");
+    if (custLead) {
+      custLead.textContent = rest.isEmpty || !rest.id
+        ? "Scan a restaurant's QR code to view its menu and live star ratings from previous customers — then rate the dishes you tried in seconds."
+        : `See live star averages from previous customers on ${rest.name}, and rate the dishes you tried in seconds.`;
+    }
 
     const ownerOut = document.getElementById("ownerAuthSignedOut");
     const ownerIn = document.getElementById("ownerAuthSignedIn");
@@ -3054,6 +3254,57 @@ import {
     document.getElementById("customerProfileEmail").textContent = email;
     document.getElementById("customerProfileAvatar").textContent = initial;
 
+    const isAdminUser = currentUser.uid === ADMIN_UID;
+    const isApproved = hasOwnerApproval();
+    const req = myOwnerAccess.request;
+
+    const badge = document.getElementById("ownerAccessBadge");
+    const reqBox = document.getElementById("ownerAccessRequestBox");
+    const approvedArea = document.getElementById("ownerApprovedArea");
+    const reqTitle = document.getElementById("ownerReqTitle");
+    const reqDesc = document.getElementById("ownerReqDesc");
+    const reqSubmitBtn = document.getElementById("ownerReqSubmitBtn");
+
+    if (isAdminUser) {
+      badge.className = "approval-status-pill is-approved";
+      badge.textContent = "Admin";
+      reqBox.hidden = true;
+      approvedArea.hidden = false;
+    } else if (isApproved) {
+      badge.className = "approval-status-pill is-approved";
+      badge.textContent = "Approved";
+      reqBox.hidden = true;
+      approvedArea.hidden = false;
+    } else if (req && req.status === "pending") {
+      badge.className = "approval-status-pill is-pending";
+      badge.textContent = "Pending";
+      reqBox.hidden = false;
+      approvedArea.hidden = true;
+      reqTitle.textContent = "Waiting for Admin Approval";
+      reqDesc.textContent = `Your request for "${req.restaurantName}" is pending approval from the app admin. You can update your details below.`;
+      document.getElementById("ownerReqRestName").value = req.restaurantName || "";
+      document.getElementById("ownerReqNote").value = req.note || "";
+      reqSubmitBtn.textContent = "Update Request";
+    } else if (req && req.status === "rejected") {
+      badge.className = "approval-status-pill is-rejected";
+      badge.textContent = "Not Approved";
+      reqBox.hidden = false;
+      approvedArea.hidden = true;
+      reqTitle.textContent = "Request Not Approved Yet";
+      reqDesc.textContent = "Your previous request was declined or revoked. You can update your details and request permission again.";
+      document.getElementById("ownerReqRestName").value = req.restaurantName || "";
+      document.getElementById("ownerReqNote").value = req.note || "";
+      reqSubmitBtn.textContent = "Request Again";
+    } else {
+      badge.className = "approval-status-pill";
+      badge.textContent = myOwnerAccess.loaded ? "Needs Approval" : "Checking...";
+      reqBox.hidden = false;
+      approvedArea.hidden = true;
+      reqTitle.textContent = "Request Owner Permission";
+      reqDesc.textContent = "Ask the platform admin to approve your account so you can create and manage your own private restaurant.";
+      reqSubmitBtn.textContent = "Request Owner Permission";
+    }
+
     const ownerMode = isCurrentUserOwner();
     document.getElementById("ownerGoInsightsBtn").hidden = !ownerMode;
     document.getElementById("ownerGoMenuBtn").hidden = !ownerMode;
@@ -3070,8 +3321,10 @@ import {
         </div>
       `).join("");
     } else {
-      listEl.innerHTML = `<p class="auth-note">No restaurants registered yet. Tap below to create your first restaurant.</p>`;
+      listEl.innerHTML = `<p class="auth-note">No restaurants created yet. Tap below to create your first private restaurant.</p>`;
     }
+
+    renderAdminApprovals();
   }
 
   function renderAuthButton() {
@@ -3125,9 +3378,27 @@ import {
     }
 
     const rest = getActiveRestaurant();
+    if (rest.isEmpty || !rest.id) {
+      strip.hidden = false;
+      textEl.textContent = hasOwnerApproval()
+        ? `Signed in as ${currentUser.displayName || currentUser.email} — create your private restaurant or scan a QR code.`
+        : `Signed in as ${currentUser.displayName || currentUser.email} — scan a restaurant QR code or request owner access.`;
+      const actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = "btn btn-sm btn-secondary";
+      actionBtn.textContent = hasOwnerApproval() ? "Owner Portal" : "Request Owner Access";
+      actionBtn.addEventListener("click", () => switchView("owner-auth"));
+      actionsEl.appendChild(actionBtn);
+      return;
+    }
+
     const cloudRest = cloudRestaurants[rest.id];
     if (!cloudRest) {
       strip.hidden = false;
+      if (!hasOwnerApproval() || unsubPublicMenu) {
+        textEl.textContent = `Customer view · ${rest.name}`;
+        return;
+      }
       textEl.textContent = `Signed in as ${currentUser.displayName || currentUser.email}. "${rest.name}" is only on this device right now.`;
       const btn = document.createElement("button");
       btn.type = "button";
@@ -3241,14 +3512,20 @@ import {
       unsubActiveData = null;
     }
     activeCloudSynced = false;
+
+    const restId = getActiveRestaurant().id;
+    if (!restId) return;
+
     if (!currentUser) {
       attachPublicMenuListener();
       return;
     }
 
-    const restId = getActiveRestaurant().id;
     const cloudRest = cloudRestaurants[restId];
-    if (!cloudRest) return;
+    if (!cloudRest) {
+      attachPublicMenuListener();
+      return;
+    }
 
     activeCloudSynced = true;
     const isOwner = cloudRest.ownerId === currentUser.uid;
@@ -3313,8 +3590,19 @@ import {
         unsubActiveData();
         unsubActiveData = null;
       }
+      if (unsubMyAccess) {
+        unsubMyAccess();
+        unsubMyAccess = null;
+      }
+      if (unsubAdminApprovals) {
+        unsubAdminApprovals();
+        unsubAdminApprovals = null;
+      }
       stopPublicMenuListener();
       cloudRestaurants = {};
+      myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
+      adminRequests = [];
+      adminApproved = [];
       activeCloudSynced = false;
 
       renderAuthButton();
@@ -3322,12 +3610,44 @@ import {
       renderMenu();
 
       if (!currentUser) {
-        attachPublicMenuListener();
+        if (getActiveRestaurant().id) {
+          attachPublicMenuListener();
+        }
         renderCloudStrip();
         return;
       }
 
       authFallbackNeeded = false;
+
+      // Subscribe to this user's own owner-permission status
+      unsubMyAccess = subscribeMyOwnerAccess(
+        currentUser,
+        accessState => {
+          myOwnerAccess = accessState;
+          renderAuthPages();
+          if (activeView === "qr") renderQrView();
+        },
+        err => {
+          console.warn("Owner access listener warning:", err?.code || err);
+        }
+      );
+
+      // Admin-only owner approvals listener (NEVER reads other owners' reviews/dishes)
+      if (currentUser.uid === ADMIN_UID) {
+        unsubAdminApprovals = subscribeAdminOwnerRequests(
+          currentUser,
+          ({ requests, approved }) => {
+            adminRequests = requests;
+            adminApproved = approved;
+            renderAdminApprovals();
+          },
+          err => {
+            console.warn("Admin approvals listener warning:", err?.code || err);
+          }
+        );
+      }
+
+      // Strict per-owner restaurant list
       unsubRestaurants = subscribeRestaurants(
         currentUser,
         list => {
@@ -3352,10 +3672,23 @@ import {
             }
           });
           cloudRestaurants = nextMap;
+
+          // If no restaurant is connected yet and this owner has their own restaurants, select the first one
           const activeId = getActiveRestaurant().id;
-          if (cloudRestaurants[activeId] && !unsubActiveData) {
-            attachActiveCloudListener();
+          if (!activeId && list.length > 0) {
+            state.activeRestaurantId = list[0].id;
+            saveState();
           }
+
+          const resolvedId = getActiveRestaurant().id;
+          if (resolvedId) {
+            if (cloudRestaurants[resolvedId]) {
+              if (!unsubActiveData) attachActiveCloudListener();
+            } else if (!unsubPublicMenu) {
+              attachPublicMenuListener();
+            }
+          }
+
           renderHeaderAndBadges();
           renderMenu();
           renderCloudStrip();
@@ -3512,18 +3845,20 @@ import {
     const paramRestId = params.get("restaurant");
     if (paramRestId) {
       const cleanId = slugify(paramRestId);
-      if (!state.restaurants[cleanId]) {
+      if (cleanId && !state.restaurants[cleanId]) {
         state.restaurants[cleanId] = {
           id: cleanId,
           name: cleanId.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
           isDemoSeeded: false,
-          foods: DEFAULT_MENU.map(f => ({ ...f })),
+          foods: [],
           reviews: [],
           statuses: {}
         };
       }
-      state.activeRestaurantId = cleanId;
-      saveState();
+      if (cleanId) {
+        state.activeRestaurantId = cleanId;
+        saveState();
+      }
     }
 
     bindEvents();

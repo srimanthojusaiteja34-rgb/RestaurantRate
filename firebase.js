@@ -41,6 +41,8 @@ export const firebaseConfig = {
   firestoreDatabaseId: "restaurantrate-db"
 };
 
+export const ADMIN_UID = "5xKyzjD1z5X5FXBpirKxnaYebNu1";
+
 export const ALLOWED_TAGS = [
   "Too salty",
   "Too spicy",
@@ -225,13 +227,17 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
       if (knownExisting.ownerId !== user.uid) {
         throw new Error("Only the restaurant owner can update this restaurant.");
       }
-      await updateDoc(ref, {
-        name: cleanName,
-        isPublic: nextPublic,
-        updatedAt: serverTimestamp()
-      });
       if (Boolean(knownExisting.isPublic) !== nextPublic) {
-        await cascadeRestaurantVisibility(id, user.uid, nextPublic);
+        await cascadeRestaurantVisibility(id, user.uid, nextPublic, {
+          name: cleanName,
+          isPublic: nextPublic
+        });
+      } else {
+        await updateDoc(ref, {
+          name: cleanName,
+          isPublic: nextPublic,
+          updatedAt: serverTimestamp()
+        });
       }
       return { ...knownExisting, name: cleanName, isPublic: nextPublic };
     }
@@ -247,17 +253,21 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
     await setDoc(ref, payload);
     return { ...payload, createdAt: Date.now(), updatedAt: Date.now() };
   } catch (err) {
-    if (err?.message?.includes("Only the restaurant owner") || err?.message?.includes("required")) {
+    if (
+      err?.message?.includes("Only the restaurant owner") ||
+      err?.message?.includes("required") ||
+      err?.message?.includes("too many records")
+    ) {
       throw err;
     }
     if (err?.code === "permission-denied") {
-      throw new Error("This Restaurant ID is already owned by another account. Try a different ID.");
+      throw new Error("Permission denied — confirm your owner account is approved by the admin and this Restaurant ID is unique.");
     }
     handleFirestoreError(err, OperationType.WRITE, `restaurants/${id}`);
   }
 }
 
-export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsPublic) {
+export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsPublic, restUpdates = null) {
   const path = `restaurants/${restaurantId}`;
   try {
     const [dishSnap, revSnap] = await Promise.all([
@@ -273,24 +283,37 @@ export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsP
       ))
     ]);
 
-    const ops = [];
+    const totalOps = (restUpdates ? 1 : 0) + dishSnap.size + revSnap.size;
+    if (totalOps > 500) {
+      throw new Error("This restaurant has too many records (>500) to switch visibility atomically in one step.");
+    }
+
+    const batch = writeBatch(db);
+    if (restUpdates) {
+      batch.update(doc(db, "restaurants", restaurantId), {
+        name: restUpdates.name,
+        isPublic: Boolean(restUpdates.isPublic),
+        updatedAt: serverTimestamp()
+      });
+    }
     if (!nextIsPublic) {
       dishSnap.docs.forEach(d => {
-        ops.push(batch => batch.update(d.ref, { isPublic: false, updatedAt: serverTimestamp() }));
+        batch.update(d.ref, { isPublic: false, updatedAt: serverTimestamp() });
       });
     } else {
       dishSnap.docs.forEach(d => {
         const data = d.data();
         if (data.createdBy === ownerId) {
-          ops.push(batch => batch.update(d.ref, { isPublic: true, updatedAt: serverTimestamp() }));
+          batch.update(d.ref, { isPublic: true, updatedAt: serverTimestamp() });
         }
       });
     }
     revSnap.docs.forEach(r => {
-      ops.push(batch => batch.update(r.ref, { isPublic: Boolean(nextIsPublic) }));
+      batch.update(r.ref, { isPublic: Boolean(nextIsPublic) });
     });
-    await commitInChunks(ops, 450);
+    await batch.commit();
   } catch (err) {
+    if (err?.message?.includes("too many records")) throw err;
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
@@ -337,7 +360,7 @@ export async function publishStarterRestaurant(id, name, localFoods, isPublic = 
     return { id, name: cleanName, ownerId: user.uid, isPublic: Boolean(isPublic) };
   } catch (err) {
     if (err?.code === "permission-denied") {
-      throw new Error("This Restaurant ID already exists in cloud. Pick a unique ID in QR & Scan before publishing.");
+      throw new Error("Permission denied — confirm your owner account is approved by the admin and pick a unique Restaurant ID.");
     }
     handleFirestoreError(err, OperationType.WRITE, `restaurants/${id}`);
   }
@@ -613,59 +636,237 @@ export async function deleteReviewDoc(reviewId, dishId = null, stars = 0) {
   }
 }
 
-/* ==================== REALTIME LISTENERS ==================== */
+/* ==================== OWNER ACCESS & ADMIN APPROVALS ==================== */
 
-export function subscribeRestaurants(user, onUpdate, onError) {
+export function subscribeMyOwnerAccess(user, onUpdate, onError) {
   if (!user) return () => {};
-  const map = new Map();
+  const isAdminUser = user.uid === ADMIN_UID;
+  let currentRequest = null;
+  let isApproved = isAdminUser;
+  let reqLoaded = false;
+  let appLoaded = isAdminUser;
+
   const emit = () => {
-    const list = Array.from(map.values()).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    onUpdate(list);
+    onUpdate({
+      isAdmin: isAdminUser,
+      isApproved,
+      request: currentRequest,
+      loaded: reqLoaded && appLoaded
+    });
   };
 
-  const qPublic = query(collection(db, "restaurants"), where("isPublic", "==", true));
-  const qMine = query(collection(db, "restaurants"), where("ownerId", "==", user.uid));
+  if (isAdminUser) {
+    emit();
+  }
 
-  const unsubPublic = onSnapshot(
-    qPublic,
+  const unsubReq = onSnapshot(
+    doc(db, "ownerRequests", user.uid),
     snap => {
-      for (const [k, v] of map.entries()) {
-        if (v.isPublic && v.ownerId !== user.uid) map.delete(k);
-      }
-      snap.docs.forEach(d => {
-        const data = d.data();
-        map.set(d.id, { ...data, id: d.id, createdAt: toMillis(data.createdAt), updatedAt: toMillis(data.updatedAt) });
-      });
+      reqLoaded = true;
+      currentRequest = snap.exists()
+        ? { ...snap.data(), userId: snap.id, createdAt: toMillis(snap.data().createdAt), updatedAt: toMillis(snap.data().updatedAt) }
+        : null;
       emit();
     },
     err => {
+      reqLoaded = true;
+      logFirestoreError(err, OperationType.GET, `ownerRequests/${user.uid}`);
       if (onError) onError(err);
-      handleFirestoreError(err, OperationType.LIST, "restaurants");
+      emit();
     }
   );
 
-  const unsubMine = onSnapshot(
-    qMine,
-    snap => {
-      for (const [k, v] of map.entries()) {
-        if (v.ownerId === user.uid && !v.isPublic) map.delete(k);
+  let unsubApp = () => {};
+  if (!isAdminUser) {
+    unsubApp = onSnapshot(
+      doc(db, "approvedOwners", user.uid),
+      snap => {
+        appLoaded = true;
+        isApproved = snap.exists();
+        emit();
+      },
+      err => {
+        appLoaded = true;
+        logFirestoreError(err, OperationType.GET, `approvedOwners/${user.uid}`);
+        if (onError) onError(err);
+        emit();
       }
-      snap.docs.forEach(d => {
-        const data = d.data();
-        map.set(d.id, { ...data, id: d.id, createdAt: toMillis(data.createdAt), updatedAt: toMillis(data.updatedAt) });
+    );
+  }
+
+  return () => {
+    unsubReq();
+    unsubApp();
+  };
+}
+
+export async function submitOwnerRequest({ restaurantName, note = "" }, knownExisting = null) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  if (!user.email || !user.emailVerified) {
+    throw new Error("A verified Google email is required to request owner access.");
+  }
+  const cleanRestName = String(restaurantName || "").replace(/[\r\n]+/g, " ").trim().slice(0, 80);
+  if (!cleanRestName) throw new Error("Please enter your restaurant name.");
+  const rawDisplay = String(user.displayName || user.email.split("@")[0] || "Owner")
+    .replace(/[\r\n@]+/g, " ")
+    .trim()
+    .slice(0, 60);
+  const safeDisplay = rawDisplay || "Owner";
+  const cleanNote = String(note || "").trim().slice(0, 250);
+  const ref = doc(db, "ownerRequests", user.uid);
+
+  try {
+    if (knownExisting) {
+      await updateDoc(ref, {
+        displayName: safeDisplay,
+        restaurantName: cleanRestName,
+        note: cleanNote,
+        status: "pending",
+        updatedAt: serverTimestamp()
       });
+    } else {
+      await setDoc(ref, {
+        userId: user.uid,
+        displayName: safeDisplay,
+        email: user.email,
+        restaurantName: cleanRestName,
+        note: cleanNote,
+        status: "pending",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    }
+    return { userId: user.uid, status: "pending", restaurantName: cleanRestName };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `ownerRequests/${user.uid}`);
+  }
+}
+
+export function subscribeAdminOwnerRequests(user, onUpdate, onError) {
+  if (!user || user.uid !== ADMIN_UID) return () => {};
+  let requests = [];
+  let approved = [];
+  const emit = () => onUpdate({ requests, approved });
+
+  const unsubReqs = onSnapshot(
+    collection(db, "ownerRequests"),
+    snap => {
+      requests = snap.docs
+        .map(d => ({ ...d.data(), userId: d.id, createdAt: toMillis(d.data().createdAt), updatedAt: toMillis(d.data().updatedAt) }))
+        .sort((a, b) => b.updatedAt - a.updatedAt);
       emit();
     },
     err => {
+      logFirestoreError(err, OperationType.LIST, "ownerRequests");
       if (onError) onError(err);
-      handleFirestoreError(err, OperationType.LIST, "restaurants");
+    }
+  );
+
+  const unsubApproved = onSnapshot(
+    collection(db, "approvedOwners"),
+    snap => {
+      approved = snap.docs
+        .map(d => ({ ...d.data(), userId: d.id, approvedAt: toMillis(d.data().approvedAt) }))
+        .sort((a, b) => b.approvedAt - a.approvedAt);
+      emit();
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, "approvedOwners");
+      if (onError) onError(err);
     }
   );
 
   return () => {
-    unsubPublic();
-    unsubMine();
+    unsubReqs();
+    unsubApproved();
   };
+}
+
+export async function approveOwnerRequest(reqDoc) {
+  const user = auth.currentUser;
+  if (!user || user.uid !== ADMIN_UID) throw new Error("Only the platform admin can approve owners.");
+  if (!reqDoc?.userId) throw new Error("Invalid request");
+  const safeDisplay = String(reqDoc.displayName || "Owner").replace(/[\r\n@]+/g, " ").trim().slice(0, 60) || "Owner";
+  const safeRest = String(reqDoc.restaurantName || "").replace(/[\r\n]+/g, " ").trim().slice(0, 80);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, "approvedOwners", reqDoc.userId), {
+      userId: reqDoc.userId,
+      displayName: safeDisplay,
+      email: String(reqDoc.email || "").trim().slice(0, 120),
+      restaurantName: safeRest,
+      approvedBy: user.uid,
+      approvedAt: serverTimestamp()
+    });
+    batch.update(doc(db, "ownerRequests", reqDoc.userId), {
+      status: "approved",
+      updatedAt: serverTimestamp()
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `approvedOwners/${reqDoc.userId}`);
+  }
+}
+
+export async function rejectOwnerRequest(userId) {
+  const user = auth.currentUser;
+  if (!user || user.uid !== ADMIN_UID) throw new Error("Only the platform admin can reject requests.");
+  try {
+    await updateDoc(doc(db, "ownerRequests", userId), {
+      status: "rejected",
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `ownerRequests/${userId}`);
+  }
+}
+
+export async function revokeApprovedOwner(userId, hasRequestDoc = false) {
+  const user = auth.currentUser;
+  if (!user || user.uid !== ADMIN_UID) throw new Error("Only the platform admin can revoke owners.");
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "approvedOwners", userId));
+    if (hasRequestDoc) {
+      batch.update(doc(db, "ownerRequests", userId), {
+        status: "rejected",
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `approvedOwners/${userId}`);
+  }
+}
+
+/* ==================== REALTIME LISTENERS ==================== */
+
+/**
+ * Strict account isolation: ONLY lists restaurants owned by the signed-in user.
+ * Users NEVER receive another owner's restaurant list.
+ */
+export function subscribeRestaurants(user, onUpdate, onError) {
+  if (!user) return () => {};
+  const qMine = query(collection(db, "restaurants"), where("ownerId", "==", user.uid));
+
+  return onSnapshot(
+    qMine,
+    snap => {
+      const list = snap.docs
+        .map(d => {
+          const data = d.data();
+          return { ...data, id: d.id, createdAt: toMillis(data.createdAt), updatedAt: toMillis(data.updatedAt) };
+        })
+        .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      onUpdate(list);
+    },
+    err => {
+      if (onError) onError(err);
+      handleFirestoreError(err, OperationType.LIST, "restaurants");
+    }
+  );
 }
 
 function logFirestoreError(error, operationType, path) {
@@ -685,18 +886,13 @@ function logFirestoreError(error, operationType, path) {
 }
 
 /**
- * Subscribe to a public restaurant's live menu WITHOUT requiring sign-in.
- * Only reads public restaurant metadata and public dishes — NEVER reads reviews.
+ * Subscribe to ONE specific public restaurant via single-doc `get` (never lists all restaurants).
+ * Only reads public restaurant metadata and that restaurant's public dishes — NEVER reads reviews.
  */
 export function subscribePublicMenu(restaurantId, onRestaurant, onDishes, onError) {
   if (!restaurantId) return () => {};
 
-  const restQuery = query(
-    collection(db, "restaurants"),
-    where("id", "==", restaurantId),
-    where("isPublic", "==", true)
-  );
-
+  const restRef = doc(db, "restaurants", restaurantId);
   const dishesQuery = query(
     collection(db, "dishes"),
     where("restaurantId", "==", restaurantId),
@@ -704,23 +900,31 @@ export function subscribePublicMenu(restaurantId, onRestaurant, onDishes, onErro
   );
 
   const unsubRest = onSnapshot(
-    restQuery,
+    restRef,
     snap => {
-      if (snap.empty) {
+      if (!snap.exists()) {
         onRestaurant(null);
         return;
       }
-      const d = snap.docs[0];
-      const data = d.data();
+      const data = snap.data();
+      if (data.isPublic !== true) {
+        onRestaurant(null);
+        return;
+      }
       onRestaurant({
         ...data,
-        id: d.id,
+        id: snap.id,
         createdAt: toMillis(data.createdAt),
         updatedAt: toMillis(data.updatedAt)
       });
     },
     err => {
-      logFirestoreError(err, OperationType.LIST, `restaurants/${restaurantId}`);
+      if (err?.code === "permission-denied") {
+        onRestaurant(null);
+        onDishes([]);
+        return;
+      }
+      logFirestoreError(err, OperationType.GET, `restaurants/${restaurantId}`);
       if (onError) onError(err);
     }
   );
