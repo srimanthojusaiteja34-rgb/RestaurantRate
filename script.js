@@ -1,5 +1,5 @@
 /* ================================================================
-   Food Rate — Core Logic, Rating Engine & Owner Insights
+   DineFlow — Core Logic, Rating Engine & Owner Insights
    ================================================================ */
 
 import {
@@ -1094,11 +1094,11 @@ import {
     document.getElementById("headerRestaurantName").textContent = isEmpty ? "Select Restaurant" : rest.name;
     document.getElementById("heroRestaurantSubtitle").textContent = ownerMode
       ? `${rest.name} · Owner & Menu View`
-      : (isEmpty ? "Food Rate · Dine-in Feedback" : `${rest.name} · Private Dish Feedback`);
-    document.getElementById("insightsRestaurantName").textContent = isEmpty ? "Food Rate" : rest.name;
-    document.getElementById("menuMgrRestaurantName").textContent = isEmpty ? "Food Rate" : rest.name;
+      : (isEmpty ? "DineFlow · Dine-in Feedback" : `${rest.name} · Private Dish Feedback`);
+    document.getElementById("insightsRestaurantName").textContent = isEmpty ? "DineFlow" : rest.name;
+    document.getElementById("menuMgrRestaurantName").textContent = isEmpty ? "DineFlow" : rest.name;
     const ordersRestName = document.getElementById("ordersRestaurantName");
-    if (ordersRestName) ordersRestName.textContent = isEmpty ? "Food Rate" : rest.name;
+    if (ordersRestName) ordersRestName.textContent = isEmpty ? "DineFlow" : rest.name;
 
     const lead = document.getElementById("heroLeadText");
     if (lead) {
@@ -2548,7 +2548,7 @@ import {
 
   function openMyOrdersModal() {
     const rest = getActiveRestaurant();
-    document.getElementById("myOrdersRestName").textContent = rest.isEmpty ? "Food Rate" : rest.name;
+    document.getElementById("myOrdersRestName").textContent = rest.isEmpty ? "DineFlow" : rest.name;
     renderMyOrdersList();
     const modal = document.getElementById("myOrdersModal");
     modal.hidden = false;
@@ -2667,8 +2667,8 @@ import {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     const options = {
       body: String(body || "").slice(0, 180),
-      icon: "/assets/food-rate-192.png",
-      badge: "/assets/food-rate-192.png",
+      icon: "/assets/dineflow-192.png",
+      badge: "/assets/dineflow-192.png",
       tag: tag || `foodrate-${view || "alert"}-${Date.now()}`,
       renotify: true,
       vibrate: notifPrefs.vibrate ? [120, 60, 120] : undefined,
@@ -2694,7 +2694,7 @@ import {
     const entry = {
       id: `${safeType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       type: safeType,
-      title: String(title || "Food Rate Alert").slice(0, 90),
+      title: String(title || "DineFlow Alert").slice(0, 90),
       body: String(body || "").slice(0, 200),
       view: safeView,
       read: false,
@@ -2799,7 +2799,7 @@ import {
         playNotifChime();
         vibratePhone();
         triggerSystemNotification({
-          title: "Food Rate Alerts Active",
+          title: "DineFlow Alerts Active",
           body: "You'll be notified for new dish ratings/reviews, table orders, and owner access requests.",
           view: isCurrentUserOwner() ? "insights" : "owner-auth",
           tag: "foodrate-alerts-enabled"
@@ -2843,10 +2843,10 @@ import {
     const targetId = rest?.id || restId || "";
     const cloud = targetId ? cloudRestaurants[targetId] : null;
     const upiId = String(cloud?.upiId ?? rest?.upiId ?? "").trim();
-    const payeeName = sanitizeUpiPayeeLocal(cloud?.upiPayeeName ?? rest?.upiPayeeName ?? rest?.name ?? "Food Rate") || "Food Rate";
+    const payeeName = sanitizeUpiPayeeLocal(cloud?.upiPayeeName ?? rest?.upiPayeeName ?? rest?.name ?? "DineFlow") || "DineFlow";
     return {
       restId: targetId,
-      restName: rest?.name || "Food Rate",
+      restName: rest?.name || "DineFlow",
       upiId: isValidUpiIdFormat(upiId) ? upiId : "",
       payeeName
     };
@@ -2855,7 +2855,7 @@ import {
   function buildUpiUri({ upiId, payeeName, amount, note }) {
     const params = new URLSearchParams();
     params.set("pa", upiId);
-    params.set("pn", payeeName || "Food Rate");
+    params.set("pn", payeeName || "DineFlow");
     const num = Number(amount);
     if (Number.isFinite(num) && num > 0) {
       params.set("am", (Math.round(num * 100) / 100).toFixed(2).replace(/\.00$/, ""));
@@ -3013,7 +3013,7 @@ import {
     const text = document.getElementById("editRestUpiPreviewText");
     if (!wrap || !box || !text) return;
     const rawId = document.getElementById("editRestUpiId").value.trim();
-    const rawPayee = sanitizeUpiPayeeLocal(document.getElementById("editRestUpiName").value || document.getElementById("editRestNameInput").value || "Food Rate");
+    const rawPayee = sanitizeUpiPayeeLocal(document.getElementById("editRestUpiName").value || document.getElementById("editRestNameInput").value || "DineFlow");
     if (!rawId) {
       wrap.hidden = true;
       box.innerHTML = "";
@@ -3165,7 +3165,7 @@ import {
     const bill = computeBillData(order);
     const shortBillNo = String(order.id || "BILL").slice(-6).toUpperCase();
 
-    document.getElementById("billRestName").textContent = upi.restName || rest.name || "Food Rate";
+    document.getElementById("billRestName").textContent = upi.restName || rest.name || "DineFlow";
     const metaParts = [
       `Bill #${shortBillNo}`,
       order.table ? `Table ${order.table}` : "",
@@ -3615,7 +3615,7 @@ import {
     const cr = !isEmpty ? cloudRestaurants[rest.id] : null;
     if (qrUpiIdEl) qrUpiIdEl.value = isEmpty ? "" : (cr?.upiId ?? rest.upiId ?? "");
     if (qrUpiNameEl) qrUpiNameEl.value = isEmpty ? "" : (cr?.upiPayeeName ?? rest.upiPayeeName ?? "");
-    document.getElementById("qrPreviewName").textContent = isEmpty ? "Food Rate" : rest.name;
+    document.getElementById("qrPreviewName").textContent = isEmpty ? "DineFlow" : rest.name;
 
     const savedBlock = document.getElementById("savedRestaurantsBlock");
     const savedList = document.getElementById("savedRestaurantsList");
@@ -3760,7 +3760,7 @@ import {
           const detectedId = parseScannedRestaurantId(decodedText);
           if (!detectedId) {
             status.className = "inline-status error";
-            status.textContent = "QR code does not contain a valid Food Rate ID.";
+            status.textContent = "QR code does not contain a valid DineFlow ID.";
             return;
           }
           let parsedScanUrl = null;
@@ -3799,7 +3799,7 @@ import {
       document.getElementById("startScanner").disabled = true;
       document.getElementById("stopScanner").disabled = false;
       status.className = "inline-status";
-      status.textContent = "Camera active — point at a Food Rate QR code.";
+      status.textContent = "Camera active — point at a DineFlow QR code.";
     } catch (err) {
       scanner = null;
       status.className = "inline-status error";
@@ -4218,7 +4218,7 @@ import {
     document.getElementById("testNotifBtn").addEventListener("click", () => {
       pushNotification({
         type: isCurrentUserOwner() ? "order" : "access",
-        title: "Test Alert — Food Rate",
+        title: "Test Alert — DineFlow",
         body: "Live sound, vibration & Android status-bar notifications are working!",
         view: isCurrentUserOwner() ? "orders" : "owner-auth",
         tag: "foodrate-test-alert"
@@ -5735,7 +5735,7 @@ import {
       const choice = await promptEvent.userChoice;
       if (choice && choice.outcome === "accepted") {
         hideInstallUi();
-        showToast("Installing Food Rate to your home screen!", "success");
+        showToast("Installing DineFlow to your home screen!", "success");
       } else {
         const headerBtn = document.getElementById("pwaInstallBtn");
         if (headerBtn) headerBtn.hidden = true;
@@ -5772,7 +5772,7 @@ import {
       window.addEventListener("appinstalled", () => {
         deferredInstallPrompt = null;
         hideInstallUi();
-        showToast("Food Rate installed! Find it on your home screen.", "success");
+        showToast("DineFlow installed! Find it on your home screen.", "success");
       });
 
       // Friendly iOS Safari hint (Safari doesn't fire beforeinstallprompt)

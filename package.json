@@ -2,7 +2,7 @@
   "name": "restaurant-rate",
   "version": "1.0.0",
   "private": true,
-  "description": "Food Rate — Order from your table, rate dishes, and help restaurant owners improve.",
+  "description": "DineFlow — Table QR ordering, auto-generated bills, instant UPI payments, and private dish feedback.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

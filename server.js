@@ -97,7 +97,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === "/favicon.ico") {
-    pathname = "/assets/food-rate-192.png";
+    pathname = "/assets/dineflow-192.png";
   }
 
   if (pathname === "/") pathname = "/index.html";
@@ -162,5 +162,5 @@ server.requestTimeout = 30000;
 server.keepAliveTimeout = 5000;
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Food Rate serving on port ${PORT}`);
+  console.log(`DineFlow serving on port ${PORT}`);
 });

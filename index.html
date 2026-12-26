@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Food Rate">
-  <meta name="description" content="Food Rate helps diners rate dishes in seconds and shows restaurant owners exactly which dishes and kitchen areas to improve.">
-  <title>Food Rate — Rate Dishes & Improve Your Kitchen</title>
-  <link rel="manifest" href="/manifest.json?v=2">
-  <link rel="icon" type="image/png" sizes="192x192" href="/assets/food-rate-192.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/food-rate-apple-touch.png">
+  <meta name="apple-mobile-web-app-title" content="DineFlow">
+  <meta name="description" content="DineFlow powers table QR ordering, auto-generated bills, instant UPI payments, and private dish feedback for modern restaurants.">
+  <title>DineFlow — Table Orders, Billing, UPI & Dish Feedback</title>
+  <link rel="manifest" href="/manifest.json?v=3">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/dineflow-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/dineflow-apple-touch.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,8 +29,8 @@
     <div class="header-inner">
       <div class="brand-group">
         <a href="#rate" class="brand" id="brandHomeLink">
-          <img src="/assets/food-rate-192.png" alt="" class="brand-icon" width="24" height="24" aria-hidden="true">
-          <span class="brand-text">Food <span>Rate</span></span>
+          <img src="/assets/dineflow-192.png" alt="" class="brand-icon" width="24" height="24" aria-hidden="true">
+          <span class="brand-text">Dine<span>Flow</span></span>
         </a>
         <button type="button" class="restaurant-pill" id="activeRestaurantBtn" title="Switch or manage restaurant">
           <span class="pill-dot" aria-hidden="true"></span>
@@ -67,7 +67,7 @@
 
       <!-- Auth & Install Controls -->
       <div class="auth-slot">
-        <button type="button" class="install-btn" id="pwaInstallBtn" hidden aria-label="Install Food Rate app">
+        <button type="button" class="install-btn" id="pwaInstallBtn" hidden aria-label="Install DineFlow app">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3v12"></path>
             <path d="m7 10 5 5 5-5"></path>
@@ -107,9 +107,9 @@
   <!-- Install App Banner (Android Chrome / iOS Safari tip) -->
   <div class="install-banner" id="pwaInstallBanner" hidden>
     <div class="install-banner-inner">
-      <img src="/assets/food-rate-192.png" alt="" class="install-banner-icon" width="36" height="36" aria-hidden="true">
+      <img src="/assets/dineflow-192.png" alt="" class="install-banner-icon" width="36" height="36" aria-hidden="true">
       <div class="install-banner-copy">
-        <strong>Install Food Rate</strong>
+        <strong>Install DineFlow</strong>
         <span id="pwaInstallBannerText">Add to your phone's home screen for fast, full-screen access.</span>
       </div>
       <div class="install-banner-actions">
@@ -124,7 +124,7 @@
     <!-- ======================= VIEW 1: RATE FOOD (DINER) ======================= -->
     <section id="view-rate" class="view active" aria-labelledby="rateHeading">
       <div class="welcome-empty-card panel" id="noRestaurantWelcome" hidden>
-        <p class="hero-eyebrow">Welcome to Food Rate</p>
+        <p class="hero-eyebrow">Welcome to DineFlow</p>
         <h2 class="welcome-empty-title">No restaurant connected yet</h2>
         <p class="hero-lead">Scan a restaurant's table QR code or enter its Restaurant ID to view the menu and rate dishes. Own a restaurant? Request owner access to manage your private menu and reviews.</p>
         <div class="hero-actions">
@@ -136,7 +136,7 @@
 
       <div class="hero-banner" id="rateHeroBanner">
         <div class="hero-content">
-          <p class="hero-eyebrow" id="heroRestaurantSubtitle">Food Rate · Dine-in Feedback</p>
+          <p class="hero-eyebrow" id="heroRestaurantSubtitle">DineFlow · Dine-in Feedback</p>
           <h1 id="rateHeading">Rate what you ate.<br>Help the kitchen improve.</h1>
           <p class="hero-lead" id="heroLeadText">Browse food items with ratings based on previous customers. Tap any dish to rate — written reviews and detailed feedback remain private to the restaurant owner.</p>
           <div class="hero-actions">
@@ -235,7 +235,7 @@
     <section id="view-insights" class="view" aria-labelledby="insightsHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Improvement Intelligence · <span id="insightsRestaurantName">Food Rate</span></p>
+          <p class="page-eyebrow">Improvement Intelligence · <span id="insightsRestaurantName">DineFlow</span></p>
           <h2 id="insightsHeading" class="page-title">Where to Improve</h2>
           <p class="page-subtitle">Automatically ranked from diner ratings, kitchen aspect scores, and recurring complaint tags.</p>
         </div>
@@ -396,7 +396,7 @@
     <section id="view-orders" class="view" aria-labelledby="ordersHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Live Kitchen Feed · <span id="ordersRestaurantName">Food Rate</span></p>
+          <p class="page-eyebrow">Live Kitchen Feed · <span id="ordersRestaurantName">DineFlow</span></p>
           <h2 id="ordersHeading" class="page-title">Table Orders</h2>
           <p class="page-subtitle">Incoming mobile orders from diners at their tables. Update status in real time as dishes are prepared and served.</p>
         </div>
@@ -420,7 +420,7 @@
     <section id="view-menu" class="view" aria-labelledby="menuMgrHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Catalog Setup · <span id="menuMgrRestaurantName">Food Rate</span></p>
+          <p class="page-eyebrow">Catalog Setup · <span id="menuMgrRestaurantName">DineFlow</span></p>
           <h2 id="menuMgrHeading" class="page-title">Manage Menu Items</h2>
           <p class="page-subtitle">Add, update, or remove dishes diners can rate at this restaurant.</p>
         </div>
@@ -576,7 +576,7 @@
 
           <div class="qr-card-preview" id="qrPreviewCard">
             <p class="qr-card-kicker">Scan to Rate Our Food</p>
-            <h4 id="qrPreviewName">Food Rate</h4>
+            <h4 id="qrPreviewName">DineFlow</h4>
             <div id="qrcode" class="qr-box"></div>
             <p class="qr-card-hint">Tell our chef what you loved &amp; what we should improve.</p>
             <p class="qr-card-link" id="qrLinkDisplay"></p>
@@ -594,7 +594,7 @@
           <div class="panel-head">
             <h3>Scan Restaurant QR</h3>
           </div>
-          <p class="panel-caption">Point your camera at a Food Rate table QR code to open that restaurant's menu.</p>
+          <p class="panel-caption">Point your camera at a DineFlow table QR code to open that restaurant's menu.</p>
           <div id="reader" class="qr-reader"></div>
           <div class="btn-row">
             <button type="button" class="btn btn-primary" id="startScanner">Start Camera Scanner</button>
@@ -1145,7 +1145,7 @@
           </label>
 
           <a id="payUpiDeepLink" class="upi-deep-link" href="#" style="margin-top:12px;">Open UPI App (GPay / PhonePe / Paytm)</a>
-          <p class="upi-safe-note" style="margin-top:10px;">Payments go straight to the restaurant's linked bank account via your UPI app. Food Rate never handles or stores bank/card details.</p>
+          <p class="upi-safe-note" style="margin-top:10px;">Payments go straight to the restaurant's linked bank account via your UPI app. DineFlow never handles or stores bank/card details.</p>
         </div>
 
         <div id="payMissingWrap" hidden>
@@ -1173,7 +1173,7 @@
       <div class="modal-body">
         <div class="bill-receipt" id="billReceipt">
           <div class="bill-head">
-            <p class="bill-brand">Food Rate</p>
+            <p class="bill-brand">DineFlow</p>
             <h3 id="billRestName">Restaurant</h3>
             <p class="bill-meta" id="billMetaLine"></p>
             <span class="order-status-pill is-pending" id="billStatusPill">Pending</span>
@@ -1251,7 +1251,7 @@
             <button type="button" class="notif-chip-toggle is-on" id="notifVibrateToggle" aria-pressed="true">Vibrate: On</button>
             <button type="button" class="btn btn-sm btn-secondary" id="testNotifBtn">Send Test Alert</button>
           </div>
-          <p class="notif-note">Get instant alerts with sound, vibration, and Android status-bar notifications for new dish ratings/reviews, table food orders, and owner access requests while Food Rate is open or in the background. Alerts when the app is completely force-closed require Firebase Cloud Messaging on a billed plan.</p>
+          <p class="notif-note">Get instant alerts with sound, vibration, and Android status-bar notifications for new dish ratings/reviews, table food orders, and owner access requests while DineFlow is open or in the background. Alerts when the app is completely force-closed require Firebase Cloud Messaging on a billed plan.</p>
         </div>
 
         <div class="notif-toolbar">
@@ -1271,7 +1271,7 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p class="footer-brand"><span aria-hidden="true">✦</span> Food Rate</p>
+      <p class="footer-brand"><span aria-hidden="true">✦</span> DineFlow</p>
       <p class="footer-copy">Turning honest plate feedback into better kitchens.</p>
     </div>
   </footer>

@@ -1,4 +1,4 @@
-# Food Rate — Order, Rate Dishes & Improve Your Kitchen
+# DineFlow — Table Orders, Billing, UPI & Dish Feedback
 
 A mobile-friendly dining feedback and improvement intelligence web app. Diners rate individual dishes with specific kitchen dimensions and quick feedback tags, while restaurant owners get an automatically ranked **Where to Improve** dashboard.
 
@@ -36,7 +36,7 @@ A mobile-friendly dining feedback and improvement intelligence web app. Diners r
 - **Least-privilege security rules**: Prototype rules deployed via `gcloud alpha firebase security-rules release` (audited **4/5**) covering `/restaurants`, `/dishes`, and PII-free `/reviews`
 
 ### Progressive Web App (PWA)
-- **Installable on Android & iPhone**: Full `manifest.json` (`name` & `short_name`: `RestaurantRate`, `display: "standalone"`, `#0c0d11` theme/background), plus crisp `192×192`, `512×512`, maskable, and Apple touch PNG icons
+- **Installable on Android & iPhone**: Full `manifest.json` (`name` & `short_name`: `DineFlow`, `display: "standalone"`, `#0a0f1e` theme/background), plus crisp `192×192`, `512×512`, maskable, and Apple touch PNG icons
 - **Service Worker & Offline Support**: `sw.js` caches the app shell, icons, and local food photos with network-first navigation fallback to `offline.html`, while bypassing Firebase Auth and Firestore live sync traffic
 - **In-App Install Prompt**: Captures `beforeinstallprompt` on Android Chrome/Edge and displays a home-screen tip on iOS Safari
 
@@ -73,7 +73,7 @@ RestaurantRate/
 ## Install on Android (Chrome)
 1. Open the live app: https://restaurant-rate-513495301489.asia-southeast1.run.app
 2. Tap **Install** in the app header/banner — or tap Chrome's **⋮** menu → **Install app** / **Add to Home screen** → **Install**.
-3. Launch **Food Rate** from your home screen in full-screen standalone mode!
+3. Launch **DineFlow** from your home screen in full-screen standalone mode!
 
 ## How to Run
 1. Serve the folder over HTTP (`node server.js` or `python3 -m http.server 8090`) or deploy to HTTPS (Cloud Run). ES modules and Service Workers require HTTP/HTTPS (`localhost` or HTTPS).

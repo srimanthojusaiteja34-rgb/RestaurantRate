@@ -1,9 +1,9 @@
 /* ================================================================
-   Food Rate — Progressive Web App Service Worker (v23)
+   DineFlow — Progressive Web App Service Worker (v24)
    Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "foodrate-pwa-v23";
+const CACHE_NAME = "dineflow-pwa-v24";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [
@@ -12,13 +12,13 @@ const PRECACHE_URLS = [
   "/style.css",
   "/script.js",
   "/firebase.js",
-  "/manifest.json?v=2",
+  "/manifest.json?v=3",
   "/offline.html",
-  "/assets/food-rate-192.png",
-  "/assets/food-rate-512.png",
-  "/assets/food-rate-maskable-192.png",
-  "/assets/food-rate-maskable-512.png",
-  "/assets/food-rate-apple-touch.png",
+  "/assets/dineflow-192.png",
+  "/assets/dineflow-512.png",
+  "/assets/dineflow-maskable-192.png",
+  "/assets/dineflow-maskable-512.png",
+  "/assets/dineflow-apple-touch.png",
   "/assets/paneer-tikka.jpg",
   "/assets/butter-chicken.jpg",
   "/assets/chicken-biryani.jpg",
