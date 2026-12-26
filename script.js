@@ -2217,7 +2217,7 @@ import {
     return items;
   }
 
-  const MAX_ORDER_DISHES = 15;
+  const MAX_ORDER_DISHES = 100;
   const MAX_ORDER_QTY = 99;
 
   function renderCardOrderRowInner(dishId, dishName = "dish") {
@@ -2424,7 +2424,7 @@ import {
     btn.textContent = "Sending to Kitchen...";
 
     try {
-      await createOrder({
+      const created = await createOrder({
         restaurantId: rest.id,
         table,
         customerName,
@@ -2439,11 +2439,12 @@ import {
       clearCart();
       document.getElementById("orderNoteInput").value = "";
       closeOrderModal();
+      openBillModal(created);
       showToast(
-        `Order sent to ${rest.name} kitchen for Table ${table}!`,
+        `Order sent to ${rest.name} kitchen for Table ${table}! Your bill is ready.`,
         "success",
         "Track Order",
-        () => openMyOrdersModal()
+        () => { closeBillModal(); openMyOrdersModal(); }
       );
     } catch (err) {
       console.error(err);
@@ -2946,6 +2947,227 @@ import {
     text.textContent = `Live preview for ${rawPayee} (${rawId})`;
   }
 
+  /* ==================== AUTO-GENERATED BILL (DUAL QR) ==================== */
+
+  let activeBillOrder = null;
+
+  function buildRatingLinkForBill(restId, table) {
+    const url = new URL(window.location.origin + window.location.pathname);
+    if (restId) url.searchParams.set("restaurant", restId);
+    if (table) url.searchParams.set("table", table);
+    url.hash = "rate";
+    return url.href;
+  }
+
+  function formatBillDateTime(ms) {
+    const d = new Date(ms || Date.now());
+    return d.toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function computeBillData(order) {
+    const rest = getActiveRestaurant();
+    const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
+    const items = Array.isArray(order?.items) ? order.items : [];
+    let verifiedTotal = 0;
+    let totalQty = 0;
+    let hasUnverified = false;
+    const lines = items.map(it => {
+      const qty = Math.max(1, Number(it.qty) || 1);
+      totalQty += qty;
+      const dish = foodMap.get(it.dishId);
+      if (dish) {
+        const rate = Number(dish.price) || 0;
+        const amount = Math.round(rate * qty * 100) / 100;
+        verifiedTotal += amount;
+        return {
+          name: dish.name,
+          qty,
+          rate,
+          amount,
+          unlisted: dish.isPublic === false,
+          unverified: false
+        };
+      }
+      hasUnverified = true;
+      return {
+        name: it.name || "Item",
+        qty,
+        rate: null,
+        amount: null,
+        unlisted: false,
+        unverified: true
+      };
+    });
+    const countMismatch = Boolean(
+      order?.hasSubItems
+      && Number.isFinite(Number(order.itemCount))
+      && lines.length > 0
+      && lines.length !== Number(order.itemCount)
+    );
+    return {
+      lines,
+      dishCount: lines.length,
+      totalQty,
+      verifiedTotal: Math.round(verifiedTotal * 100) / 100,
+      hasUnverified,
+      countMismatch
+    };
+  }
+
+  function openBillModal(order) {
+    if (!order) return;
+    activeBillOrder = order;
+    const rest = getActiveRestaurant();
+    const upi = getActiveUpiDetails(order.restaurantId || rest.id);
+    const bill = computeBillData(order);
+    const shortBillNo = String(order.id || "BILL").slice(-6).toUpperCase();
+
+    document.getElementById("billRestName").textContent = upi.restName || rest.name || "Food Rate";
+    const metaParts = [
+      `Bill #${shortBillNo}`,
+      order.table ? `Table ${order.table}` : "",
+      order.customerName || "",
+      formatBillDateTime(order.createdAt)
+    ].filter(Boolean);
+    document.getElementById("billMetaLine").textContent = metaParts.join(" · ");
+
+    const statusPill = document.getElementById("billStatusPill");
+    statusPill.className = `order-status-pill is-${order.status || "pending"}`;
+    statusPill.textContent = orderStatusLabel(order.status);
+
+    const tbody = document.getElementById("billItemsBody");
+    if (!bill.lines.length) {
+      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#6b7280;padding:12px;">Loading bill items…</td></tr>`;
+    } else {
+      tbody.innerHTML = bill.lines.map(line => {
+        const badge = line.unverified
+          ? `<em>unverified — check rate</em>`
+          : line.unlisted
+            ? `<em>unlisted item</em>`
+            : "";
+        return `
+          <tr>
+            <td>${escapeHtml(line.name)}${badge}</td>
+            <td class="num">${line.qty}</td>
+            <td class="num">${line.rate !== null ? `₹${line.rate}` : "?"}</td>
+            <td class="num">${line.amount !== null ? `₹${line.amount}` : "?"}</td>
+          </tr>`;
+      }).join("");
+    }
+
+    const unvNote = document.getElementById("billUnverifiedNote");
+    if (bill.hasUnverified || bill.countMismatch) {
+      unvNote.hidden = false;
+      unvNote.textContent = bill.countMismatch
+        ? `Item count mismatch (loaded ${bill.lines.length}, expected ${order.itemCount}) — verify final bill with staff.`
+        : "Some items are not on the current public menu — please confirm final total with staff.";
+    } else {
+      unvNote.hidden = true;
+    }
+
+    document.getElementById("billItemSummary").textContent =
+      `Grand Total (${bill.dishCount} dish${bill.dishCount === 1 ? "" : "es"}, ${bill.totalQty} qty)`;
+    document.getElementById("billGrandTotal").textContent = bill.hasUnverified
+      ? `₹${bill.verifiedTotal}+`
+      : `₹${bill.verifiedTotal}`;
+
+    const noteBox = document.getElementById("billNoteBox");
+    if (order.note) {
+      noteBox.hidden = false;
+      noteBox.textContent = `Cooking Note: ${order.note}`;
+    } else {
+      noteBox.hidden = true;
+    }
+
+    // 1. Food Rating QR
+    const ratingUrl = buildRatingLinkForBill(order.restaurantId || rest.id, order.table);
+    renderUpiQrInto(document.getElementById("billRatingQrBox"), ratingUrl, 114);
+
+    // 2. Payment UPI QR
+    const payQrBox = document.getElementById("billPayQrBox");
+    const payCaption = document.getElementById("billPayQrCaption");
+    const deepLink = document.getElementById("billPayDeepLink");
+    if (upi.upiId) {
+      const clampedAmt = Math.min(1000000, Math.max(0, bill.verifiedTotal));
+      const upiUri = buildUpiUri({
+        upiId: upi.upiId,
+        payeeName: upi.payeeName,
+        amount: clampedAmt > 0 && !bill.hasUnverified ? clampedAmt : 0,
+        note: `Bill ${shortBillNo} Table ${order.table || ""}`.trim()
+      });
+      renderUpiQrInto(payQrBox, upiUri, 114);
+      payCaption.textContent = upi.upiId;
+      deepLink.hidden = false;
+      deepLink.href = upiUri;
+      deepLink.textContent = clampedAmt > 0 && !bill.hasUnverified
+        ? `Pay ₹${clampedAmt} in UPI App (GPay / PhonePe / Paytm)`
+        : "Open UPI App (GPay / PhonePe / Paytm)";
+    } else {
+      payQrBox.innerHTML = `<span style="padding:6px;text-align:center;">UPI ID not added yet</span>`;
+      payCaption.textContent = isCurrentUserOwner()
+        ? "Add UPI ID in Edit Restaurant"
+        : "Ask staff for payment details";
+      deepLink.hidden = true;
+    }
+
+    const modal = document.getElementById("billModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeBillModal() {
+    activeBillOrder = null;
+    const modal = document.getElementById("billModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+  }
+
+  function printCurrentBill() {
+    if (!activeBillOrder) return;
+    document.body.classList.add("printing-bill");
+    window.print();
+    setTimeout(() => document.body.classList.remove("printing-bill"), 400);
+  }
+
+  async function shareCurrentBill() {
+    if (!activeBillOrder) return;
+    const order = activeBillOrder;
+    const rest = getActiveRestaurant();
+    const upi = getActiveUpiDetails(order.restaurantId || rest.id);
+    const bill = computeBillData(order);
+    const shortBillNo = String(order.id || "BILL").slice(-6).toUpperCase();
+    const ratingUrl = buildRatingLinkForBill(order.restaurantId || rest.id, order.table);
+
+    const linesText = bill.lines
+      .map(l => `• ${l.qty}× ${l.name} — ${l.amount !== null ? `₹${l.amount}` : "?"}`)
+      .join("\n");
+    const upiLine = upi.upiId ? `\nPay via UPI: ${upi.upiId}` : "";
+    const shareText = `${upi.restName} — Bill #${shortBillNo}${order.table ? ` (Table ${order.table})` : ""}\n${linesText}\nTotal: ₹${bill.verifiedTotal}${bill.hasUnverified ? "+" : ""}${upiLine}\nRate your food: ${ratingUrl}`;
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${upi.restName} Bill #${shortBillNo}`, text: shareText });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(shareText);
+      showToast("Bill copied — paste to WhatsApp or SMS!", "success");
+    } catch (_) {
+      showToast("Could not share automatically — tap Print / Save PDF.", "info");
+    }
+  }
+
   function renderMyOrdersList() {
     const el = document.getElementById("myOrdersList");
     const payRow = document.getElementById("myOrdersPayRow");
@@ -3002,7 +3224,10 @@ import {
           ${o.note ? `<div class="order-note-box">Note: ${escapeHtml(o.note)}</div>` : ""}
           <div class="order-card-foot">
             <span class="order-card-total">Total: ₹${computedTotal}</span>
-            ${o.status === "pending" ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}
+            <div class="order-card-actions">
+              <button type="button" class="btn btn-sm btn-secondary" data-view-bill="${escapeHtml(o.id)}">View Bill</button>
+              ${o.status === "pending" ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel</button>` : ""}
+            </div>
           </div>
         </article>`;
     }).join("");
@@ -3054,19 +3279,19 @@ import {
         return `<li><span><strong>${qty}×</strong> ${escapeHtml(it.name)} <em style="color:var(--warn);font-size:11px;">(unverified — check price)</em></span><span>?</span></li>`;
       }).join("");
       const customerLabel = o.customerName ? ` · ${escapeHtml(o.customerName)}` : "";
-      let actions = "";
+      let actions = `<button type="button" class="btn btn-sm btn-secondary" data-view-bill="${escapeHtml(o.id)}">Bill</button>`;
       if (o.status === "pending") {
-        actions = `
+        actions += `
           <button type="button" class="btn btn-sm btn-primary" data-order-status="${escapeHtml(o.id)}" data-next-status="preparing">Accept &amp; Prepare</button>
           <button type="button" class="btn-danger-ghost" data-order-status="${escapeHtml(o.id)}" data-next-status="cancelled">Cancel</button>`;
       } else if (o.status === "preparing") {
-        actions = `
+        actions += `
           <button type="button" class="btn btn-sm btn-primary" data-order-status="${escapeHtml(o.id)}" data-next-status="ready">Mark Ready</button>
           <button type="button" class="btn-danger-ghost" data-order-status="${escapeHtml(o.id)}" data-next-status="cancelled">Cancel</button>`;
       } else if (o.status === "ready") {
-        actions = `<button type="button" class="btn btn-sm btn-primary" data-order-status="${escapeHtml(o.id)}" data-next-status="served">Mark Served</button>`;
+        actions += `<button type="button" class="btn btn-sm btn-primary" data-order-status="${escapeHtml(o.id)}" data-next-status="served">Mark Served</button>`;
       } else {
-        actions = `<button type="button" class="btn-danger-ghost" data-delete-order="${escapeHtml(o.id)}">Remove</button>`;
+        actions += `<button type="button" class="btn-danger-ghost" data-delete-order="${escapeHtml(o.id)}">Remove</button>`;
       }
 
       return `
@@ -3732,8 +3957,17 @@ import {
         if (!document.getElementById("myOrdersModal").hidden) closeMyOrdersModal();
         if (!document.getElementById("notifModal").hidden) closeNotifModal();
         if (!document.getElementById("payModal").hidden) closePayModal();
+        if (!document.getElementById("billModal").hidden) closeBillModal();
       }
     });
+
+    // Auto-generated Bill modal
+    document.getElementById("closeBillModal").addEventListener("click", closeBillModal);
+    document.getElementById("billModal").addEventListener("click", e => {
+      if (e.target.id === "billModal") closeBillModal();
+    });
+    document.getElementById("printBillBtn").addEventListener("click", printCurrentBill);
+    document.getElementById("shareBillBtn").addEventListener("click", shareCurrentBill);
 
     // Pay via UPI QR bar & modal
     document.getElementById("openPayModalBtn").addEventListener("click", () => {
@@ -3873,6 +4107,16 @@ import {
     });
 
     document.addEventListener("click", async e => {
+      const billBtn = e.target.closest("[data-view-bill]");
+      if (billBtn) {
+        const oid = billBtn.dataset.viewBill;
+        const found = ownerOrders.find(o => o.id === oid) || customerOrders.find(o => o.id === oid);
+        if (found) {
+          if (!document.getElementById("myOrdersModal").hidden) closeMyOrdersModal();
+          openBillModal(found);
+        }
+        return;
+      }
       const addBtn = e.target.closest("[data-cart-add]");
       if (addBtn) {
         addToCart(addBtn.dataset.cartAdd);

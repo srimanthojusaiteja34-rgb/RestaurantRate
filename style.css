@@ -4265,4 +4265,227 @@ code {
     background: rgba(61, 213, 152, 0.12);
     border: 1px solid rgba(61, 213, 152, 0.34);
   }
+
+  /* ==================== AUTO-GENERATED BILL RECEIPT ==================== */
+  .bill-sheet {
+    max-width: 560px;
+  }
+
+  .bill-receipt {
+    background: #ffffff;
+    color: #111827;
+    border-radius: 16px;
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border: 1px solid rgba(17, 24, 39, 0.12);
+  }
+
+  .bill-head {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .bill-brand {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #d97706;
+  }
+
+  .bill-head h3 {
+    color: #111827;
+    font-family: var(--font-display);
+    font-size: 21px;
+    margin: 0;
+  }
+
+  .bill-meta {
+    font-size: 12px;
+    color: #4b5563;
+  }
+
+  .bill-divider {
+    border-top: 1px dashed #cbd5e1;
+    width: 100%;
+  }
+
+  .bill-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    color: #111827;
+  }
+
+  .bill-table th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #6b7280;
+    text-align: left;
+    padding: 4px 4px 8px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .bill-table td {
+    padding: 7px 4px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: top;
+    color: #111827;
+  }
+
+  .bill-table .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .bill-table em {
+    font-size: 10.5px;
+    color: #b45309;
+    display: block;
+  }
+
+  .bill-unverified-note {
+    font-size: 11.5px;
+    color: #b45309;
+    background: #fef3c7;
+    border: 1px solid #fde68a;
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+
+  .bill-total-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .bill-total-row span {
+    font-size: 13px;
+    font-weight: 700;
+    color: #374151;
+  }
+
+  .bill-total-row strong {
+    font-family: var(--font-display);
+    font-size: 24px;
+    color: #0b1122;
+  }
+
+  .bill-note-box {
+    font-size: 12px;
+    color: #374151;
+    background: #f3f4f6;
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+
+  .bill-qr-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .bill-qr-tile {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    background: #fafafa;
+  }
+
+  .bill-qr-label {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #111827;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .bill-qr-box {
+    width: 128px;
+    height: 128px;
+    background: #fff;
+    padding: 6px;
+    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: #6b7280;
+  }
+
+  .bill-qr-box img,
+  .bill-qr-box canvas {
+    max-width: 100%;
+    max-height: 100%;
+    display: block;
+  }
+
+  .bill-qr-caption {
+    font-size: 10.5px;
+    line-height: 1.3;
+    color: #4b5563;
+    word-break: break-all;
+  }
+
+  .bill-footer-line {
+    font-size: 11px;
+    text-align: center;
+    color: #6b7280;
+    margin-top: 2px;
+  }
+
+  .bill-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+@media print {
+  body.printing-bill {
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  body.printing-bill > *:not(#billModal) {
+    display: none !important;
+  }
+  body.printing-bill #billModal {
+    position: static !important;
+    display: block !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  body.printing-bill #billModal .modal-sheet {
+    max-width: 100% !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+  body.printing-bill #billModal .modal-body {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  body.printing-bill .bill-no-print,
+  body.printing-bill .modal-handle {
+    display: none !important;
+  }
+  body.printing-bill .bill-receipt {
+    border: none !important;
+    padding: 12px !important;
+  }
 }

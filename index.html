@@ -1121,6 +1121,77 @@
     </div>
   </div>
 
+  <!-- ======================= AUTO-GENERATED BILL MODAL (DUAL QR) ======================= -->
+  <div class="modal-backdrop" id="billModal" hidden aria-hidden="true">
+    <div class="modal-sheet bill-sheet" role="dialog" aria-modal="true" aria-labelledby="billModalTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header bill-no-print">
+        <div>
+          <p class="modal-eyebrow">Auto-Generated Receipt</p>
+          <h2 id="billModalTitle">Order Bill</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeBillModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="bill-receipt" id="billReceipt">
+          <div class="bill-head">
+            <p class="bill-brand">Food Rate</p>
+            <h3 id="billRestName">Restaurant</h3>
+            <p class="bill-meta" id="billMetaLine"></p>
+            <span class="order-status-pill is-pending" id="billStatusPill">Pending</span>
+          </div>
+
+          <div class="bill-divider"></div>
+
+          <table class="bill-table" aria-label="Bill line items">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th class="num">Qty</th>
+                <th class="num">Rate</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="billItemsBody"></tbody>
+          </table>
+
+          <div class="bill-unverified-note" id="billUnverifiedNote" hidden></div>
+
+          <div class="bill-divider"></div>
+
+          <div class="bill-total-row">
+            <span id="billItemSummary">Grand Total</span>
+            <strong id="billGrandTotal">₹0</strong>
+          </div>
+
+          <p class="bill-note-box" id="billNoteBox" hidden></p>
+
+          <div class="bill-qr-grid">
+            <div class="bill-qr-tile">
+              <span class="bill-qr-label">Rate Our Food</span>
+              <div class="bill-qr-box" id="billRatingQrBox"></div>
+              <span class="bill-qr-caption">Scan to rate dishes &amp; help our kitchen improve</span>
+            </div>
+            <div class="bill-qr-tile" id="billPayQrTile">
+              <span class="bill-qr-label">Pay via UPI</span>
+              <div class="bill-qr-box" id="billPayQrBox"></div>
+              <span class="bill-qr-caption" id="billPayQrCaption">GPay · PhonePe · Paytm · BHIM</span>
+            </div>
+          </div>
+
+          <p class="bill-footer-line">Thank you for dining with us! Payments go directly to the restaurant's bank account.</p>
+        </div>
+
+        <a id="billPayDeepLink" class="upi-deep-link bill-no-print" href="#" hidden>Pay in UPI App (GPay / PhonePe / Paytm)</a>
+
+        <div class="btn-row bill-actions bill-no-print">
+          <button type="button" class="btn btn-primary" id="printBillBtn">Print / Save PDF</button>
+          <button type="button" class="btn btn-secondary" id="shareBillBtn">Share Bill</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ======================= NOTIFICATIONS MODAL ======================= -->
   <div class="modal-backdrop" id="notifModal" hidden aria-hidden="true">
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle">

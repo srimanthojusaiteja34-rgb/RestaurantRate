@@ -441,6 +441,18 @@ export async function deleteRestaurantCascade(restaurantId) {
       await commitInChunks(revSnap.docs.map(r => batch => batch.delete(r.ref)), 450);
     }
     if (!orderSnap.empty) {
+      for (const orderDoc of orderSnap.docs) {
+        if (orderDoc.data()?.hasSubItems) {
+          const itemsSnap = await getDocs(query(
+            collection(db, "orders", orderDoc.id, "items"),
+            where("restaurantOwnerId", "==", user.uid)
+          ));
+          if (!itemsSnap.empty) {
+            await commitInChunks(itemsSnap.docs.map(d => batch => batch.delete(d.ref)), 450);
+          }
+          subItemsCache.delete(`${user.uid}:${orderDoc.id}`);
+        }
+      }
       await commitInChunks(orderSnap.docs.map(o => batch => batch.delete(o.ref)), 450);
     }
     await deleteDoc(restRef);
@@ -891,21 +903,42 @@ export const ALLOWED_ORDER_STATUSES = [
   "cancelled"
 ];
 
+export async function fetchOrderItems(order, user) {
+  if (!order || !order.id || !user) return [];
+  if (!order.hasSubItems && Array.isArray(order.items)) return order.items;
+  const isOwner = order.restaurantOwnerId === user.uid;
+  const filterField = isOwner ? "restaurantOwnerId" : "customerId";
+  try {
+    const q = query(
+      collection(db, "orders", order.id, "items"),
+      where(filterField, "==", user.uid)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map(d => d.data())
+      .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  } catch (err) {
+    console.warn("Could not load order items:", order.id, err?.code || err);
+    return Array.isArray(order.items) ? order.items : [];
+  }
+}
+
 export async function createOrder({ restaurantId, table, customerName = "", note = "", items = [] }) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   const cleanTable = String(table || "").replace(/[\r\n]+/g, " ").trim().slice(0, 12);
   if (!restaurantId || !cleanTable) throw new Error("Please enter your table number.");
-  if (!Array.isArray(items) || items.length < 1 || items.length > 15) {
-    throw new Error("Order must contain between 1 and 15 different dishes (up to 99 qty each).");
+  if (!Array.isArray(items) || items.length < 1 || items.length > 100) {
+    throw new Error("Order must contain between 1 and 100 different dishes (up to 99 qty each).");
   }
 
-  const cleanItems = items.map(it => {
+  const cleanItems = items.map((it, idx) => {
     const qty = Math.max(1, Math.min(99, Math.round(Number(it.qty) || 1)));
     const price = Math.max(0, Math.min(50000, Number(it.price) || 0));
     const name = String(it.name || "Dish").replace(/[\r\n]+/g, " ").trim().slice(0, 60) || "Dish";
     const dishId = String(it.dishId || "").trim().slice(0, 60);
     return {
+      itemId: `item-${String(idx).padStart(3, "0")}-${Math.random().toString(36).slice(2, 6)}`.slice(0, 60),
       dishId,
       name,
       price,
@@ -913,6 +946,7 @@ export async function createOrder({ restaurantId, table, customerName = "", note
       diet: it.diet === "non-veg" ? "non-veg" : "veg"
     };
   });
+  const totalQty = cleanItems.reduce((sum, it) => sum + it.qty, 0);
   const total = Math.round(cleanItems.reduce((sum, it) => sum + it.price * it.qty, 0) * 100) / 100;
 
   const orderRef = doc(collection(db, "orders"));
@@ -935,20 +969,44 @@ export async function createOrder({ restaurantId, table, customerName = "", note
       customerName: safeCustomer,
       table: cleanTable,
       note: String(note || "").replace(/[\r\n]+/g, " ").trim().slice(0, 250),
-      items: cleanItems,
+      hasSubItems: true,
+      itemCount: cleanItems.length,
+      totalQty,
       total,
       status: "pending",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     };
 
-    await setDoc(orderRef, payload);
-    return { ...payload, createdAt: Date.now(), updatedAt: Date.now() };
+    const batch = writeBatch(db);
+    batch.set(orderRef, payload);
+    cleanItems.forEach(it => {
+      const itemRef = doc(db, "orders", orderId, "items", it.itemId);
+      batch.set(itemRef, {
+        id: it.itemId,
+        orderId,
+        restaurantId,
+        restaurantOwnerId: rest.ownerId,
+        customerId: user.uid,
+        dishId: it.dishId,
+        name: it.name,
+        price: it.price,
+        qty: it.qty,
+        diet: it.diet
+      });
+    });
+    await batch.commit();
+    return {
+      ...payload,
+      items: cleanItems.map(({ itemId, ...restItem }) => ({ id: itemId, ...restItem })),
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
   } catch (err) {
     if (
       err?.message?.includes("not found") ||
       err?.message?.includes("table number") ||
-      err?.message?.includes("between 1 and 15")
+      err?.message?.includes("between 1 and 100")
     ) {
       throw err;
     }
@@ -974,10 +1032,35 @@ export async function deleteOrderDoc(orderId) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   try {
+    const itemsSnap = await getDocs(query(
+      collection(db, "orders", orderId, "items"),
+      where("restaurantOwnerId", "==", user.uid)
+    ));
+    if (!itemsSnap.empty) {
+      await commitInChunks(itemsSnap.docs.map(d => batch => batch.delete(d.ref)), 450);
+    }
     await deleteDoc(doc(db, "orders", orderId));
+    subItemsCache.delete(`${user.uid}:${orderId}`);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `orders/${orderId}`);
   }
+}
+
+const subItemsCache = new Map();
+
+async function hydrateOrdersWithSubItems(rawOrders, user) {
+  return Promise.all(
+    rawOrders.map(async o => {
+      if (!o.hasSubItems) return o;
+      const cacheKey = `${user.uid}:${o.id}`;
+      if (subItemsCache.has(cacheKey)) {
+        return { ...o, items: subItemsCache.get(cacheKey) };
+      }
+      const items = await fetchOrderItems(o, user);
+      if (items.length > 0) subItemsCache.set(cacheKey, items);
+      return { ...o, items };
+    })
+  );
 }
 
 export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError) {
@@ -989,8 +1072,8 @@ export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError) {
   );
   return onSnapshot(
     q,
-    snap => {
-      const list = snap.docs
+    async snap => {
+      const raw = snap.docs
         .map(d => {
           const data = d.data();
           return {
@@ -1001,7 +1084,8 @@ export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError) {
           };
         })
         .sort((a, b) => b.createdAt - a.createdAt);
-      onUpdate(list);
+      const enriched = await hydrateOrdersWithSubItems(raw, user);
+      onUpdate(enriched);
     },
     err => {
       logFirestoreError(err, OperationType.LIST, `orders:${restaurantId}`);
@@ -1019,8 +1103,8 @@ export function subscribeCustomerOrders(restaurantId, user, onUpdate, onError) {
   );
   return onSnapshot(
     q,
-    snap => {
-      const list = snap.docs
+    async snap => {
+      const raw = snap.docs
         .map(d => {
           const data = d.data();
           return {
@@ -1031,7 +1115,8 @@ export function subscribeCustomerOrders(restaurantId, user, onUpdate, onError) {
           };
         })
         .sort((a, b) => b.createdAt - a.createdAt);
-      onUpdate(list);
+      const enriched = await hydrateOrdersWithSubItems(raw, user);
+      onUpdate(enriched);
     },
     err => {
       logFirestoreError(err, OperationType.LIST, `orders:customer:${restaurantId}`);
