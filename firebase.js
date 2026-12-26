@@ -866,11 +866,11 @@ export async function createOrder({ restaurantId, table, customerName = "", note
   const cleanTable = String(table || "").replace(/[\r\n]+/g, " ").trim().slice(0, 12);
   if (!restaurantId || !cleanTable) throw new Error("Please enter your table number.");
   if (!Array.isArray(items) || items.length < 1 || items.length > 15) {
-    throw new Error("Order must contain between 1 and 15 dishes.");
+    throw new Error("Order must contain between 1 and 15 different dishes (up to 99 qty each).");
   }
 
   const cleanItems = items.map(it => {
-    const qty = Math.max(1, Math.min(20, Math.round(Number(it.qty) || 1)));
+    const qty = Math.max(1, Math.min(99, Math.round(Number(it.qty) || 1)));
     const price = Math.max(0, Math.min(50000, Number(it.price) || 0));
     const name = String(it.name || "Dish").replace(/[\r\n]+/g, " ").trim().slice(0, 60) || "Dish";
     const dishId = String(it.dishId || "").trim().slice(0, 60);
@@ -903,7 +903,7 @@ export async function createOrder({ restaurantId, table, customerName = "", note
       customerId: user.uid,
       customerName: safeCustomer,
       table: cleanTable,
-      note: String(note || "").trim().slice(0, 250),
+      note: String(note || "").replace(/[\r\n]+/g, " ").trim().slice(0, 250),
       items: cleanItems,
       total,
       status: "pending",

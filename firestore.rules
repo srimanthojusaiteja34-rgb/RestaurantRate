@@ -70,8 +70,8 @@ rules_version = '2';
 //     - customerName: string (required, 0..40 chars, no '@' or newlines)
 //     - table: string (required, 1..12 chars, single-line non-whitespace)
 //     - note: string (required, 0..250 chars, single-line without CR/LF)
-//     - items: list (required, 1..15 maps of {dishId, name, price, qty, diet})
-//     - total: number (required, 0..15000000)
+//     - items: list (required, 1..15 maps of {dishId, name, price, qty 1..99, diet})
+//     - total: number (required, 0..75000000)
 //     - status: string (required, enum: pending|preparing|ready|served|cancelled; must be 'pending' on create)
 //     - createdAt: timestamp (required, immutable, == request.time on create)
 //     - updatedAt: timestamp (required, == request.time on create/update)
@@ -563,12 +563,12 @@ service cloud.firestore {
 
     function isValidOrderItem(item) {
       return item is map
+        && item.size() == 5
         && item.keys().hasAll(['dishId', 'name', 'price', 'qty', 'diet'])
-        && item.keys().hasOnly(['dishId', 'name', 'price', 'qty', 'diet'])
-        && isValidDocId(item.dishId)
-        && isValidName(item.name, 60)
+        && item.dishId is string && item.dishId.size() >= 1 && item.dishId.size() <= 60
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 60
         && item.price is number && item.price >= 0 && item.price <= 50000
-        && item.qty is int && item.qty >= 1 && item.qty <= 20
+        && item.qty is int && item.qty >= 1 && item.qty <= 99
         && item.diet in ['veg', 'non-veg'];
     }
 
@@ -615,7 +615,7 @@ service cloud.firestore {
         && isValidName(data.table, 12)
         && data.note is string && data.note.size() <= 250 && !data.note.matches("(?s).*[\\r\\n].*")
         && isValidOrderItems(data.items)
-        && data.total is number && data.total >= 0 && data.total <= 15000000
+        && data.total is number && data.total >= 0 && data.total <= 75000000
         && data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

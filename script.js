@@ -1274,15 +1274,8 @@ import {
               </div>
               <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${escapeHtml(ctaLabel)}</button>
             </div>
-            <div class="card-order-row">
-              <span class="order-row-hint">${cart.get(food.id) ? `In your order` : `Order from table`}</span>
-              ${cart.get(food.id)
-                ? `<div class="qty-stepper" aria-label="Quantity for ${escapeHtml(food.name)}">
-                    <button type="button" data-cart-dec="${escapeHtml(food.id)}" aria-label="Decrease quantity">−</button>
-                    <span>${cart.get(food.id)}</span>
-                    <button type="button" data-cart-inc="${escapeHtml(food.id)}" aria-label="Increase quantity">+</button>
-                  </div>`
-                : `<button type="button" class="order-add-btn" data-cart-add="${escapeHtml(food.id)}">+ Add</button>`}
+            <div class="card-order-row" data-order-row="${escapeHtml(food.id)}">
+              ${renderCardOrderRowInner(food.id, food.name)}
             </div>
           </div>
         </article>`;
@@ -2203,27 +2196,76 @@ import {
     return items;
   }
 
+  const MAX_ORDER_DISHES = 15;
+  const MAX_ORDER_QTY = 99;
+
+  function renderCardOrderRowInner(dishId, dishName = "dish") {
+    const qty = cart.get(dishId) || 0;
+    const safeId = escapeHtml(dishId);
+    const safeName = escapeHtml(dishName);
+    if (qty > 0) {
+      return `
+        <span class="order-row-hint">In your order</span>
+        <div class="qty-stepper" aria-label="Quantity for ${safeName}">
+          <button type="button" data-cart-dec="${safeId}" aria-label="Decrease quantity">−</button>
+          <input type="number" class="qty-input" inputmode="numeric" min="1" max="${MAX_ORDER_QTY}" value="${qty}" data-cart-qty="${safeId}" aria-label="Quantity for ${safeName}">
+          <button type="button" data-cart-inc="${safeId}" aria-label="Increase quantity">+</button>
+        </div>`;
+    }
+    return `
+      <span class="order-row-hint">Order from table</span>
+      <button type="button" class="order-add-btn" data-cart-add="${safeId}">+ Add</button>`;
+  }
+
+  function updateDishCartUI(dishId) {
+    const rest = getActiveRestaurant();
+    const food = (rest.foods || []).find(f => f.id === dishId);
+    const row = Array.from(document.querySelectorAll("[data-order-row]")).find(el => el.dataset.orderRow === dishId);
+    if (row) {
+      row.innerHTML = renderCardOrderRowInner(dishId, food?.name || "dish");
+    }
+    renderCartBar();
+  }
+
   function addToCart(dishId) {
     const rest = getActiveRestaurant();
     if (rest.isEmpty) return;
-    if (!cart.has(dishId) && cart.size >= 15) {
-      showToast("You can add up to 15 different dishes per order.", "info");
+    if (!cart.has(dishId) && cart.size >= MAX_ORDER_DISHES) {
+      showToast(`You can add up to ${MAX_ORDER_DISHES} different dishes per order.`, "info");
       return;
     }
-    const next = Math.min(20, (cart.get(dishId) || 0) + 1);
+    const next = Math.min(MAX_ORDER_QTY, (cart.get(dishId) || 0) + 1);
     cart.set(dishId, next);
-    renderMenu();
+    updateDishCartUI(dishId);
   }
 
   function updateCartQty(dishId, delta) {
     const cur = cart.get(dishId) || 0;
-    const next = Math.min(20, cur + delta);
+    const next = Math.min(MAX_ORDER_QTY, cur + delta);
     if (next <= 0) {
       cart.delete(dishId);
     } else {
       cart.set(dishId, next);
     }
-    renderMenu();
+    updateDishCartUI(dishId);
+    if (!document.getElementById("orderModal").hidden) {
+      renderOrderModalItems();
+      if (getCartItems().length === 0) closeOrderModal();
+    }
+  }
+
+  function setCartQty(dishId, rawQty) {
+    const parsed = Math.round(Number(rawQty));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      cart.delete(dishId);
+    } else {
+      if (!cart.has(dishId) && cart.size >= MAX_ORDER_DISHES) {
+        showToast(`You can add up to ${MAX_ORDER_DISHES} different dishes per order.`, "info");
+        return;
+      }
+      cart.set(dishId, Math.min(MAX_ORDER_QTY, parsed));
+    }
+    updateDishCartUI(dishId);
     if (!document.getElementById("orderModal").hidden) {
       renderOrderModalItems();
       if (getCartItems().length === 0) closeOrderModal();
@@ -2244,9 +2286,10 @@ import {
     const show = !rest.isEmpty && items.length > 0 && (activeView === "rate");
     bar.hidden = !show;
     if (!show) return;
+    const dishCount = items.length;
     const qtyTotal = items.reduce((s, it) => s + it.qty, 0);
     const priceTotal = items.reduce((s, it) => s + it.price * it.qty, 0);
-    document.getElementById("cartBarCount").textContent = `${qtyTotal} item${qtyTotal === 1 ? "" : "s"}`;
+    document.getElementById("cartBarCount").textContent = `${dishCount} dish${dishCount === 1 ? "" : "es"} · ${qtyTotal} qty`;
     document.getElementById("cartBarTotal").textContent = `₹${priceTotal}`;
   }
 
@@ -2262,20 +2305,23 @@ import {
       btn.textContent = "Place Order";
       return;
     }
+    const qtyTotal = items.reduce((s, it) => s + it.qty, 0);
     const total = items.reduce((s, it) => s + it.price * it.qty, 0);
-    listEl.innerHTML = items.map(it => `
-      <div class="order-line-item">
-        <div class="order-line-meta">
-          <div class="order-line-name">${escapeHtml(it.name)}</div>
-          <div class="order-line-price">₹${it.price} × ${it.qty} = ₹${it.price * it.qty}</div>
+    listEl.innerHTML = `
+      <div class="order-items-summary">${items.length} dish${items.length === 1 ? "" : "es"} · ${qtyTotal} total item${qtyTotal === 1 ? "" : "s"}</div>
+      ${items.map(it => `
+        <div class="order-line-item">
+          <div class="order-line-meta">
+            <div class="order-line-name">${escapeHtml(it.name)}</div>
+            <div class="order-line-price">₹${it.price} × ${it.qty} = ₹${it.price * it.qty}</div>
+          </div>
+          <div class="qty-stepper">
+            <button type="button" data-cart-dec="${escapeHtml(it.dishId)}" aria-label="Decrease ${escapeHtml(it.name)}">−</button>
+            <input type="number" class="qty-input" inputmode="numeric" min="1" max="${MAX_ORDER_QTY}" value="${it.qty}" data-cart-qty="${escapeHtml(it.dishId)}" aria-label="Quantity for ${escapeHtml(it.name)}">
+            <button type="button" data-cart-inc="${escapeHtml(it.dishId)}" aria-label="Increase ${escapeHtml(it.name)}">+</button>
+          </div>
         </div>
-        <div class="qty-stepper">
-          <button type="button" data-cart-dec="${escapeHtml(it.dishId)}" aria-label="Decrease ${escapeHtml(it.name)}">−</button>
-          <span>${it.qty}</span>
-          <button type="button" data-cart-inc="${escapeHtml(it.dishId)}" aria-label="Increase ${escapeHtml(it.name)}">+</button>
-        </div>
-      </div>
-    `).join("");
+      `).join("")}`;
     totalEl.textContent = `₹${total}`;
     btn.disabled = false;
     btn.textContent = `Place Order · ₹${total}`;
@@ -2768,7 +2814,8 @@ import {
         if (dish) {
           const lineTotal = (Number(dish.price) || 0) * qty;
           verifiedTotal += lineTotal;
-          return `<li><span><strong>${qty}×</strong> ${escapeHtml(dish.name)}</span><span>₹${lineTotal}</span></li>`;
+          const unlistedTag = dish.isPublic === false ? ` <em style="color:var(--warn);font-size:11px;">(unlisted)</em>` : "";
+          return `<li><span><strong>${qty}×</strong> ${escapeHtml(dish.name)}${unlistedTag}</span><span>₹${lineTotal}</span></li>`;
         }
         hasUnverified = true;
         return `<li><span><strong>${qty}×</strong> ${escapeHtml(it.name)} <em style="color:var(--warn);font-size:11px;">(unverified — check price)</em></span><span>?</span></li>`;
@@ -3522,6 +3569,13 @@ import {
         if (!rest.isEmpty && rest.id) generateQrFor(rest.id, rest.name, false);
       });
     }
+
+    document.addEventListener("change", e => {
+      const qtyInput = e.target.closest("[data-cart-qty]");
+      if (qtyInput) {
+        setCartQty(qtyInput.dataset.cartQty, qtyInput.value);
+      }
+    });
 
     document.addEventListener("click", async e => {
       const addBtn = e.target.closest("[data-cart-add]");
