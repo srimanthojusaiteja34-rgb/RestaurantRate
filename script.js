@@ -765,13 +765,18 @@ import {
       btn.textContent = actionLabel;
       btn.addEventListener("click", () => {
         onAction();
-        toast.remove();
+        toast.classList.add("is-leaving");
+        setTimeout(() => toast.remove(), 210);
       });
       toast.appendChild(btn);
     }
 
     region.appendChild(toast);
-    setTimeout(() => toast.remove(), 4200);
+    setTimeout(() => {
+      if (!toast.isConnected) return;
+      toast.classList.add("is-leaving");
+      setTimeout(() => toast.remove(), 210);
+    }, 3990);
   }
 
   function dishInitials(name) {
@@ -1072,11 +1077,43 @@ import {
 
   /* =========================== RENDER: HEADER & BADGES =========================== */
 
+  function renderHeroShowcase(rest, isEmpty, ownerMode) {
+    const showcaseEl = document.getElementById("heroShowcase");
+    if (!showcaseEl) return;
+    if (isEmpty || ownerMode) {
+      showcaseEl.hidden = true;
+      showcaseEl.classList.remove("has-photos");
+      showcaseEl.innerHTML = "";
+      delete showcaseEl.dataset.sig;
+      return;
+    }
+    const photoDishes = (rest.foods || []).filter(f => Boolean(safeImageUrl(f.image))).slice(0, 3);
+    if (!photoDishes.length) {
+      showcaseEl.hidden = true;
+      showcaseEl.classList.remove("has-photos");
+      showcaseEl.innerHTML = "";
+      delete showcaseEl.dataset.sig;
+      return;
+    }
+    const sig = photoDishes.map(f => `${f.id}:${f.image}`).join("|");
+    if (showcaseEl.dataset.sig !== sig) {
+      showcaseEl.dataset.sig = sig;
+      showcaseEl.innerHTML = photoDishes.map((food, idx) => `
+        <div class="hero-fan-card pos-${idx}">
+          <img src="${escapeHtml(safeImageUrl(food.image))}" alt="" loading="lazy" decoding="async">
+        </div>
+      `).join("");
+    }
+    showcaseEl.hidden = false;
+    showcaseEl.classList.add("has-photos");
+  }
+
   function renderHeaderAndBadges() {
     const rest = getActiveRestaurant();
     const isEmpty = Boolean(rest.isEmpty || !rest.id);
     const ownerMode = !isEmpty && isCurrentUserOwner();
     applyOwnerOnlyVisibility(ownerMode);
+    renderHeroShowcase(rest, isEmpty, ownerMode);
 
     const welcomeEl = document.getElementById("noRestaurantWelcome");
     const heroEl = document.getElementById("rateHeroBanner");
@@ -1199,7 +1236,12 @@ import {
         }
       }
     }
-    if (catalogControls) catalogControls.hidden = billFocusActive;
+    const isEmpty = Boolean(rest.isEmpty || !rest.id);
+    if (catalogControls) catalogControls.hidden = isEmpty || billFocusActive;
+    if (isEmpty) {
+      renderHeroShowcase(rest, true, ownerMode);
+      return;
+    }
     if (sectionLabel) sectionLabel.textContent = billFocusActive ? "Dishes From Your Bill" : "Menu Dishes";
     if (sectionHint) {
       sectionHint.textContent = billFocusActive
@@ -1273,7 +1315,9 @@ import {
       return;
     }
 
-    grid.innerHTML = items.map(food => {
+    renderHeroShowcase(rest, Boolean(rest.isEmpty || !rest.id), ownerMode);
+
+    grid.innerHTML = items.map((food, idx) => {
       const pubRating = getPublicDishRating(food, ownerMode, statMap);
       const hasRatings = pubRating.count > 0 && pubRating.avg !== null;
       const avgLabel = hasRatings ? pubRating.avg.toFixed(1) : "New";
@@ -1330,8 +1374,11 @@ import {
         }
       }
 
+      const enterAttr = idx < 9 ? ` style="--i:${idx}"` : "";
+      const enterClass = idx < 9 ? " is-entering" : "";
+
       return `
-        <article class="food-card" data-dish-id="${escapeHtml(food.id)}">
+        <article class="food-card${enterClass}"${enterAttr} data-dish-id="${escapeHtml(food.id)}">
           <div class="food-media">
             ${dishMediaHtml(food, "", "food-fallback-art")}
             <span class="diet-badge ${food.diet === "non-veg" ? "non-veg" : ""}" title="${food.diet === "non-veg" ? "Non-Vegetarian" : "Vegetarian"}"></span>
@@ -2325,8 +2372,12 @@ import {
     const row = Array.from(document.querySelectorAll("[data-order-row]")).find(el => el.dataset.orderRow === dishId);
     if (row) {
       row.innerHTML = renderCardOrderRowInner(dishId, food?.name || "dish");
+      const stepper = row.querySelector(".qty-stepper");
+      if (stepper) {
+        requestAnimationFrame(() => stepper.classList.add("is-popped"));
+      }
     }
-    renderCartBar();
+    renderCartBar(true);
   }
 
   function addToCart(dishId) {
@@ -2380,12 +2431,13 @@ import {
     renderCartBar();
   }
 
-  function renderCartBar() {
+  function renderCartBar(shouldBump = false) {
     const bar = document.getElementById("cartBar");
     if (!bar) return;
     const rest = getActiveRestaurant();
     const items = getCartItems();
     const show = !rest.isEmpty && items.length > 0 && (activeView === "rate");
+    const wasHidden = bar.hidden;
     bar.hidden = !show;
     if (!show) return;
     const dishCount = items.length;
@@ -2393,6 +2445,13 @@ import {
     const priceTotal = items.reduce((s, it) => s + it.price * it.qty, 0);
     document.getElementById("cartBarCount").textContent = `${dishCount} dish${dishCount === 1 ? "" : "es"} · ${qtyTotal} qty`;
     document.getElementById("cartBarTotal").textContent = `₹${priceTotal}`;
+    if (shouldBump && !wasHidden) {
+      const inner = bar.querySelector(".cart-bar-inner");
+      if (inner) {
+        inner.classList.remove("is-bumped");
+        requestAnimationFrame(() => inner.classList.add("is-bumped"));
+      }
+    }
   }
 
   function renderOrderModalItems() {
@@ -5889,8 +5948,31 @@ import {
         }
       });
     }
+    initScrollChrome();
     initCloudAuth();
     initPwa();
+  }
+
+  function initScrollChrome() {
+    const header = document.querySelector(".site-header");
+    if (!header) return;
+    let ticking = false;
+    let lastScrolled = false;
+    const sync = () => {
+      ticking = false;
+      const scrolled = window.scrollY > 12;
+      if (scrolled !== lastScrolled) {
+        lastScrolled = scrolled;
+        header.classList.toggle("is-scrolled", scrolled);
+      }
+    };
+    sync();
+    window.addEventListener("scroll", () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(sync);
+      }
+    }, { passive: true });
   }
 
   init();

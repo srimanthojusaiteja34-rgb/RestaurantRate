@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0a0f1e">
+  <meta name="theme-color" content="#0c0b0a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,7 +16,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="style.css">
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
@@ -124,20 +124,63 @@
     <!-- ======================= VIEW 1: RATE FOOD (DINER) ======================= -->
     <section id="view-rate" class="view active" aria-labelledby="rateHeading">
       <div class="welcome-empty-card panel" id="noRestaurantWelcome" hidden>
-        <p class="hero-eyebrow">Welcome to DineFlow</p>
-        <h2 class="welcome-empty-title">No restaurant connected yet</h2>
-        <p class="hero-lead">Scan a restaurant's table QR code or enter its Restaurant ID to view the menu and rate dishes. Own a restaurant? Request owner access to manage your private menu and reviews.</p>
-        <div class="hero-actions">
-          <button type="button" class="btn btn-primary" data-jump-view="qr">Scan QR / Enter ID</button>
-          <button type="button" class="btn btn-secondary" data-jump-view="customer-auth">Customer Login</button>
-          <button type="button" class="btn btn-secondary" data-jump-view="owner-auth">Owner Login / Request Access</button>
+        <div class="welcome-layout">
+          <div class="welcome-copy">
+            <p class="hero-eyebrow">DineFlow Hospitality</p>
+            <h2 class="welcome-empty-title">Every table, dish &amp; review, <em>effortless.</em></h2>
+            <p class="hero-lead">Scan a restaurant's table QR code or enter its Restaurant ID to explore the live menu, order straight from your seat, pay via UPI, and share private dish feedback.</p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary" data-jump-view="qr">Scan Table QR</button>
+              <button type="button" class="btn btn-secondary" data-jump-view="customer-auth">Customer Login</button>
+              <button type="button" class="btn btn-ghost" data-jump-view="owner-auth">Owner Portal</button>
+            </div>
+          </div>
+
+          <div class="welcome-showcase" aria-hidden="true">
+            <figure class="showcase-tile showcase-main">
+              <img src="/assets/chicken-biryani.jpg" alt="" width="400" height="300" decoding="async">
+              <figcaption>Live Table Menu</figcaption>
+            </figure>
+            <figure class="showcase-tile showcase-top">
+              <img src="/assets/butter-chicken.jpg" alt="" width="280" height="210" decoding="async">
+              <figcaption>Instant UPI Bill</figcaption>
+            </figure>
+            <figure class="showcase-tile showcase-bottom">
+              <img src="/assets/chocolate-brownie.jpg" alt="" width="280" height="210" decoding="async">
+              <figcaption>Private Ratings</figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="welcome-steps" aria-label="How DineFlow works">
+          <div class="welcome-step">
+            <span class="welcome-step-num">01</span>
+            <div>
+              <strong>Scan &amp; Order</strong>
+              <p>Open any table QR to browse dishes with live customer scores and place orders instantly.</p>
+            </div>
+          </div>
+          <div class="welcome-step">
+            <span class="welcome-step-num">02</span>
+            <div>
+              <strong>Direct UPI Billing</strong>
+              <p>Receive clean itemized bills with dual QR codes — pay straight to the restaurant's bank.</p>
+            </div>
+          </div>
+          <div class="welcome-step">
+            <span class="welcome-step-num">03</span>
+            <div>
+              <strong>Private Kitchen Insights</strong>
+              <p>Share honest dish ratings and taste notes seen exclusively by the restaurant owner.</p>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="hero-banner" id="rateHeroBanner">
         <div class="hero-content">
           <p class="hero-eyebrow" id="heroRestaurantSubtitle">DineFlow · Dine-in Feedback</p>
-          <h1 id="rateHeading">Rate what you ate.<br>Help the kitchen improve.</h1>
+          <h1 id="rateHeading">Taste, order &amp;<br>help the kitchen <em>shine.</em></h1>
           <p class="hero-lead" id="heroLeadText">Browse food items with ratings based on previous customers. Tap any dish to rate — written reviews and detailed feedback remain private to the restaurant owner.</p>
           <div class="hero-actions">
             <button type="button" class="btn btn-primary" id="openCustomDishBtn">+ Rate an unlisted dish</button>
@@ -156,6 +199,7 @@
             </button>
           </div>
         </div>
+        <div class="hero-showcase" id="heroShowcase" aria-hidden="true" hidden></div>
         <div class="hero-stats" id="heroStatsBox" aria-label="Restaurant quick summary" data-owner-only hidden>
           <div class="hero-stat">
             <span class="hero-stat-value" id="heroAvgRating">—</span>
