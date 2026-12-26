@@ -75,6 +75,13 @@
           </svg>
           <span>Install</span>
         </button>
+        <button type="button" class="notif-bell-btn" id="notifBellBtn" hidden aria-label="Notifications" title="Alerts & Notifications">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span class="notif-badge" id="notifUnreadBadge" hidden>0</span>
+        </button>
         <button type="button" class="auth-btn" id="googleSignInBtn">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
             <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
@@ -1019,6 +1026,43 @@
       </div>
       <div class="modal-body">
         <div id="myOrdersList" class="my-orders-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= NOTIFICATIONS MODAL ======================= -->
+  <div class="modal-backdrop" id="notifModal" hidden aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow">Real-Time Owner &amp; Admin Alerts</p>
+          <h2 id="notifModalTitle">Notifications</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeNotifModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="notif-settings-card">
+          <div class="notif-status-row">
+            <span class="notif-status-pill" id="notifStatusPill">Phone Alerts: Off</span>
+            <button type="button" class="btn btn-sm btn-primary" id="enableNotifBtn">Enable Alerts</button>
+          </div>
+          <div class="notif-toggle-row">
+            <button type="button" class="notif-chip-toggle is-on" id="notifSoundToggle" aria-pressed="true">Sound: On</button>
+            <button type="button" class="notif-chip-toggle is-on" id="notifVibrateToggle" aria-pressed="true">Vibrate: On</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="testNotifBtn">Send Test Alert</button>
+          </div>
+          <p class="notif-note">Get instant alerts with sound, vibration, and Android status-bar notifications for new dish ratings/reviews, table food orders, and owner access requests while Food Rate is open or in the background. Alerts when the app is completely force-closed require Firebase Cloud Messaging on a billed plan.</p>
+        </div>
+
+        <div class="notif-toolbar">
+          <span class="notif-toolbar-title">Recent Alerts</span>
+          <div class="notif-toolbar-actions">
+            <button type="button" class="btn btn-sm btn-ghost" id="markAllNotifReadBtn">Mark all read</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="clearNotifBtn">Clear</button>
+          </div>
+        </div>
+        <div id="notifList" class="notif-list"></div>
       </div>
     </div>
   </div>

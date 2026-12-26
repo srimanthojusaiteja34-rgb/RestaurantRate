@@ -58,6 +58,15 @@ import {
   let qrTableParam = "";
   let activeCloudSynced = false;
   let authFallbackNeeded = false;
+  let notifications = [];
+  let notifPrefs = { sound: true, vibrate: true };
+  let reviewsNotifInitialized = false;
+  let knownReviewIds = new Set();
+  let adminReqNotifInitialized = false;
+  let knownPendingReqKeys = new Set();
+  let pendingNotifView = "";
+  const NOTIF_MAX_ITEMS = 40;
+  const NOTIF_PREFS_KEY = "foodRate_notifPrefs_v1";
 
   const ASPECTS = [
     { key: "taste", label: "Taste & Flavor", advice: "Taste-test seasoning consistency before plating and refresh core spice blends." },
@@ -1083,6 +1092,7 @@ import {
     if (roleStrip) roleStrip.hidden = ownerMode;
 
     updateOrderBadges();
+    updateNotifBell();
 
     if (!ownerMode) {
       ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
@@ -2405,6 +2415,270 @@ import {
     document.body.classList.remove("modal-open");
   }
 
+  /* ==================== NOTIFICATIONS & MOBILE ALERTS ==================== */
+
+  function getNotifStorageKey() {
+    return currentUser ? `foodRate_notifs_${currentUser.uid}` : "";
+  }
+
+  function loadNotifPrefs() {
+    try {
+      const raw = localStorage.getItem(NOTIF_PREFS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        notifPrefs = {
+          sound: parsed.sound !== false,
+          vibrate: parsed.vibrate !== false
+        };
+      }
+    } catch (_) {
+      notifPrefs = { sound: true, vibrate: true };
+    }
+  }
+
+  function saveNotifPrefs() {
+    try {
+      localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(notifPrefs));
+    } catch (_) {}
+  }
+
+  function loadNotifications() {
+    const key = getNotifStorageKey();
+    if (!key) {
+      notifications = [];
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      notifications = Array.isArray(parsed) ? parsed.slice(0, NOTIF_MAX_ITEMS) : [];
+    } catch (_) {
+      notifications = [];
+    }
+  }
+
+  function saveNotifications() {
+    const key = getNotifStorageKey();
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(notifications.slice(0, NOTIF_MAX_ITEMS)));
+    } catch (_) {}
+  }
+
+  function canSeeNotifBell() {
+    if (!currentUser) return false;
+    return isCurrentUserOwner() || currentUser.uid === ADMIN_UID || Object.keys(cloudRestaurants).length > 0;
+  }
+
+  function updateNotifBell() {
+    const btn = document.getElementById("notifBellBtn");
+    const badge = document.getElementById("notifUnreadBadge");
+    if (!btn || !badge) return;
+    const visible = canSeeNotifBell();
+    btn.hidden = !visible;
+    const unread = notifications.filter(n => !n.read).length;
+    badge.hidden = !visible || unread === 0;
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+  }
+
+  function playNotifChime() {
+    if (!notifPrefs.sound) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [659.25, 880]; // Pleasant E5 -> A5 chime
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.14);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + i * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.14);
+        osc.stop(now + i * 0.14 + 0.3);
+      });
+      setTimeout(() => { ctx.close().catch(() => {}); }, 700);
+    } catch (_) {
+      // Autoplay policies may block audio before first gesture
+    }
+  }
+
+  function vibratePhone() {
+    if (!notifPrefs.vibrate) return;
+    try {
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+    } catch (_) {}
+  }
+
+  async function triggerSystemNotification({ title, body, view, tag }) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const options = {
+      body: String(body || "").slice(0, 180),
+      icon: "/assets/food-rate-192.png",
+      badge: "/assets/food-rate-192.png",
+      tag: tag || `foodrate-${view || "alert"}-${Date.now()}`,
+      renotify: true,
+      vibrate: notifPrefs.vibrate ? [120, 60, 120] : undefined,
+      data: { view: view || "rate" }
+    };
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration("/");
+        if (reg && typeof reg.showNotification === "function") {
+          await reg.showNotification(title, options);
+          return;
+        }
+      }
+      new Notification(title, options);
+    } catch (err) {
+      console.warn("System notification fallback warning:", err);
+    }
+  }
+
+  function pushNotification({ type, title, body, view, tag }) {
+    const safeType = type === "order" || type === "access" ? type : "review";
+    const safeView = ["insights", "orders", "owner-auth", "rate"].includes(view) ? view : "rate";
+    const entry = {
+      id: `${safeType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type: safeType,
+      title: String(title || "Food Rate Alert").slice(0, 90),
+      body: String(body || "").slice(0, 200),
+      view: safeView,
+      read: false,
+      createdAt: Date.now()
+    };
+    notifications.unshift(entry);
+    if (notifications.length > NOTIF_MAX_ITEMS) notifications = notifications.slice(0, NOTIF_MAX_ITEMS);
+    saveNotifications();
+    updateNotifBell();
+    playNotifChime();
+    vibratePhone();
+    triggerSystemNotification({ title: entry.title, body: entry.body, view: safeView, tag });
+    if (!document.getElementById("notifModal").hidden) renderNotifList();
+  }
+
+  function renderNotifSettings() {
+    const pill = document.getElementById("notifStatusPill");
+    const enableBtn = document.getElementById("enableNotifBtn");
+    const soundBtn = document.getElementById("notifSoundToggle");
+    const vibrateBtn = document.getElementById("notifVibrateToggle");
+    if (!pill || !enableBtn) return;
+
+    if (!("Notification" in window)) {
+      pill.textContent = "Phone Alerts: Unsupported";
+      pill.className = "notif-status-pill is-blocked";
+      enableBtn.hidden = true;
+    } else if (Notification.permission === "granted") {
+      pill.textContent = "Phone Alerts: Active";
+      pill.className = "notif-status-pill is-on";
+      enableBtn.hidden = true;
+    } else if (Notification.permission === "denied") {
+      pill.textContent = "Phone Alerts: Blocked";
+      pill.className = "notif-status-pill is-blocked";
+      enableBtn.hidden = true;
+    } else {
+      pill.textContent = "Phone Alerts: Off";
+      pill.className = "notif-status-pill";
+      enableBtn.hidden = false;
+    }
+
+    if (soundBtn) {
+      soundBtn.classList.toggle("is-on", notifPrefs.sound);
+      soundBtn.setAttribute("aria-pressed", String(notifPrefs.sound));
+      soundBtn.textContent = notifPrefs.sound ? "Sound: On" : "Sound: Off";
+    }
+    if (vibrateBtn) {
+      vibrateBtn.classList.toggle("is-on", notifPrefs.vibrate);
+      vibrateBtn.setAttribute("aria-pressed", String(notifPrefs.vibrate));
+      vibrateBtn.textContent = notifPrefs.vibrate ? "Vibrate: On" : "Vibrate: Off";
+    }
+  }
+
+  function renderNotifList() {
+    const listEl = document.getElementById("notifList");
+    if (!listEl) return;
+    if (!notifications.length) {
+      listEl.innerHTML = `<div class="notif-empty">No alerts yet. New dish ratings/reviews, table food orders, and owner access requests will appear here live.</div>`;
+      return;
+    }
+    const iconFor = type => type === "order" ? "🍽" : type === "access" ? "🔑" : "★";
+    listEl.innerHTML = notifications.map(n => `
+      <button type="button" class="notif-item is-${escapeHtml(n.type)} ${n.read ? "" : "is-unread"}" data-notif-id="${escapeHtml(n.id)}">
+        <span class="notif-item-icon" aria-hidden="true">${iconFor(n.type)}</span>
+        <span class="notif-item-copy">
+          <span class="notif-item-head">
+            <strong>${escapeHtml(n.title)}</strong>
+            <span class="notif-item-time">${escapeHtml(formatRelativeTime(n.createdAt))}</span>
+          </span>
+          <span class="notif-item-body">${escapeHtml(n.body)}</span>
+        </span>
+        ${n.read ? "" : `<span class="notif-dot" aria-label="Unread"></span>`}
+      </button>
+    `).join("");
+  }
+
+  function openNotifModal() {
+    renderNotifSettings();
+    renderNotifList();
+    const modal = document.getElementById("notifModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeNotifModal() {
+    const modal = document.getElementById("notifModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+  }
+
+  async function requestNotifPermission() {
+    if (!("Notification" in window)) {
+      showToast("This browser does not support phone notifications.", "error");
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      renderNotifSettings();
+      if (result === "granted") {
+        showToast("Phone alerts enabled!", "success");
+        playNotifChime();
+        vibratePhone();
+        triggerSystemNotification({
+          title: "Food Rate Alerts Active",
+          body: "You'll be notified for new dish ratings/reviews, table orders, and owner access requests.",
+          view: isCurrentUserOwner() ? "insights" : "owner-auth",
+          tag: "foodrate-alerts-enabled"
+        });
+      } else if (result === "denied") {
+        showToast("Notifications blocked — enable them in Chrome site settings.", "error");
+      }
+    } catch (err) {
+      console.warn("Permission request failed:", err);
+      showToast("Could not request notification permission.", "error");
+    }
+  }
+
+  function handleNotifViewJump(view) {
+    if (!view) return;
+    if (view === "owner-auth") {
+      switchView("owner-auth");
+      return;
+    }
+    if ((view === "orders" || view === "insights") && !isCurrentUserOwner()) {
+      pendingNotifView = view;
+      return;
+    }
+    pendingNotifView = "";
+    switchView(view);
+  }
+
   function renderMyOrdersList() {
     const el = document.getElementById("myOrdersList");
     if (!el) return;
@@ -3162,7 +3436,65 @@ import {
         if (!document.getElementById("deleteRestaurantModal").hidden) closeDeleteRestaurantModal();
         if (!document.getElementById("orderModal").hidden) closeOrderModal();
         if (!document.getElementById("myOrdersModal").hidden) closeMyOrdersModal();
+        if (!document.getElementById("notifModal").hidden) closeNotifModal();
       }
+    });
+
+    // Notifications center
+    document.getElementById("notifBellBtn").addEventListener("click", openNotifModal);
+    document.getElementById("closeNotifModal").addEventListener("click", closeNotifModal);
+    document.getElementById("notifModal").addEventListener("click", e => {
+      if (e.target.id === "notifModal") closeNotifModal();
+    });
+    document.getElementById("enableNotifBtn").addEventListener("click", requestNotifPermission);
+    document.getElementById("notifSoundToggle").addEventListener("click", () => {
+      notifPrefs.sound = !notifPrefs.sound;
+      saveNotifPrefs();
+      renderNotifSettings();
+      if (notifPrefs.sound) playNotifChime();
+    });
+    document.getElementById("notifVibrateToggle").addEventListener("click", () => {
+      notifPrefs.vibrate = !notifPrefs.vibrate;
+      saveNotifPrefs();
+      renderNotifSettings();
+      if (notifPrefs.vibrate) vibratePhone();
+    });
+    document.getElementById("testNotifBtn").addEventListener("click", () => {
+      pushNotification({
+        type: isCurrentUserOwner() ? "order" : "access",
+        title: "Test Alert — Food Rate",
+        body: "Live sound, vibration & Android status-bar notifications are working!",
+        view: isCurrentUserOwner() ? "orders" : "owner-auth",
+        tag: "foodrate-test-alert"
+      });
+      if ("Notification" in window && Notification.permission !== "granted") {
+        showToast("Tap 'Enable Alerts' above for Android status-bar popups.", "info");
+      } else {
+        showToast("Test alert sent!", "success");
+      }
+    });
+    document.getElementById("markAllNotifReadBtn").addEventListener("click", () => {
+      notifications.forEach(n => { n.read = true; });
+      saveNotifications();
+      updateNotifBell();
+      renderNotifList();
+    });
+    document.getElementById("clearNotifBtn").addEventListener("click", () => {
+      notifications = [];
+      saveNotifications();
+      updateNotifBell();
+      renderNotifList();
+    });
+    document.getElementById("notifList").addEventListener("click", e => {
+      const btn = e.target.closest("[data-notif-id]");
+      if (!btn) return;
+      const target = notifications.find(n => n.id === btn.dataset.notifId);
+      if (!target) return;
+      target.read = true;
+      saveNotifications();
+      updateNotifBell();
+      closeNotifModal();
+      handleNotifViewJump(target.view);
     });
 
     // Table Ordering & My Orders modals
@@ -4089,6 +4421,8 @@ import {
     }
 
     activeCloudSynced = true;
+    reviewsNotifInitialized = false;
+    knownReviewIds = new Set();
     const isOwner = cloudRest.ownerId === currentUser.uid;
 
     if (isOwner) {
@@ -4100,10 +4434,22 @@ import {
         list => {
           const pendingNow = list.filter(o => o.status === "pending");
           if (ordersInitialized) {
-            const newOrder = pendingNow.find(o => !knownPendingIds.has(o.id));
-            if (newOrder) {
+            const newOrders = pendingNow.filter(o => !knownPendingIds.has(o.id));
+            newOrders.forEach(newOrder => {
+              const itemCount = Array.isArray(newOrder.items)
+                ? newOrder.items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0)
+                : 0;
+              const who = newOrder.customerName ? ` (${newOrder.customerName})` : "";
+              const body = `${itemCount} item${itemCount === 1 ? "" : "s"} · ₹${Math.round(Number(newOrder.total) || 0)}${who}`;
+              pushNotification({
+                type: "order",
+                title: `New Order · Table ${newOrder.table}`,
+                body,
+                view: "orders",
+                tag: `foodrate-order-${newOrder.id}`
+              });
               showToast(`New order from Table ${newOrder.table}!`, "success", "View Orders", () => switchView("orders"));
-            }
+            });
           }
           knownPendingIds = new Set(pendingNow.map(o => o.id));
           ordersInitialized = true;
@@ -4149,7 +4495,32 @@ import {
       reviews => {
         const rest = state.restaurants[restId];
         if (!rest) return;
-        rest.reviews = isOwner ? reviews.sort((a, b) => b.createdAt - a.createdAt) : [];
+        if (isOwner) {
+          const sorted = reviews.sort((a, b) => b.createdAt - a.createdAt);
+          if (reviewsNotifInitialized) {
+            const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
+            const newReviews = sorted.filter(r => !knownReviewIds.has(r.id));
+            newReviews.slice(0, 5).forEach(r => {
+              const dishName = foodMap.get(r.dishId)?.name || "Dish";
+              const who = r.reviewerName || "Diner";
+              const tablePart = r.table ? ` · Table ${r.table}` : "";
+              const commentPart = r.comment ? ` — "${r.comment.slice(0, 70)}"` : "";
+              pushNotification({
+                type: "review",
+                title: `New ${r.stars}★ Rating · ${dishName}`,
+                body: `${who}${tablePart}${commentPart}`,
+                view: "insights",
+                tag: `foodrate-review-${r.id}`
+              });
+              showToast(`New ${r.stars}★ rating on ${dishName}!`, "success", "View Insights", () => switchView("insights"));
+            });
+          }
+          knownReviewIds = new Set(sorted.map(r => r.id));
+          reviewsNotifInitialized = true;
+          rest.reviews = sorted;
+        } else {
+          rest.reviews = [];
+        }
         renderHeaderAndBadges();
         renderMenu();
         renderCloudStrip();
@@ -4197,10 +4568,16 @@ import {
       ownerOrders = [];
       customerOrders = [];
       activeCloudSynced = false;
+      reviewsNotifInitialized = false;
+      knownReviewIds = new Set();
+      adminReqNotifInitialized = false;
+      knownPendingReqKeys = new Set();
+      loadNotifications();
 
       renderAuthButton();
       renderHeaderAndBadges();
       renderMenu();
+      updateNotifBell();
 
       if (!currentUser) {
         if (getActiveRestaurant().id) {
@@ -4230,9 +4607,31 @@ import {
         unsubAdminApprovals = subscribeAdminOwnerRequests(
           currentUser,
           ({ requests, approved }) => {
+            const pendingReqs = requests.filter(r => r.status === "pending");
+            if (adminReqNotifInitialized) {
+              const newlyPending = pendingReqs.filter(r => {
+                const key = `${r.userId}:${r.updatedAt || r.createdAt || ""}`;
+                return !knownPendingReqKeys.has(key);
+              });
+              newlyPending.slice(0, 5).forEach(r => {
+                const who = r.displayName || r.email || "User";
+                const restLabel = r.restaurantName ? ` for "${r.restaurantName}"` : "";
+                pushNotification({
+                  type: "access",
+                  title: "New Owner Access Request",
+                  body: `${who} (${r.email || "email"}) requested access${restLabel}.`,
+                  view: "owner-auth",
+                  tag: `foodrate-access-${r.userId}`
+                });
+                showToast(`New owner request from ${who}!`, "success", "Review", () => switchView("owner-auth"));
+              });
+            }
+            knownPendingReqKeys = new Set(pendingReqs.map(r => `${r.userId}:${r.updatedAt || r.createdAt || ""}`));
+            adminReqNotifInitialized = true;
             adminRequests = requests;
             adminApproved = approved;
             renderAdminApprovals();
+            updateNotifBell();
           },
           err => {
             console.warn("Admin approvals listener warning:", err?.code || err);
@@ -4271,6 +4670,12 @@ import {
           if (!activeId && list.length > 0) {
             state.activeRestaurantId = list[0].id;
             saveState();
+          }
+          updateNotifBell();
+          if (pendingNotifView && list.length > 0) {
+            const target = pendingNotifView;
+            pendingNotifView = "";
+            setTimeout(() => handleNotifViewJump(target), 0);
           }
 
           const resolvedId = getActiveRestaurant().id;
@@ -4460,6 +4865,7 @@ import {
       }
     }
 
+    loadNotifPrefs();
     bindEvents();
     renderAuthButton();
     renderCloudStrip();
@@ -4467,10 +4873,20 @@ import {
     renderCategories();
     renderMenu();
     const pageParam = (params.get("page") || params.get("mode") || "").toLowerCase();
+    const notifViewParam = (params.get("notifView") || "").toLowerCase();
     if (pageParam === "owner" || pageParam === "owner-login" || pageParam === "owner-auth") {
       switchView("owner-auth");
     } else if (pageParam === "customer" || pageParam === "customer-login" || pageParam === "customer-auth") {
       switchView("customer-auth");
+    } else if (["insights", "orders", "owner-auth", "rate"].includes(notifViewParam)) {
+      handleNotifViewJump(notifViewParam);
+    }
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", event => {
+        if (event.data && event.data.type === "OPEN_VIEW") {
+          handleNotifViewJump(event.data.view);
+        }
+      });
     }
     initCloudAuth();
     initPwa();

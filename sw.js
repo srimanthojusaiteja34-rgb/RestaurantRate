@@ -1,9 +1,9 @@
 /* ================================================================
-   Food Rate — Progressive Web App Service Worker (v15)
+   Food Rate — Progressive Web App Service Worker (v16)
    Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "foodrate-pwa-v15";
+const CACHE_NAME = "foodrate-pwa-v16";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [
@@ -76,6 +76,29 @@ self.addEventListener("message", event => {
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const allowedViews = ["insights", "orders", "owner-auth", "rate"];
+  const targetView = allowedViews.includes(data.view) ? data.view : "rate";
+  const targetUrl = `/?notifView=${encodeURIComponent(targetView)}`;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clientList => {
+      for (const client of clientList) {
+        if (new URL(client.url).origin === self.location.origin && "focus" in client) {
+          client.postMessage({ type: "OPEN_VIEW", view: targetView });
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
 });
 
 self.addEventListener("fetch", event => {
