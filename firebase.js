@@ -42,6 +42,16 @@ export const firebaseConfig = {
 };
 
 export const ADMIN_UID = "5xKyzjD1z5X5FXBpirKxnaYebNu1";
+export const ADMIN_EMAIL = "srimanthojusaiteja34@gmail.com";
+
+export function isPrimaryAdminUser(user) {
+  return Boolean(
+    user
+    && user.uid === ADMIN_UID
+    && user.email === ADMIN_EMAIL
+    && user.emailVerified === true
+  );
+}
 
 export const ALLOWED_TAGS = [
   "Too salty",
@@ -650,51 +660,181 @@ export async function deleteReviewDoc(reviewId, dishId = null, stars = 0) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   try {
-    if (dishId) {
-      const revRef = doc(db, "reviews", reviewId);
-      const dishRef = doc(db, "dishes", dishId);
-      await runTransaction(db, async transaction => {
-        const [revSnap, dishSnap] = await Promise.all([
-          transaction.get(revRef),
-          transaction.get(dishRef)
-        ]);
-        if (!revSnap.exists()) return;
-        const revData = revSnap.data() || {};
-        const actualStars = Number(revData.stars ?? stars) || 0;
-        const wasCounted = revData.countedInDishAggregate !== false;
-        transaction.delete(revRef);
-        if (wasCounted && dishSnap.exists()) {
-          const dish = dishSnap.data();
-          const prevCount = Number.isInteger(dish.ratingCount) ? dish.ratingCount : 0;
-          const prevSum = Number.isInteger(dish.ratingSum) ? dish.ratingSum : 0;
-          if (prevCount > 0) {
-            const nextCount = prevCount - 1;
-            const nextSum = nextCount === 0
-              ? 0
-              : Math.min(nextCount * 5, Math.max(nextCount, prevSum - actualStars));
-            transaction.update(dishRef, {
-              ratingCount: nextCount,
-              ratingSum: nextSum,
-              lastReviewId: reviewId
-            });
-          }
+    const revRef = doc(db, "reviews", reviewId);
+    await runTransaction(db, async transaction => {
+      const revSnap = await transaction.get(revRef);
+      if (!revSnap.exists()) return;
+      const revData = revSnap.data() || {};
+      const resolvedDishId = dishId || revData.dishId || null;
+      const actualStars = Number(revData.stars ?? stars) || 0;
+      const wasCounted = revData.countedInDishAggregate !== false;
+      let dishRef = null;
+      let dishSnap = null;
+      if (wasCounted && resolvedDishId) {
+        dishRef = doc(db, "dishes", resolvedDishId);
+        dishSnap = await transaction.get(dishRef);
+      }
+      transaction.delete(revRef);
+      if (wasCounted && dishRef && dishSnap && dishSnap.exists()) {
+        const dish = dishSnap.data();
+        const prevCount = Number.isInteger(dish.ratingCount) ? dish.ratingCount : 0;
+        const prevSum = Number.isInteger(dish.ratingSum) ? dish.ratingSum : 0;
+        if (prevCount > 0) {
+          const nextCount = prevCount - 1;
+          const nextSum = nextCount === 0
+            ? 0
+            : Math.min(nextCount * 5, Math.max(nextCount, prevSum - actualStars));
+          transaction.update(dishRef, {
+            ratingCount: nextCount,
+            ratingSum: nextSum,
+            lastReviewId: reviewId
+          });
         }
-      });
-    } else {
-      await deleteDoc(doc(db, "reviews", reviewId));
-    }
+      }
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `reviews/${reviewId}`);
   }
 }
 
-/* ==================== OWNER ACCESS & ADMIN APPROVALS ==================== */
+/* ==================== OWNER ACCESS, SECURITY CONTROLS & AUDIT LOGS ==================== */
+
+function makeSecurityLogId() {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `log_${Date.now()}_${rand}`.slice(0, 60);
+}
+
+function addSecurityLogToBatch(batch, user, action, targetUid, detail) {
+  const logId = makeSecurityLogId();
+  const cleanDetail = String(detail || "").replace(/[\r\n]+/g, " ").trim().slice(0, 250);
+  batch.set(doc(db, "securityLogs", logId), {
+    id: logId,
+    action,
+    targetUid: String(targetUid || "").slice(0, 128),
+    detail: cleanDetail,
+    actorId: user.uid,
+    createdAt: serverTimestamp()
+  });
+}
+
+export function subscribeAppPublicSettings(user, onUpdate, onError) {
+  if (!user) return () => {};
+  return onSnapshot(
+    doc(db, "appSettings", "public"),
+    snap => {
+      if (!snap.exists()) {
+        onUpdate({ allowOwnerRequests: true, updatedAt: 0 });
+        return;
+      }
+      const d = snap.data();
+      onUpdate({
+        allowOwnerRequests: d.allowOwnerRequests !== false,
+        updatedAt: toMillis(d.updatedAt)
+      });
+    },
+    err => {
+      logFirestoreError(err, OperationType.GET, "appSettings/public");
+      if (onError) onError(err);
+    }
+  );
+}
+
+export function subscribeAdminSecurityControls(user, onUpdate, onError) {
+  if (!isPrimaryAdminUser(user)) return () => {};
+  let maxApprovedOwners = 25;
+  let logs = [];
+  const emit = () => onUpdate({ maxApprovedOwners, logs });
+
+  const unsubSettings = onSnapshot(
+    doc(db, "appSettings", "admin"),
+    snap => {
+      if (snap.exists() && Number.isInteger(snap.data().maxApprovedOwners)) {
+        maxApprovedOwners = Math.min(500, Math.max(1, snap.data().maxApprovedOwners));
+      } else {
+        maxApprovedOwners = 25;
+      }
+      emit();
+    },
+    err => {
+      logFirestoreError(err, OperationType.GET, "appSettings/admin");
+      if (onError) onError(err);
+    }
+  );
+
+  const unsubLogs = onSnapshot(
+    collection(db, "securityLogs"),
+    snap => {
+      logs = snap.docs
+        .map(d => ({ ...d.data(), id: d.id, createdAt: toMillis(d.data().createdAt) }))
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, 15);
+      emit();
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, "securityLogs");
+      if (onError) onError(err);
+    }
+  );
+
+  return () => {
+    unsubSettings();
+    unsubLogs();
+  };
+}
+
+export async function updateMaxApprovedOwners(newLimit) {
+  const user = auth.currentUser;
+  if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can change the owner seat limit.");
+  const parsed = Math.floor(Number(newLimit));
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 500) {
+    throw new Error("Owner seat limit must be a whole number between 1 and 500.");
+  }
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, "appSettings", "admin"), {
+      maxApprovedOwners: parsed,
+      updatedBy: user.uid,
+      updatedAt: serverTimestamp()
+    });
+    addSecurityLogToBatch(batch, user, "update_owner_limit", "", `Set max approved owner seats to ${parsed}`);
+    await batch.commit();
+    return parsed;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, "appSettings/admin");
+  }
+}
+
+export async function setOwnerRequestsOpen(isOpen) {
+  const user = auth.currentUser;
+  if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can open or pause owner requests.");
+  const flag = Boolean(isOpen);
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, "appSettings", "public"), {
+      allowOwnerRequests: flag,
+      updatedBy: user.uid,
+      updatedAt: serverTimestamp()
+    });
+    addSecurityLogToBatch(
+      batch,
+      user,
+      flag ? "resume_requests" : "pause_requests",
+      "",
+      flag ? "Opened new owner access requests" : "Paused new owner access requests"
+    );
+    await batch.commit();
+    return flag;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, "appSettings/public");
+  }
+}
 
 export function subscribeMyOwnerAccess(user, onUpdate, onError) {
   if (!user) return () => {};
-  const isAdminUser = user.uid === ADMIN_UID;
+  const isAdminUser = isPrimaryAdminUser(user);
   let currentRequest = null;
   let isApproved = isAdminUser;
+  let isSuspended = false;
   let reqLoaded = false;
   let appLoaded = isAdminUser;
 
@@ -702,6 +842,7 @@ export function subscribeMyOwnerAccess(user, onUpdate, onError) {
     onUpdate({
       isAdmin: isAdminUser,
       isApproved,
+      isSuspended,
       request: currentRequest,
       loaded: reqLoaded && appLoaded
     });
@@ -734,7 +875,14 @@ export function subscribeMyOwnerAccess(user, onUpdate, onError) {
       doc(db, "approvedOwners", user.uid),
       snap => {
         appLoaded = true;
-        isApproved = snap.exists();
+        if (snap.exists()) {
+          const status = snap.data().status || "active";
+          isSuspended = status === "suspended";
+          isApproved = !isSuspended;
+        } else {
+          isSuspended = false;
+          isApproved = false;
+        }
         emit();
       },
       err => {
@@ -765,7 +913,7 @@ export async function submitOwnerRequest({ restaurantName, note = "" }, knownExi
     .trim()
     .slice(0, 60);
   const safeDisplay = rawDisplay || "Owner";
-  const cleanNote = String(note || "").trim().slice(0, 250);
+  const cleanNote = String(note || "").replace(/[\r\n]+/g, " ").trim().slice(0, 250);
   const ref = doc(db, "ownerRequests", user.uid);
 
   try {
@@ -796,7 +944,7 @@ export async function submitOwnerRequest({ restaurantName, note = "" }, knownExi
 }
 
 export function subscribeAdminOwnerRequests(user, onUpdate, onError) {
-  if (!user || user.uid !== ADMIN_UID) return () => {};
+  if (!isPrimaryAdminUser(user)) return () => {};
   let requests = [];
   let approved = [];
   const emit = () => onUpdate({ requests, approved });
@@ -819,7 +967,7 @@ export function subscribeAdminOwnerRequests(user, onUpdate, onError) {
     collection(db, "approvedOwners"),
     snap => {
       approved = snap.docs
-        .map(d => ({ ...d.data(), userId: d.id, approvedAt: toMillis(d.data().approvedAt) }))
+        .map(d => ({ ...d.data(), userId: d.id, status: d.data().status || "active", approvedAt: toMillis(d.data().approvedAt) }))
         .sort((a, b) => b.approvedAt - a.approvedAt);
       emit();
     },
@@ -835,49 +983,87 @@ export function subscribeAdminOwnerRequests(user, onUpdate, onError) {
   };
 }
 
-export async function approveOwnerRequest(reqDoc) {
+export async function approveOwnerRequest(reqDoc, { activeCount = 0, maxAllowed = 25 } = {}) {
   const user = auth.currentUser;
-  if (!user || user.uid !== ADMIN_UID) throw new Error("Only the platform admin can approve owners.");
+  if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can approve owners.");
   if (!reqDoc?.userId) throw new Error("Invalid request");
+  if (activeCount >= maxAllowed) {
+    throw new Error(`Owner seat limit reached (${activeCount}/${maxAllowed}). Raise the limit in Admin Security Controls first.`);
+  }
   const safeDisplay = String(reqDoc.displayName || "Owner").replace(/[\r\n@]+/g, " ").trim().slice(0, 60) || "Owner";
   const safeRest = String(reqDoc.restaurantName || "").replace(/[\r\n]+/g, " ").trim().slice(0, 80);
 
   try {
+    const approvedRef = doc(db, "approvedOwners", reqDoc.userId);
+    const existingApproved = await getDoc(approvedRef);
     const batch = writeBatch(db);
-    batch.set(doc(db, "approvedOwners", reqDoc.userId), {
-      userId: reqDoc.userId,
-      displayName: safeDisplay,
-      email: String(reqDoc.email || "").trim().slice(0, 120),
-      restaurantName: safeRest,
-      approvedBy: user.uid,
-      approvedAt: serverTimestamp()
-    });
+    if (existingApproved.exists()) {
+      batch.update(approvedRef, {
+        displayName: safeDisplay,
+        restaurantName: safeRest,
+        status: "active"
+      });
+    } else {
+      batch.set(approvedRef, {
+        userId: reqDoc.userId,
+        displayName: safeDisplay,
+        email: String(reqDoc.email || "").trim().slice(0, 120),
+        restaurantName: safeRest,
+        status: "active",
+        approvedBy: user.uid,
+        approvedAt: serverTimestamp()
+      });
+    }
     batch.update(doc(db, "ownerRequests", reqDoc.userId), {
       status: "approved",
       updatedAt: serverTimestamp()
     });
+    addSecurityLogToBatch(batch, user, "approve_owner", reqDoc.userId, `Approved ${safeDisplay}${safeRest ? ` (${safeRest})` : ""}`);
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `approvedOwners/${reqDoc.userId}`);
   }
 }
 
-export async function rejectOwnerRequest(userId) {
+export async function setApprovedOwnerStatus(userId, newStatus, displayName = "") {
   const user = auth.currentUser;
-  if (!user || user.uid !== ADMIN_UID) throw new Error("Only the platform admin can reject requests.");
+  if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can suspend or restore owners.");
+  if (newStatus !== "active" && newStatus !== "suspended") throw new Error("Invalid owner status");
   try {
-    await updateDoc(doc(db, "ownerRequests", userId), {
+    const batch = writeBatch(db);
+    batch.update(doc(db, "approvedOwners", userId), { status: newStatus });
+    addSecurityLogToBatch(
+      batch,
+      user,
+      newStatus === "suspended" ? "suspend_owner" : "restore_owner",
+      userId,
+      `${newStatus === "suspended" ? "Suspended" : "Restored"} owner ${displayName || userId}`
+    );
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `approvedOwners/${userId}`);
+  }
+}
+
+export async function rejectOwnerRequest(userId, displayName = "") {
+  const user = auth.currentUser;
+  if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can reject requests.");
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, "ownerRequests", userId), {
       status: "rejected",
       updatedAt: serverTimestamp()
     });
+    addSecurityLogToBatch(batch, user, "reject_owner", userId, `Rejected owner request for ${displayName || userId}`);
+    await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `ownerRequests/${userId}`);
   }
 }
 
-export async function revokeApprovedOwner(userId, hasRequestDoc = false) {
+export async function revokeApprovedOwner(userId, hasRequestDoc = false, displayName = "") {
   const user = auth.currentUser;
-  if (!user || user.uid !== ADMIN_UID) throw new Error("Only the platform admin can revoke owners.");
+  if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can revoke owners.");
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, "approvedOwners", userId));
@@ -887,6 +1073,7 @@ export async function revokeApprovedOwner(userId, hasRequestDoc = false) {
         updatedAt: serverTimestamp()
       });
     }
+    addSecurityLogToBatch(batch, user, "revoke_owner", userId, `Revoked owner access for ${displayName || userId}`);
     await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `approvedOwners/${userId}`);
@@ -1228,6 +1415,10 @@ export function subscribePublicMenu(restaurantId, onRestaurant, onDishes, onErro
       onDishes(list);
     },
     err => {
+      if (err?.code === "permission-denied") {
+        onDishes([]);
+        return;
+      }
       logFirestoreError(err, OperationType.LIST, `dishes:${restaurantId}`);
       if (onError) onError(err);
     }

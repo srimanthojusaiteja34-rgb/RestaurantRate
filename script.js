@@ -4,6 +4,7 @@
 
 import {
   ADMIN_UID,
+  isPrimaryAdminUser,
   signInWithGoogle,
   signOutUser,
   onAuthChange,
@@ -25,6 +26,11 @@ import {
   subscribeMyOwnerAccess,
   submitOwnerRequest,
   subscribeAdminOwnerRequests,
+  subscribeAppPublicSettings,
+  subscribeAdminSecurityControls,
+  updateMaxApprovedOwners,
+  setOwnerRequestsOpen,
+  setApprovedOwnerStatus,
   approveOwnerRequest,
   rejectOwnerRequest,
   revokeApprovedOwner,
@@ -48,7 +54,12 @@ import {
   let unsubCustomerOrders = null;
   let unsubMyAccess = null;
   let unsubAdminApprovals = null;
-  let myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
+  let unsubPublicSettings = null;
+  let unsubAdminSecurity = null;
+  let myOwnerAccess = { isAdmin: false, isApproved: false, isSuspended: false, request: null, loaded: false };
+  let appPublicSettings = { allowOwnerRequests: true };
+  let adminSettings = { maxApprovedOwners: 25 };
+  let adminSecurityLogs = [];
   let adminRequests = [];
   let adminApproved = [];
   let ownerOrders = [];
@@ -592,7 +603,7 @@ import {
   }
 
   function hasOwnerApproval() {
-    return Boolean(currentUser && (currentUser.uid === ADMIN_UID || myOwnerAccess.isApproved));
+    return Boolean(currentUser && (isPrimaryAdminUser(currentUser) || (currentUser.emailVerified && myOwnerAccess.isApproved && !myOwnerAccess.isSuspended)));
   }
 
   function loadState() {
@@ -4705,19 +4716,59 @@ import {
       }
     });
 
+    const saveLimitBtn = document.getElementById("saveAdminLimitBtn");
+    if (saveLimitBtn) {
+      saveLimitBtn.addEventListener("click", async () => {
+        const input = document.getElementById("adminOwnerLimitInput");
+        const val = Math.floor(Number(input?.value));
+        if (!Number.isInteger(val) || val < 1 || val > 500) {
+          showToast("Enter a whole number between 1 and 500.", "error");
+          return;
+        }
+        saveLimitBtn.disabled = true;
+        try {
+          await updateMaxApprovedOwners(val);
+          showToast(`Max approved owner seats set to ${val}.`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast(err?.message || "Could not update owner seat limit.", "error");
+        } finally {
+          saveLimitBtn.disabled = false;
+        }
+      });
+    }
+
+    const toggleReqsBtn = document.getElementById("toggleOwnerRequestsBtn");
+    if (toggleReqsBtn) {
+      toggleReqsBtn.addEventListener("click", async () => {
+        const nextOpen = !appPublicSettings.allowOwnerRequests;
+        toggleReqsBtn.disabled = true;
+        try {
+          await setOwnerRequestsOpen(nextOpen);
+          showToast(nextOpen ? "New owner access requests opened." : "New owner access requests paused.", "success");
+        } catch (err) {
+          console.error(err);
+          showToast(err?.message || "Could not update request setting.", "error");
+        } finally {
+          toggleReqsBtn.disabled = false;
+        }
+      });
+    }
+
     document.getElementById("adminApprovalsSection").addEventListener("click", async e => {
       const approveBtn = e.target.closest("[data-approve-uid]");
       if (approveBtn) {
         const uid = approveBtn.dataset.approveUid;
         const reqDoc = adminRequests.find(r => r.userId === uid);
         if (!reqDoc) return;
+        const activeCount = adminApproved.filter(a => a.userId !== ADMIN_UID && (a.status || "active") === "active").length;
         approveBtn.disabled = true;
         try {
-          await approveOwnerRequest(reqDoc);
+          await approveOwnerRequest(reqDoc, { activeCount, maxAllowed: adminSettings.maxApprovedOwners || 25 });
           showToast(`Approved ${reqDoc.displayName} as a restaurant owner!`, "success");
         } catch (err) {
           console.error(err);
-          showToast("Could not approve request.", "error");
+          showToast(err?.message || "Could not approve request.", "error");
         } finally {
           approveBtn.disabled = false;
         }
@@ -4727,9 +4778,10 @@ import {
       const rejectBtn = e.target.closest("[data-reject-uid]");
       if (rejectBtn) {
         const uid = rejectBtn.dataset.rejectUid;
+        const reqDoc = adminRequests.find(r => r.userId === uid);
         rejectBtn.disabled = true;
         try {
-          await rejectOwnerRequest(uid);
+          await rejectOwnerRequest(uid, reqDoc?.displayName || "");
           showToast("Request rejected.");
         } catch (err) {
           console.error(err);
@@ -4740,13 +4792,53 @@ import {
         return;
       }
 
+      const suspendBtn = e.target.closest("[data-suspend-uid]");
+      if (suspendBtn) {
+        const uid = suspendBtn.dataset.suspendUid;
+        const docItem = adminApproved.find(a => a.userId === uid);
+        suspendBtn.disabled = true;
+        try {
+          await setApprovedOwnerStatus(uid, "suspended", docItem?.displayName || "");
+          showToast("Owner suspended immediately.", "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not suspend owner.", "error");
+        } finally {
+          suspendBtn.disabled = false;
+        }
+        return;
+      }
+
+      const restoreBtn = e.target.closest("[data-restore-uid]");
+      if (restoreBtn) {
+        const uid = restoreBtn.dataset.restoreUid;
+        const docItem = adminApproved.find(a => a.userId === uid);
+        const activeCount = adminApproved.filter(a => a.userId !== ADMIN_UID && (a.status || "active") === "active").length;
+        if (activeCount >= (adminSettings.maxApprovedOwners || 25)) {
+          showToast(`Owner seat limit reached (${activeCount}/${adminSettings.maxApprovedOwners}). Raise the limit first.`, "error");
+          return;
+        }
+        restoreBtn.disabled = true;
+        try {
+          await setApprovedOwnerStatus(uid, "active", docItem?.displayName || "");
+          showToast("Owner access restored.", "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not restore owner.", "error");
+        } finally {
+          restoreBtn.disabled = false;
+        }
+        return;
+      }
+
       const revokeBtn = e.target.closest("[data-revoke-uid]");
       if (revokeBtn) {
         const uid = revokeBtn.dataset.revokeUid;
+        const docItem = adminApproved.find(a => a.userId === uid);
         const hasReq = adminRequests.some(r => r.userId === uid);
         revokeBtn.disabled = true;
         try {
-          await revokeApprovedOwner(uid, hasReq);
+          await revokeApprovedOwner(uid, hasReq, docItem?.displayName || "");
           showToast("Owner access revoked.");
         } catch (err) {
           console.error(err);
@@ -4805,12 +4897,46 @@ import {
     }
   }
 
+  function formatLogActionLabel(action) {
+    const map = {
+      approve_owner: "Approved Owner",
+      reject_owner: "Rejected Request",
+      revoke_owner: "Revoked Access",
+      suspend_owner: "Suspended Owner",
+      restore_owner: "Restored Owner",
+      update_owner_limit: "Updated Seat Limit",
+      pause_requests: "Paused Requests",
+      resume_requests: "Opened Requests"
+    };
+    return map[action] || String(action || "Action");
+  }
+
   function renderAdminApprovals() {
     const section = document.getElementById("adminApprovalsSection");
     if (!section) return;
-    const isAdminUser = Boolean(currentUser && currentUser.uid === ADMIN_UID);
+    const isAdminUser = isPrimaryAdminUser(currentUser);
     section.hidden = !isAdminUser;
     if (!isAdminUser) return;
+
+    const others = adminApproved.filter(a => a.userId !== ADMIN_UID);
+    const activeCount = others.filter(a => (a.status || "active") === "active").length;
+    const maxAllowed = adminSettings.maxApprovedOwners || 25;
+
+    const seatText = document.getElementById("adminSeatUsageText");
+    if (seatText) seatText.textContent = `${activeCount} / ${maxAllowed} active`;
+    const limitInput = document.getElementById("adminOwnerLimitInput");
+    if (limitInput && document.activeElement !== limitInput) {
+      limitInput.value = String(maxAllowed);
+    }
+
+    const reqStatusEl = document.getElementById("adminRequestsStatusLabel");
+    const toggleReqsBtn = document.getElementById("toggleOwnerRequestsBtn");
+    if (reqStatusEl) {
+      reqStatusEl.textContent = appPublicSettings.allowOwnerRequests ? "Open" : "Paused (Admin Locked)";
+    }
+    if (toggleReqsBtn) {
+      toggleReqsBtn.textContent = appPublicSettings.allowOwnerRequests ? "Pause Requests" : "Open Requests";
+    }
 
     const pending = adminRequests.filter(r => r.status === "pending");
     const badge = document.getElementById("adminPendingCountBadge");
@@ -4840,19 +4966,38 @@ import {
 
     const approvedWrap = document.getElementById("adminApprovedOwnersWrap");
     const approvedList = document.getElementById("adminApprovedOwnersList");
-    const others = adminApproved.filter(a => a.userId !== ADMIN_UID);
     approvedWrap.hidden = others.length === 0;
-    approvedList.innerHTML = others.map(a => `
+    approvedList.innerHTML = others.map(a => {
+      const isSusp = (a.status || "active") === "suspended";
+      return `
       <div class="admin-req-card">
         <div class="admin-req-meta">
-          <strong>${escapeHtml(a.displayName)}${a.restaurantName ? ` · ${escapeHtml(a.restaurantName)}` : ""}</strong>
+          <strong>${escapeHtml(a.displayName)}${a.restaurantName ? ` · ${escapeHtml(a.restaurantName)}` : ""} <span class="approval-status-pill ${isSusp ? "is-suspended" : "is-approved"}" style="margin-left:6px;padding:2px 7px;font-size:10px;">${isSusp ? "Suspended" : "Active"}</span></strong>
           <span>${escapeHtml(a.email)}</span>
         </div>
         <div class="admin-req-actions">
+          ${isSusp
+            ? `<button type="button" class="btn btn-sm btn-primary" data-restore-uid="${escapeHtml(a.userId)}">Restore</button>`
+            : `<button type="button" class="btn btn-sm btn-secondary" data-suspend-uid="${escapeHtml(a.userId)}">Suspend</button>`}
           <button type="button" class="btn-danger-ghost" data-revoke-uid="${escapeHtml(a.userId)}">Revoke Access</button>
         </div>
-      </div>
-    `).join("");
+      </div>`;
+    }).join("");
+
+    const logsWrap = document.getElementById("adminSecurityLogsWrap");
+    const logsList = document.getElementById("adminSecurityLogsList");
+    if (logsWrap && logsList) {
+      logsWrap.hidden = adminSecurityLogs.length === 0;
+      logsList.innerHTML = adminSecurityLogs.map(log => {
+        const dt = log.createdAt ? new Date(log.createdAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "Just now";
+        return `
+          <div class="admin-log-item">
+            <strong>${escapeHtml(formatLogActionLabel(log.action))}</strong>
+            <span>${escapeHtml(log.detail || "")}</span>
+            <time>${escapeHtml(dt)}</time>
+          </div>`;
+      }).join("");
+    }
   }
 
   function renderAuthPages() {
@@ -4898,8 +5043,10 @@ import {
     document.getElementById("customerProfileEmail").textContent = email;
     document.getElementById("customerProfileAvatar").textContent = initial;
 
-    const isAdminUser = currentUser.uid === ADMIN_UID;
+    const isAdminUser = isPrimaryAdminUser(currentUser);
     const isApproved = hasOwnerApproval();
+    const isSuspended = Boolean(myOwnerAccess.isSuspended);
+    const requestsOpen = appPublicSettings.allowOwnerRequests !== false;
     const req = myOwnerAccess.request;
 
     const badge = document.getElementById("ownerAccessBadge");
@@ -4909,11 +5056,21 @@ import {
     const reqDesc = document.getElementById("ownerReqDesc");
     const reqSubmitBtn = document.getElementById("ownerReqSubmitBtn");
 
+    reqSubmitBtn.disabled = false;
     if (isAdminUser) {
       badge.className = "approval-status-pill is-approved";
       badge.textContent = "Admin";
       reqBox.hidden = true;
       approvedArea.hidden = false;
+    } else if (isSuspended) {
+      badge.className = "approval-status-pill is-suspended";
+      badge.textContent = "Suspended";
+      reqBox.hidden = false;
+      approvedArea.hidden = true;
+      reqTitle.textContent = "Owner Access Suspended";
+      reqDesc.textContent = "The platform admin has temporarily suspended your owner editing access. Contact the admin to restore it.";
+      reqSubmitBtn.disabled = true;
+      reqSubmitBtn.textContent = "Access Suspended";
     } else if (isApproved) {
       badge.className = "approval-status-pill is-approved";
       badge.textContent = "Approved";
@@ -4925,28 +5082,37 @@ import {
       reqBox.hidden = false;
       approvedArea.hidden = true;
       reqTitle.textContent = "Waiting for Admin Approval";
-      reqDesc.textContent = `Your request for "${req.restaurantName}" is pending approval from the app admin. You can update your details below.`;
+      reqDesc.textContent = requestsOpen
+        ? `Your request for "${req.restaurantName}" is pending approval from the app admin. You can update your details below.`
+        : `Your request for "${req.restaurantName}" is pending. New updates are temporarily paused by the admin.`;
       document.getElementById("ownerReqRestName").value = req.restaurantName || "";
       document.getElementById("ownerReqNote").value = req.note || "";
-      reqSubmitBtn.textContent = "Update Request";
+      reqSubmitBtn.disabled = !requestsOpen;
+      reqSubmitBtn.textContent = requestsOpen ? "Update Request" : "Requests Paused";
     } else if (req && req.status === "rejected") {
       badge.className = "approval-status-pill is-rejected";
       badge.textContent = "Not Approved";
       reqBox.hidden = false;
       approvedArea.hidden = true;
       reqTitle.textContent = "Request Not Approved Yet";
-      reqDesc.textContent = "Your previous request was declined or revoked. You can update your details and request permission again.";
+      reqDesc.textContent = requestsOpen
+        ? "Your previous request was declined or revoked. You can update your details and request permission again."
+        : "New owner access requests are currently paused by the platform admin.";
       document.getElementById("ownerReqRestName").value = req.restaurantName || "";
       document.getElementById("ownerReqNote").value = req.note || "";
-      reqSubmitBtn.textContent = "Request Again";
+      reqSubmitBtn.disabled = !requestsOpen;
+      reqSubmitBtn.textContent = requestsOpen ? "Request Again" : "Requests Paused";
     } else {
       badge.className = "approval-status-pill";
       badge.textContent = myOwnerAccess.loaded ? "Needs Approval" : "Checking...";
       reqBox.hidden = false;
       approvedArea.hidden = true;
-      reqTitle.textContent = "Request Owner Permission";
-      reqDesc.textContent = "Ask the platform admin to approve your account so you can create and manage your own private restaurant.";
-      reqSubmitBtn.textContent = "Request Owner Permission";
+      reqTitle.textContent = requestsOpen ? "Request Owner Permission" : "Owner Requests Paused";
+      reqDesc.textContent = requestsOpen
+        ? "Ask the platform admin to approve your account so you can create and manage your own private restaurant."
+        : "The platform admin has temporarily paused new owner access requests. Check back later.";
+      reqSubmitBtn.disabled = !requestsOpen;
+      reqSubmitBtn.textContent = requestsOpen ? "Request Owner Permission" : "Requests Paused";
     }
 
     const ownerMode = isCurrentUserOwner();
@@ -5354,9 +5520,20 @@ import {
         unsubAdminApprovals();
         unsubAdminApprovals = null;
       }
+      if (unsubPublicSettings) {
+        unsubPublicSettings();
+        unsubPublicSettings = null;
+      }
+      if (unsubAdminSecurity) {
+        unsubAdminSecurity();
+        unsubAdminSecurity = null;
+      }
       stopPublicMenuListener();
       cloudRestaurants = {};
-      myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
+      myOwnerAccess = { isAdmin: false, isApproved: false, isSuspended: false, request: null, loaded: false };
+      appPublicSettings = { allowOwnerRequests: true };
+      adminSettings = { maxApprovedOwners: 25 };
+      adminSecurityLogs = [];
       adminRequests = [];
       adminApproved = [];
       ownerOrders = [];
@@ -5383,6 +5560,19 @@ import {
 
       authFallbackNeeded = false;
 
+      // Subscribe to public app security flag (whether new owner requests are open)
+      unsubPublicSettings = subscribeAppPublicSettings(
+        currentUser,
+        settings => {
+          appPublicSettings = settings;
+          renderAuthPages();
+          renderAdminApprovals();
+        },
+        err => {
+          console.warn("Public settings listener warning:", err?.code || err);
+        }
+      );
+
       // Subscribe to this user's own owner-permission status
       unsubMyAccess = subscribeMyOwnerAccess(
         currentUser,
@@ -5396,8 +5586,20 @@ import {
         }
       );
 
-      // Admin-only owner approvals listener (NEVER reads other owners' reviews/dishes)
-      if (currentUser.uid === ADMIN_UID) {
+      // Admin-only owner approvals & security controls (NEVER reads other owners' reviews/dishes)
+      if (isPrimaryAdminUser(currentUser)) {
+        unsubAdminSecurity = subscribeAdminSecurityControls(
+          currentUser,
+          ({ maxApprovedOwners, logs }) => {
+            adminSettings = { maxApprovedOwners };
+            adminSecurityLogs = logs;
+            renderAdminApprovals();
+          },
+          err => {
+            console.warn("Admin security controls warning:", err?.code || err);
+          }
+        );
+
         unsubAdminApprovals = subscribeAdminOwnerRequests(
           currentUser,
           ({ requests, approved }) => {

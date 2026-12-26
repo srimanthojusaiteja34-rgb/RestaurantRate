@@ -12,7 +12,6 @@ const PUBLIC_FILES = new Set([
   "/style.css",
   "/script.js",
   "/firebase.js",
-  "/firebase-applet-config.json",
   "/manifest.json",
   "/sw.js",
   "/offline.html"
@@ -32,11 +31,39 @@ const MIME_TYPES = {
   ".ico": "image/x-icon"
 };
 
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' https://www.gstatic.com https://unpkg.com https://cdnjs.cloudflare.com https://apis.google.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://*.gstatic.com wss://*.firebaseio.com",
+  "frame-src 'self' https://majestic-text-p4flp.firebaseapp.com https://accounts.google.com",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "upgrade-insecure-requests"
+].join("; ");
+
+const BASE_SECURITY_HEADERS = {
+  "Content-Security-Policy": CSP_POLICY,
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(self), geolocation=(), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()",
+  "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "X-Permitted-Cross-Domain-Policies": "none"
+};
+
 function send(res, status, contentType, body, extraHeaders = {}) {
   res.writeHead(status, {
+    ...BASE_SECURITY_HEADERS,
     "Content-Type": contentType,
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
     "Cache-Control": "no-cache",
     ...extraHeaders
   });
@@ -50,16 +77,27 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  const rawUrl = req.url || "/";
+  if (rawUrl.length > 4096) {
+    send(res, 414, "text/plain; charset=utf-8", "URI Too Long", { "Cache-Control": "no-store" });
+    return;
+  }
+
   let pathname = "/";
   try {
-    pathname = decodeURIComponent(new URL(req.url || "/", "http://localhost").pathname);
+    pathname = decodeURIComponent(new URL(rawUrl, "http://localhost").pathname);
   } catch (_) {
     send(res, 400, "text/plain; charset=utf-8", "Bad Request", { "Cache-Control": "no-store" });
     return;
   }
 
+  if (pathname.includes("\0") || pathname.includes("..")) {
+    send(res, 400, "text/plain; charset=utf-8", "Bad Request", { "Cache-Control": "no-store" });
+    return;
+  }
+
   if (pathname === "/favicon.ico") {
-    pathname = "/assets/icon-192.png";
+    pathname = "/assets/food-rate-192.png";
   }
 
   if (pathname === "/") pathname = "/index.html";
@@ -108,9 +146,8 @@ const server = http.createServer((req, res) => {
 
     if (reqMethod === "HEAD") {
       res.writeHead(200, {
+        ...BASE_SECURITY_HEADERS,
         "Content-Type": mime,
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "strict-origin-when-cross-origin",
         ...extraHeaders
       });
       res.end();
@@ -119,6 +156,10 @@ const server = http.createServer((req, res) => {
     send(res, 200, mime, data, extraHeaders);
   });
 });
+
+server.headersTimeout = 15000;
+server.requestTimeout = 30000;
+server.keepAliveTimeout = 5000;
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Food Rate serving on port ${PORT}`);
