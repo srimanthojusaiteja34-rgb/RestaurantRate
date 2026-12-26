@@ -1,9 +1,9 @@
 /* ================================================================
-   Food Rate — Progressive Web App Service Worker (v11)
+   Food Rate — Progressive Web App Service Worker (v12)
    Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "foodrate-pwa-v11";
+const CACHE_NAME = "foodrate-pwa-v12";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [
@@ -12,13 +12,13 @@ const PRECACHE_URLS = [
   "/style.css",
   "/script.js",
   "/firebase.js",
-  "/manifest.json",
+  "/manifest.json?v=2",
   "/offline.html",
-  "/assets/icon-192.png?v=2",
-  "/assets/icon-512.png?v=2",
-  "/assets/icon-maskable-192.png?v=2",
-  "/assets/icon-maskable-512.png?v=2",
-  "/assets/apple-touch-icon.png?v=2",
+  "/assets/food-rate-192.png",
+  "/assets/food-rate-512.png",
+  "/assets/food-rate-maskable-192.png",
+  "/assets/food-rate-maskable-512.png",
+  "/assets/food-rate-apple-touch.png",
   "/assets/paneer-tikka.jpg",
   "/assets/butter-chicken.jpg",
   "/assets/chicken-biryani.jpg",

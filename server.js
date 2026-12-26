@@ -96,7 +96,7 @@ const server = http.createServer((req, res) => {
 
     if (pathname === "/manifest.json") {
       mime = "application/manifest+json; charset=utf-8";
-      extraHeaders["Cache-Control"] = "public, max-age=300";
+      extraHeaders["Cache-Control"] = "no-cache, must-revalidate";
     } else if (pathname === "/sw.js") {
       extraHeaders["Service-Worker-Allowed"] = "/";
       extraHeaders["Cache-Control"] = "no-cache, no-store, must-revalidate";
