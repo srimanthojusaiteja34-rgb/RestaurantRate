@@ -2424,7 +2424,7 @@ import {
     btn.textContent = "Sending to Kitchen...";
 
     try {
-      const created = await createOrder({
+      await createOrder({
         restaurantId: rest.id,
         table,
         customerName,
@@ -2439,12 +2439,11 @@ import {
       clearCart();
       document.getElementById("orderNoteInput").value = "";
       closeOrderModal();
-      openBillModal(created);
       showToast(
-        `Order sent to ${rest.name} kitchen for Table ${table}! Your bill is ready.`,
+        `Order sent to ${rest.name} kitchen for Table ${table}!`,
         "success",
         "Track Order",
-        () => { closeBillModal(); openMyOrdersModal(); }
+        () => openMyOrdersModal()
       );
     } catch (err) {
       console.error(err);
@@ -3022,6 +3021,10 @@ import {
 
   function openBillModal(order) {
     if (!order) return;
+    if (!isCurrentUserOwner(order.restaurantId)) {
+      showToast("Bills can only be generated from the restaurant owner account.", "info");
+      return;
+    }
     activeBillOrder = order;
     const rest = getActiveRestaurant();
     const upi = getActiveUpiDetails(order.restaurantId || rest.id);
@@ -3043,11 +3046,11 @@ import {
 
     const tbody = document.getElementById("billItemsBody");
     if (!bill.lines.length) {
-      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#6b7280;padding:12px;">Loading bill items…</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:#6b7280;padding:12px;">Loading bill items…</td></tr>`;
     } else {
       tbody.innerHTML = bill.lines.map(line => {
         const badge = line.unverified
-          ? `<em>unverified — check rate</em>`
+          ? `<em>unverified — check price</em>`
           : line.unlisted
             ? `<em>unlisted item</em>`
             : "";
@@ -3055,7 +3058,6 @@ import {
           <tr>
             <td>${escapeHtml(line.name)}${badge}</td>
             <td class="num">${line.qty}</td>
-            <td class="num">${line.rate !== null ? `₹${line.rate}` : "?"}</td>
             <td class="num">${line.amount !== null ? `₹${line.amount}` : "?"}</td>
           </tr>`;
       }).join("");
@@ -3224,10 +3226,7 @@ import {
           ${o.note ? `<div class="order-note-box">Note: ${escapeHtml(o.note)}</div>` : ""}
           <div class="order-card-foot">
             <span class="order-card-total">Total: ₹${computedTotal}</span>
-            <div class="order-card-actions">
-              <button type="button" class="btn btn-sm btn-secondary" data-view-bill="${escapeHtml(o.id)}">View Bill</button>
-              ${o.status === "pending" ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel</button>` : ""}
-            </div>
+            ${o.status === "pending" ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}
           </div>
         </article>`;
     }).join("");
@@ -4110,9 +4109,8 @@ import {
       const billBtn = e.target.closest("[data-view-bill]");
       if (billBtn) {
         const oid = billBtn.dataset.viewBill;
-        const found = ownerOrders.find(o => o.id === oid) || customerOrders.find(o => o.id === oid);
-        if (found) {
-          if (!document.getElementById("myOrdersModal").hidden) closeMyOrdersModal();
+        const found = ownerOrders.find(o => o.id === oid);
+        if (found && isCurrentUserOwner(found.restaurantId)) {
           openBillModal(found);
         }
         return;
