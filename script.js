@@ -56,6 +56,11 @@ import {
   let orderFilter = "active";
   let cart = new Map(); // dishId -> qty
   let qrTableParam = "";
+  let billRateDishIds = new Set(); // dishIds encoded in Bill's Rate Our Food QR
+  let billRateRef = "";
+  let showFullMenuOverride = false;
+  const BILL_RATE_ID_RE = /^[a-zA-Z0-9_-]{1,60}$/;
+  const BILL_RATE_MAX_URL_LEN = 1000;
   let activeCloudSynced = false;
   let authFallbackNeeded = false;
   let notifications = [];
@@ -1067,9 +1072,11 @@ import {
     const controlsEl = document.querySelector("#view-rate .catalog-controls");
     const menuHeadEl = document.querySelector("#view-rate .section-header-row");
     const menuGridEl = document.getElementById("menuGrid");
+    const bannerEl = document.getElementById("billRateBanner");
     if (welcomeEl) welcomeEl.hidden = !isEmpty;
     if (heroEl) heroEl.hidden = isEmpty;
-    if (controlsEl) controlsEl.hidden = isEmpty;
+    if (controlsEl) controlsEl.hidden = isEmpty || (billRateDishIds.size > 0 && !showFullMenuOverride);
+    if (bannerEl && isEmpty) bannerEl.hidden = true;
     if (menuHeadEl) menuHeadEl.hidden = isEmpty;
     if (menuGridEl) menuGridEl.hidden = isEmpty;
 
@@ -1153,38 +1160,100 @@ import {
     const analysis = ownerMode ? analyzeRestaurant(rest) : null;
     const statMap = ownerMode ? new Map(analysis.dishStats.map(d => [d.food.id, d])) : new Map();
 
+    const hasBillFilter = billRateDishIds.size > 0;
+    const billFocusActive = hasBillFilter && !showFullMenuOverride;
+    const banner = document.getElementById("billRateBanner");
+    const catalogControls = document.getElementById("catalogControls");
+    const sectionLabel = document.getElementById("menuSectionLabel");
+    const sectionHint = document.getElementById("menuSectionHint");
+
+    if (banner) {
+      banner.hidden = !hasBillFilter;
+      banner.classList.toggle("is-full-menu", hasBillFilter && showFullMenuOverride);
+      if (hasBillFilter) {
+        const titleEl = document.getElementById("billRateBannerTitle");
+        const subEl = document.getElementById("billRateBannerSub");
+        const toggleBtn = document.getElementById("toggleFullMenuBtn");
+        if (billFocusActive) {
+          const titleParts = [];
+          if (billRateRef) titleParts.push(`Bill #${billRateRef}`);
+          if (qrTableParam) titleParts.push(`Table ${qrTableParam}`);
+          titleEl.textContent = titleParts.length ? titleParts.join(" · ") : "Your Bill Dishes";
+          subEl.textContent = "Showing only the dishes from your bill — tap any dish to rate.";
+          toggleBtn.textContent = "Show Full Menu";
+        } else {
+          titleEl.textContent = billRateRef ? `Full Menu · Bill #${billRateRef}` : "Viewing Full Menu";
+          subEl.textContent = "Switch back anytime to see only the dishes from your bill.";
+          toggleBtn.textContent = "Back to Bill Dishes";
+        }
+      }
+    }
+    if (catalogControls) catalogControls.hidden = billFocusActive;
+    if (sectionLabel) sectionLabel.textContent = billFocusActive ? "Dishes From Your Bill" : "Menu Dishes";
+    if (sectionHint) {
+      sectionHint.textContent = billFocusActive
+        ? "Tap a dish below to rate · Reviews are owner-only"
+        : "Ratings from previous customers · Written reviews are owner-only";
+    }
+
     const query = document.getElementById("searchInput").value.trim().toLowerCase();
     const sortBy = document.getElementById("sortSelect").value;
 
-    let items = rest.foods.filter(food => {
-      const matchCat = selectedCategory === "All" || food.category === selectedCategory;
-      const matchDiet = selectedDiet === "all" || food.diet === selectedDiet;
-      const matchQuery = !query ||
-        food.name.toLowerCase().includes(query) ||
-        (food.description || "").toLowerCase().includes(query) ||
-        food.category.toLowerCase().includes(query);
-      return matchCat && matchDiet && matchQuery;
-    });
-
-    if (sortBy === "highest") {
-      items = [...items].sort((a, b) => {
-        const ra = getPublicDishRating(a, ownerMode, statMap);
-        const rb = getPublicDishRating(b, ownerMode, statMap);
-        if ((rb.avg ?? -1) !== (ra.avg ?? -1)) return (rb.avg ?? -1) - (ra.avg ?? -1);
-        return rb.count - ra.count;
+    let items;
+    if (billFocusActive) {
+      items = rest.foods.filter(food => billRateDishIds.has(food.id));
+    } else {
+      items = rest.foods.filter(food => {
+        const matchCat = selectedCategory === "All" || food.category === selectedCategory;
+        const matchDiet = selectedDiet === "all" || food.diet === selectedDiet;
+        const matchQuery = !query ||
+          food.name.toLowerCase().includes(query) ||
+          (food.description || "").toLowerCase().includes(query) ||
+          food.category.toLowerCase().includes(query);
+        return matchCat && matchDiet && matchQuery;
       });
-    } else if (ownerMode && sortBy === "lowest") {
-      items = [...items].sort((a, b) => (statMap.get(b.id)?.urgencyScore ?? -1) - (statMap.get(a.id)?.urgencyScore ?? -1));
-    } else if (sortBy === "price-asc") {
-      items = [...items].sort((a, b) => a.price - b.price);
-    } else if (sortBy === "price-desc") {
-      items = [...items].sort((a, b) => b.price - a.price);
+    }
+
+    if (!billFocusActive) {
+      if (sortBy === "highest") {
+        items = [...items].sort((a, b) => {
+          const ra = getPublicDishRating(a, ownerMode, statMap);
+          const rb = getPublicDishRating(b, ownerMode, statMap);
+          if ((rb.avg ?? -1) !== (ra.avg ?? -1)) return (rb.avg ?? -1) - (ra.avg ?? -1);
+          return rb.count - ra.count;
+        });
+      } else if (ownerMode && sortBy === "lowest") {
+        items = [...items].sort((a, b) => (statMap.get(b.id)?.urgencyScore ?? -1) - (statMap.get(a.id)?.urgencyScore ?? -1));
+      } else if (sortBy === "price-asc") {
+        items = [...items].sort((a, b) => a.price - b.price);
+      } else if (sortBy === "price-desc") {
+        items = [...items].sort((a, b) => b.price - a.price);
+      }
     }
 
     document.getElementById("menuResultCount").textContent = `(${items.length})`;
     const grid = document.getElementById("menuGrid");
 
     if (!items.length) {
+      if (billFocusActive && !rest.foods.length) {
+        grid.innerHTML = `
+          <div class="empty-state">
+            <strong>Loading dishes from your bill…</strong>
+            Please wait a moment while we fetch the items you ordered.
+          </div>`;
+        return;
+      }
+      if (billFocusActive) {
+        grid.innerHTML = `
+          <div class="empty-state">
+            <strong>Couldn't match dishes from this bill</strong>
+            Some items may have been removed or unlisted from the live menu.
+            <div style="margin-top:12px;">
+              <button type="button" class="btn btn-sm btn-secondary" data-show-full-menu="1">Show Full Menu</button>
+            </div>
+          </div>`;
+        return;
+      }
       grid.innerHTML = `
         <div class="empty-state">
           <strong>No matching dishes found</strong>
@@ -2784,18 +2853,21 @@ import {
     return `upi://pay?${params.toString()}`;
   }
 
-  function renderUpiQrInto(container, uri, size = 184) {
+  function renderUpiQrInto(container, uri, size = 184, correctLevel = null) {
     if (!container) return;
     container.innerHTML = "";
     if (!uri) return;
     if (typeof window.QRCode === "function") {
+      const level = correctLevel !== null
+        ? correctLevel
+        : (String(uri).length > 180 ? window.QRCode.CorrectLevel.L : window.QRCode.CorrectLevel.M);
       new window.QRCode(container, {
         text: uri,
         width: size,
         height: size,
         colorDark: "#0b1122",
         colorLight: "#ffffff",
-        correctLevel: window.QRCode.CorrectLevel.M
+        correctLevel: level
       });
     } else {
       container.innerHTML = `<span style="color:#111;font-size:12px;padding:8px;">QR library loading — tap the button below to open your UPI app.</span>`;
@@ -2950,10 +3022,60 @@ import {
 
   let activeBillOrder = null;
 
-  function buildRatingLinkForBill(restId, table) {
+  function parseBillRateIds(raw) {
+    const out = new Set();
+    if (!raw) return out;
+    const parts = String(raw).split(",");
+    for (let i = 0; i < parts.length && out.size < 100; i++) {
+      const id = parts[i].trim();
+      if (BILL_RATE_ID_RE.test(id)) out.add(id);
+    }
+    return out;
+  }
+
+  function extractValidBillDishIds(items) {
+    const seen = new Set();
+    const out = [];
+    if (!Array.isArray(items)) return out;
+    for (let i = 0; i < items.length && out.length < 100; i++) {
+      const id = String(items[i]?.dishId || "").trim();
+      if (BILL_RATE_ID_RE.test(id) && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }
+
+  function applyBillRateParamsFromSearch(searchParams) {
+    if (!searchParams) return false;
+    const rawIds = searchParams.get("rateItems") || "";
+    const parsedIds = parseBillRateIds(rawIds);
+    const rawBill = (searchParams.get("bill") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16);
+    if (parsedIds.size > 0) {
+      billRateDishIds = parsedIds;
+      billRateRef = rawBill;
+      showFullMenuOverride = false;
+      return true;
+    }
+    return false;
+  }
+
+  function buildRatingLinkForBill(restId, table, items = [], billNo = "") {
     const url = new URL(window.location.origin + window.location.pathname);
     if (restId) url.searchParams.set("restaurant", restId);
     if (table) url.searchParams.set("table", table);
+    const cleanBill = String(billNo || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16);
+    if (cleanBill) url.searchParams.set("bill", cleanBill);
+    const baseQuery = url.searchParams.toString();
+    const validIds = extractValidBillDishIds(items);
+    if (validIds.length > 0) {
+      // Keep raw commas (RFC 3986 sub-delim) so QR codes stay less dense on mobile cameras
+      const candidate = `${url.origin}${url.pathname}?${baseQuery}${baseQuery ? "&" : ""}rateItems=${validIds.join(",")}#rate`;
+      if (candidate.length <= BILL_RATE_MAX_URL_LEN) {
+        return candidate;
+      }
+    }
     url.hash = "rate";
     return url.href;
   }
@@ -3087,9 +3209,17 @@ import {
       noteBox.hidden = true;
     }
 
-    // 1. Food Rating QR
-    const ratingUrl = buildRatingLinkForBill(order.restaurantId || rest.id, order.table);
+    // 1. Food Rating QR (scoped to the dishes on this bill)
+    const billDishCount = extractValidBillDishIds(order.items || []).length;
+    const ratingUrl = buildRatingLinkForBill(order.restaurantId || rest.id, order.table, order.items || [], shortBillNo);
     renderUpiQrInto(document.getElementById("billRatingQrBox"), ratingUrl, 114);
+    const ratingCaptionEl = document.getElementById("billRatingQrCaption");
+    if (ratingCaptionEl) {
+      const hasRateItems = ratingUrl.includes("rateItems=");
+      ratingCaptionEl.textContent = hasRateItems
+        ? `Scan to rate the ${billDishCount} dish${billDishCount === 1 ? "" : "es"} on this bill`
+        : "Scan to rate dishes & help our kitchen improve";
+    }
 
     // 2. Payment UPI QR
     const payQrBox = document.getElementById("billPayQrBox");
@@ -3146,7 +3276,7 @@ import {
     const upi = getActiveUpiDetails(order.restaurantId || rest.id);
     const bill = computeBillData(order);
     const shortBillNo = String(order.id || "BILL").slice(-6).toUpperCase();
-    const ratingUrl = buildRatingLinkForBill(order.restaurantId || rest.id, order.table);
+    const ratingUrl = buildRatingLinkForBill(order.restaurantId || rest.id, order.table, order.items || [], shortBillNo);
 
     const linesText = bill.lines
       .map(l => `• ${l.qty}× ${l.name} — ${l.amount !== null ? `₹${l.amount}` : "?"}`)
@@ -3542,10 +3672,14 @@ import {
   function switchOrCreateRestaurant(id, optionalName = "", blankMenu = true) {
     const cleanId = slugify(id);
     if (!cleanId) return;
-    if (state.activeRestaurantId !== cleanId) {
+    const isSwitchingRest = state.activeRestaurantId !== cleanId;
+    if (isSwitchingRest) {
       cart.clear();
       ownerOrders = [];
       customerOrders = [];
+      billRateDishIds = new Set();
+      billRateRef = "";
+      showFullMenuOverride = false;
     }
     if (!state.restaurants[cleanId]) {
       state.restaurants[cleanId] = {
@@ -3566,6 +3700,10 @@ import {
     // Reflect active restaurant in URL without full reload
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set("restaurant", cleanId);
+    if (isSwitchingRest) {
+      nextUrl.searchParams.delete("bill");
+      nextUrl.searchParams.delete("rateItems");
+    }
     window.history.replaceState({}, "", nextUrl.href);
 
     renderHeaderAndBadges();
@@ -3613,15 +3751,30 @@ import {
             status.textContent = "QR code does not contain a valid Food Rate ID.";
             return;
           }
+          let parsedScanUrl = null;
           try {
-            const parsedUrl = new URL(String(decodedText || "").trim());
-            const scannedTbl = (parsedUrl.searchParams.get("table") || "").trim().slice(0, 12);
+            parsedScanUrl = new URL(String(decodedText || "").trim());
+          } catch (_) {}
+          switchOrCreateRestaurant(detectedId);
+          if (parsedScanUrl) {
+            const scannedTbl = (parsedScanUrl.searchParams.get("table") || "").trim().slice(0, 12);
             if (scannedTbl) {
               qrTableParam = scannedTbl;
               state.reviewerPrefs = { ...(state.reviewerPrefs || {}), table: scannedTbl };
+              saveState();
             }
-          } catch (_) {}
-          switchOrCreateRestaurant(detectedId);
+            const hasBillItems = applyBillRateParamsFromSearch(parsedScanUrl.searchParams);
+            if (!hasBillItems) {
+              billRateDishIds = new Set();
+              billRateRef = "";
+              showFullMenuOverride = false;
+            }
+          } else {
+            billRateDishIds = new Set();
+            billRateRef = "";
+            showFullMenuOverride = false;
+          }
+          renderMenu();
           attachActiveCloudListener();
           renderCloudStrip();
           status.className = "inline-status ok";
@@ -3985,6 +4138,22 @@ import {
       }
       openPayModal();
     });
+    const toggleFullMenuBtn = document.getElementById("toggleFullMenuBtn");
+    if (toggleFullMenuBtn) {
+      toggleFullMenuBtn.addEventListener("click", () => {
+        showFullMenuOverride = !showFullMenuOverride;
+        renderMenu();
+      });
+    }
+    const menuGridForToggle = document.getElementById("menuGrid");
+    if (menuGridForToggle) {
+      menuGridForToggle.addEventListener("click", e => {
+        if (e.target.closest("[data-show-full-menu]")) {
+          showFullMenuOverride = true;
+          renderMenu();
+        }
+      });
+    }
     document.getElementById("myOrdersPayBtn").addEventListener("click", () => {
       const amt = getSuggestedPayAmount();
       closeMyOrdersModal();
@@ -5492,6 +5661,7 @@ import {
         saveState();
       }
     }
+    applyBillRateParamsFromSearch(params);
 
     loadNotifPrefs();
     bindEvents();

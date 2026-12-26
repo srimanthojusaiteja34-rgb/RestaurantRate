@@ -4086,6 +4086,52 @@ code {
     margin-bottom: 2px;
   }
 
+  /* ==================== FOCUSED BILL-RATING BANNER ==================== */
+  .bill-rate-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 13px 16px;
+    margin: 0 0 16px;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, rgba(255, 196, 86, 0.16) 0%, rgba(18, 25, 48, 0.92) 100%);
+    border: 1px solid rgba(255, 196, 86, 0.42);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+
+  .bill-rate-banner.is-full-menu {
+    background: linear-gradient(135deg, rgba(255, 196, 86, 0.08) 0%, rgba(16, 22, 42, 0.88) 100%);
+    border-color: rgba(255, 196, 86, 0.28);
+  }
+
+  .bill-rate-banner-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .bill-rate-banner-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #ffd166;
+  }
+
+  .bill-rate-banner-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .bill-rate-banner-sub {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+
   /* ==================== UPI QR PAYMENT BAR & MODAL ==================== */
   .upi-qr-bar {
     display: flex;
