@@ -214,7 +214,20 @@ async function commitInChunks(operations, chunkSize = 450) {
   }
 }
 
-export async function upsertRestaurant(id, name, isPublic = true, knownExisting = null) {
+function sanitizeUpiId(raw) {
+  const clean = String(raw || "").trim().slice(0, 80);
+  if (!clean) return "";
+  if (!/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,32}$/.test(clean)) {
+    throw new Error("Please enter a valid UPI ID (e.g. yourname@okaxis or 9876543210@ybl).");
+  }
+  return clean;
+}
+
+function sanitizeUpiPayeeName(raw) {
+  return String(raw || "").replace(/[\r\n@]+/g, " ").trim().slice(0, 60);
+}
+
+export async function upsertRestaurant(id, name, isPublic = true, knownExisting = null, upiDetails = null) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   const cleanName = String(name || "").trim().slice(0, 80);
@@ -222,24 +235,36 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
   const nextPublic = Boolean(isPublic);
   const ref = doc(db, "restaurants", id);
 
+  const hasUpiUpdate = upiDetails && typeof upiDetails === "object";
+  const nextUpiId = hasUpiUpdate
+    ? sanitizeUpiId(upiDetails.upiId)
+    : sanitizeUpiId(knownExisting?.upiId || "");
+  const nextUpiPayeeName = hasUpiUpdate
+    ? sanitizeUpiPayeeName(upiDetails.upiPayeeName)
+    : sanitizeUpiPayeeName(knownExisting?.upiPayeeName || "");
+
   try {
     if (knownExisting) {
       if (knownExisting.ownerId !== user.uid) {
         throw new Error("Only the restaurant owner can update this restaurant.");
       }
+      const updates = {
+        name: cleanName,
+        isPublic: nextPublic,
+        ...(hasUpiUpdate ? { upiId: nextUpiId, upiPayeeName: nextUpiPayeeName } : {})
+      };
       if (Boolean(knownExisting.isPublic) !== nextPublic) {
-        await cascadeRestaurantVisibility(id, user.uid, nextPublic, {
-          name: cleanName,
-          isPublic: nextPublic
-        });
+        await cascadeRestaurantVisibility(id, user.uid, nextPublic, updates);
       } else {
         await updateDoc(ref, {
-          name: cleanName,
-          isPublic: nextPublic,
+          ...updates,
           updatedAt: serverTimestamp()
         });
       }
-      return { ...knownExisting, name: cleanName, isPublic: nextPublic };
+      return {
+        ...knownExisting,
+        ...updates
+      };
     }
 
     const payload = {
@@ -247,6 +272,8 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
       name: cleanName,
       ownerId: user.uid,
       isPublic: nextPublic,
+      upiId: nextUpiId,
+      upiPayeeName: nextUpiPayeeName,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     };
@@ -256,6 +283,7 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
     if (
       err?.message?.includes("Only the restaurant owner") ||
       err?.message?.includes("required") ||
+      err?.message?.includes("valid UPI ID") ||
       err?.message?.includes("too many records")
     ) {
       throw err;
@@ -290,11 +318,14 @@ export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsP
 
     const batch = writeBatch(db);
     if (restUpdates) {
-      batch.update(doc(db, "restaurants", restaurantId), {
+      const restPatch = {
         name: restUpdates.name,
         isPublic: Boolean(restUpdates.isPublic),
         updatedAt: serverTimestamp()
-      });
+      };
+      if (restUpdates.upiId !== undefined) restPatch.upiId = restUpdates.upiId;
+      if (restUpdates.upiPayeeName !== undefined) restPatch.upiPayeeName = restUpdates.upiPayeeName;
+      batch.update(doc(db, "restaurants", restaurantId), restPatch);
     }
     if (!nextIsPublic) {
       dishSnap.docs.forEach(d => {

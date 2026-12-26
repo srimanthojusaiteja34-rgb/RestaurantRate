@@ -6,6 +6,8 @@ rules_version = '2';
 //     - name: string (required, 1..80 chars, single-line non-whitespace)
 //     - ownerId: string (required, immutable, == request.auth.uid on create)
 //     - isPublic: bool (required)
+//     - upiId: string (optional, '' or valid UPI VPA e.g. name@bank, <=80 chars)
+//     - upiPayeeName: string (optional, '' or single-line without '@' or CR/LF, <=60 chars)
 //     - createdAt: timestamp (required, immutable, == request.time on create)
 //     - updatedAt: timestamp (required, == request.time on create/update)
 //
@@ -200,14 +202,31 @@ service cloud.firestore {
         && !name.matches("(?s).*[\\r\\n].*");
     }
 
+    function isValidUpiId(val) {
+      return val is string
+        && (
+          val == ''
+          || (val.size() <= 80 && val.matches("^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,32}$"))
+        );
+    }
+
+    function isValidUpiPayeeName(val) {
+      return val is string
+        && val.size() <= 60
+        && !val.matches("(?s).*@.*")
+        && !val.matches("(?s).*[\\r\\n].*");
+    }
+
     function isValidRestaurant(data, restaurantId) {
       return hasRequiredFields(['id', 'name', 'ownerId', 'isPublic', 'createdAt', 'updatedAt'])
-        && hasOnlyAllowedFields(['id', 'name', 'ownerId', 'isPublic', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(['id', 'name', 'ownerId', 'isPublic', 'upiId', 'upiPayeeName', 'createdAt', 'updatedAt'])
         && data.id == restaurantId
         && isValidSlug(data.id)
         && isValidName(data.name, 80)
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.isPublic is bool
+        && (!('upiId' in data) || isValidUpiId(data.upiId))
+        && (!('upiPayeeName' in data) || isValidUpiPayeeName(data.upiPayeeName))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

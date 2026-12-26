@@ -4085,4 +4085,184 @@ code {
     text-transform: uppercase;
     margin-bottom: 2px;
   }
+
+  /* ==================== UPI QR PAYMENT BAR & MODAL ==================== */
+  .upi-qr-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin: 0 0 18px;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, rgba(61, 213, 152, 0.14) 0%, rgba(16, 24, 46, 0.88) 100%);
+    border: 1px solid rgba(61, 213, 152, 0.36);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+
+  .upi-qr-bar-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .upi-qr-bar-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--good);
+  }
+
+  .upi-qr-bar-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .upi-qr-bar-sub {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    word-break: break-all;
+  }
+
+  .upi-qr-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 16px;
+    border-radius: var(--radius-lg);
+    background: rgba(10, 15, 30, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    text-align: center;
+  }
+
+  .upi-qr-frame {
+    background: #ffffff;
+    padding: 14px;
+    border-radius: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 212px;
+    min-height: 212px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  }
+
+  .upi-qr-frame img,
+  .upi-qr-frame canvas {
+    display: block;
+    border-radius: 6px;
+  }
+
+  .upi-id-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  .upi-id-chip code {
+    background: transparent;
+    padding: 0;
+    color: var(--good);
+    font-weight: 700;
+  }
+
+  .upi-deep-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    text-decoration: none;
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(135deg, #43d39e 0%, #24a878 100%);
+    color: #051c14;
+    font-weight: 800;
+    font-size: 14.5px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+
+  .upi-edit-box {
+    padding: 12px;
+    border-radius: var(--radius-md);
+    background: rgba(10, 15, 30, 0.56);
+    border: 1px solid rgba(61, 213, 152, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .upi-edit-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .upi-edit-head strong {
+    font-size: 13px;
+    color: var(--good);
+  }
+
+  .upi-mini-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 4px;
+  }
+
+  .upi-mini-qr {
+    background: #fff;
+    padding: 6px;
+    border-radius: 10px;
+    width: 96px;
+    height: 96px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .upi-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--good-soft);
+    color: var(--good);
+    border: 1px solid rgba(61, 213, 152, 0.35);
+  }
+
+  .upi-safe-note {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  .my-orders-pay-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    border-radius: var(--radius-md);
+    background: rgba(61, 213, 152, 0.12);
+    border: 1px solid rgba(61, 213, 152, 0.34);
+  }
 }

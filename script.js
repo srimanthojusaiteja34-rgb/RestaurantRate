@@ -1093,6 +1093,7 @@ import {
 
     updateOrderBadges();
     updateNotifBell();
+    updateUpiBar();
 
     if (!ownerMode) {
       ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
@@ -1438,10 +1439,20 @@ import {
             () => switchView("insights")
           );
         } else {
-          showToast(
-            `Thank you! Your ${draftStars}★ rating updates ${dish?.name || "this dish"}'s average. Written feedback is private to the owner.`,
-            "success"
-          );
+          const upi = getActiveUpiDetails();
+          if (upi.upiId) {
+            showToast(
+              `Thank you! Your ${draftStars}★ rating updates ${dish?.name || "this dish"}'s average. Ready to pay?`,
+              "success",
+              "Pay via UPI",
+              () => openPayModal()
+            );
+          } else {
+            showToast(
+              `Thank you! Your ${draftStars}★ rating updates ${dish?.name || "this dish"}'s average. Written feedback is private to the owner.`,
+              "success"
+            );
+          }
         }
         return;
       } catch (err) {
@@ -1503,10 +1514,20 @@ import {
         () => switchView("insights")
       );
     } else {
-      showToast(
-        `Thank you! Your ${draftStars}★ rating updates the dish average. Written feedback is private to the owner.`,
-        "success"
-      );
+      const upi = getActiveUpiDetails();
+      if (upi.upiId) {
+        showToast(
+          `Thank you! Your ${draftStars}★ rating updates the dish average. Ready to pay your bill?`,
+          "success",
+          "Pay via UPI",
+          () => openPayModal()
+        );
+      } else {
+        showToast(
+          `Thank you! Your ${draftStars}★ rating updates the dish average. Written feedback is private to the owner.`,
+          "success"
+        );
+      }
     }
   }
 
@@ -2725,9 +2746,221 @@ import {
     switchView(view);
   }
 
+  /* ==================== UPI QR PAYMENTS ==================== */
+
+  function isValidUpiIdFormat(val) {
+    const clean = String(val || "").trim();
+    return Boolean(clean && clean.length <= 80 && /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,32}$/.test(clean));
+  }
+
+  function sanitizeUpiPayeeLocal(val) {
+    return String(val || "").replace(/[\r\n@]+/g, " ").trim().slice(0, 60);
+  }
+
+  function getActiveUpiDetails(restId = null) {
+    const rest = restId ? (cloudRestaurants[restId] || state.restaurants[restId]) : getActiveRestaurant();
+    const targetId = rest?.id || restId || "";
+    const cloud = targetId ? cloudRestaurants[targetId] : null;
+    const upiId = String(cloud?.upiId ?? rest?.upiId ?? "").trim();
+    const payeeName = sanitizeUpiPayeeLocal(cloud?.upiPayeeName ?? rest?.upiPayeeName ?? rest?.name ?? "Food Rate") || "Food Rate";
+    return {
+      restId: targetId,
+      restName: rest?.name || "Food Rate",
+      upiId: isValidUpiIdFormat(upiId) ? upiId : "",
+      payeeName
+    };
+  }
+
+  function buildUpiUri({ upiId, payeeName, amount, note }) {
+    const params = new URLSearchParams();
+    params.set("pa", upiId);
+    params.set("pn", payeeName || "Food Rate");
+    const num = Number(amount);
+    if (Number.isFinite(num) && num > 0) {
+      params.set("am", (Math.round(num * 100) / 100).toFixed(2).replace(/\.00$/, ""));
+    }
+    params.set("cu", "INR");
+    if (note) params.set("tn", String(note).replace(/[\r\n]+/g, " ").trim().slice(0, 50));
+    return `upi://pay?${params.toString()}`;
+  }
+
+  function renderUpiQrInto(container, uri, size = 184) {
+    if (!container) return;
+    container.innerHTML = "";
+    if (!uri) return;
+    if (typeof window.QRCode === "function") {
+      new window.QRCode(container, {
+        text: uri,
+        width: size,
+        height: size,
+        colorDark: "#0b1122",
+        colorLight: "#ffffff",
+        correctLevel: window.QRCode.CorrectLevel.M
+      });
+    } else {
+      container.innerHTML = `<span style="color:#111;font-size:12px;padding:8px;">QR library loading — tap the button below to open your UPI app.</span>`;
+    }
+  }
+
+  function getSuggestedPayAmount() {
+    const rest = getActiveRestaurant();
+    const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
+    const activeNonCancelled = customerOrders.filter(o => o.status !== "cancelled");
+    if (activeNonCancelled.length > 0) {
+      return activeNonCancelled.reduce((sum, o) => {
+        const items = Array.isArray(o.items) ? o.items : [];
+        return sum + items.reduce((s, it) => {
+          const dish = foodMap.get(it.dishId);
+          const unit = dish ? (Number(dish.price) || 0) : (Number(it.price) || 0);
+          return s + unit * (Number(it.qty) || 1);
+        }, 0);
+      }, 0);
+    }
+    const cartItems = getCartItems();
+    if (cartItems.length > 0) {
+      return cartItems.reduce((s, it) => s + it.price * it.qty, 0);
+    }
+    return 0;
+  }
+
+  function updateUpiBar() {
+    const bar = document.getElementById("upiQrBar");
+    const heroBtn = document.getElementById("openPayModalBtn");
+    const rest = getActiveRestaurant();
+    const isEmpty = Boolean(rest.isEmpty || !rest.id);
+    if (!bar || !heroBtn) return;
+
+    if (isEmpty) {
+      bar.hidden = true;
+      heroBtn.hidden = true;
+      return;
+    }
+
+    const upi = getActiveUpiDetails();
+    const ownerMode = isCurrentUserOwner();
+
+    if (upi.upiId) {
+      heroBtn.hidden = false;
+      heroBtn.textContent = "Pay Bill (UPI QR)";
+      bar.hidden = false;
+      document.getElementById("upiQrBarKicker").textContent = "Direct Bank UPI Payment";
+      document.getElementById("upiQrBarTitle").textContent = `Pay ${upi.payeeName} via UPI QR`;
+      document.getElementById("upiQrBarSub").textContent = `UPI ID: ${upi.upiId} · GPay, PhonePe, Paytm, BHIM`;
+      document.getElementById("upiQrBarBtn").textContent = "Show UPI QR";
+    } else if (ownerMode) {
+      heroBtn.hidden = false;
+      heroBtn.textContent = "Set Up UPI QR";
+      bar.hidden = false;
+      document.getElementById("upiQrBarKicker").textContent = "Accept Payments";
+      document.getElementById("upiQrBarTitle").textContent = "Connect your UPI ID to receive payments";
+      document.getElementById("upiQrBarSub").textContent = "Customers can scan your QR right after eating & rating.";
+      document.getElementById("upiQrBarBtn").textContent = "Add UPI ID";
+    } else {
+      heroBtn.hidden = true;
+      bar.hidden = true;
+    }
+  }
+
+  function renderPayModalQr() {
+    const upi = getActiveUpiDetails();
+    if (!upi.upiId) return;
+    const rawAmount = document.getElementById("payAmountInput").value;
+    const rawNum = Number(rawAmount);
+    const amount = Number.isFinite(rawNum) && rawNum > 0 ? Math.min(1000000, rawNum) : 0;
+    const tbl = qrTableParam || state.reviewerPrefs?.table || "";
+    const note = tbl ? `${upi.restName} Table ${tbl}` : `${upi.restName} Bill`;
+    const uri = buildUpiUri({
+      upiId: upi.upiId,
+      payeeName: upi.payeeName,
+      amount,
+      note
+    });
+    renderUpiQrInto(document.getElementById("payUpiQrBox"), uri, 184);
+    const linkEl = document.getElementById("payUpiDeepLink");
+    linkEl.href = uri;
+    linkEl.textContent = amount > 0
+      ? `Pay ₹${Math.round(amount * 100) / 100} in UPI App (GPay / PhonePe / Paytm)`
+      : "Open UPI App (GPay / PhonePe / Paytm)";
+  }
+
+  function openPayModal(presetAmount = null) {
+    const rest = getActiveRestaurant();
+    if (rest.isEmpty) {
+      showToast("Please scan a restaurant QR code first.", "info");
+      return;
+    }
+    const upi = getActiveUpiDetails();
+    document.getElementById("payModalRestName").textContent = upi.restName;
+
+    const configuredWrap = document.getElementById("payConfiguredWrap");
+    const missingWrap = document.getElementById("payMissingWrap");
+    const ownerSetupBtn = document.getElementById("ownerSetupUpiBtn");
+
+    if (upi.upiId) {
+      configuredWrap.hidden = false;
+      missingWrap.hidden = true;
+      document.getElementById("payUpiIdText").textContent = upi.upiId;
+      document.getElementById("payPayeeNameText").textContent = `Payee: ${upi.payeeName}`;
+      const amt = presetAmount !== null ? Number(presetAmount) : getSuggestedPayAmount();
+      document.getElementById("payAmountInput").value = amt > 0 ? String(Math.round(amt * 100) / 100) : "";
+      renderPayModalQr();
+    } else {
+      configuredWrap.hidden = true;
+      missingWrap.hidden = false;
+      ownerSetupBtn.hidden = !isCurrentUserOwner();
+    }
+
+    const modal = document.getElementById("payModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
+  }
+
+  function closePayModal() {
+    const modal = document.getElementById("payModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+  }
+
+  function renderEditUpiPreview() {
+    const wrap = document.getElementById("editRestUpiPreview");
+    const box = document.getElementById("editRestUpiQrBox");
+    const text = document.getElementById("editRestUpiPreviewText");
+    if (!wrap || !box || !text) return;
+    const rawId = document.getElementById("editRestUpiId").value.trim();
+    const rawPayee = sanitizeUpiPayeeLocal(document.getElementById("editRestUpiName").value || document.getElementById("editRestNameInput").value || "Food Rate");
+    if (!rawId) {
+      wrap.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    wrap.hidden = false;
+    if (!isValidUpiIdFormat(rawId)) {
+      box.innerHTML = `<span style="color:#b91c1c;font-size:10px;text-align:center;">Invalid UPI</span>`;
+      text.textContent = "Enter format like yourname@okaxis or 9876543210@ybl";
+      return;
+    }
+    const uri = buildUpiUri({ upiId: rawId, payeeName: rawPayee, amount: 0, note: `${rawPayee} Bill` });
+    renderUpiQrInto(box, uri, 84);
+    text.textContent = `Live preview for ${rawPayee} (${rawId})`;
+  }
+
   function renderMyOrdersList() {
     const el = document.getElementById("myOrdersList");
+    const payRow = document.getElementById("myOrdersPayRow");
     if (!el) return;
+    if (payRow) {
+      const upi = getActiveUpiDetails();
+      const suggested = getSuggestedPayAmount();
+      if (upi.upiId && customerOrders.some(o => o.status !== "cancelled")) {
+        payRow.hidden = false;
+        document.getElementById("myOrdersPayLabel").textContent = suggested > 0 ? `Pay ₹${Math.round(suggested * 100) / 100} via UPI` : "Pay Bill via UPI";
+        document.getElementById("myOrdersPaySub").textContent = `${upi.payeeName} · ${upi.upiId}`;
+      } else {
+        payRow.hidden = true;
+      }
+    }
     if (!currentUser) {
       el.innerHTML = `<div class="empty-state"><strong>Sign in to track orders</strong>Place an order from your table using Google Sign-In to see live kitchen status updates.</div>`;
       return;
@@ -2884,9 +3117,14 @@ import {
     editingRestaurantId = restId;
     document.getElementById("editRestId").value = restId;
     document.getElementById("editRestNameInput").value = target.name || "";
+    const upiIdInput = document.getElementById("editRestUpiId");
+    const upiNameInput = document.getElementById("editRestUpiName");
+    if (upiIdInput) upiIdInput.value = (cloudRest?.upiId ?? target.upiId ?? "");
+    if (upiNameInput) upiNameInput.value = (cloudRest?.upiPayeeName ?? target.upiPayeeName ?? "");
     const isPub = cloudRest ? cloudRest.isPublic !== false : target.isPublic !== false;
     const visRadio = document.querySelector(`input[name="editRestVisibility"][value="${isPub ? "public" : "private"}"]`);
     if (visRadio) visRadio.checked = true;
+    renderEditUpiPreview();
     const modal = document.getElementById("editRestaurantModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
@@ -2944,6 +3182,7 @@ import {
         id: r.id,
         name: cr?.name || r.name,
         isPublic: cr ? cr.isPublic !== false : r.isPublic !== false,
+        upiId: String(cr?.upiId ?? r.upiId ?? "").trim(),
         dishCount: Array.isArray(r.foods) ? r.foods.length : 0,
         isCloud: Boolean(cr)
       });
@@ -2956,6 +3195,7 @@ import {
           id: cr.id,
           name: cr.name,
           isPublic: cr.isPublic !== false,
+          upiId: String(cr.upiId || "").trim(),
           dishCount: prev ? prev.dishCount : null,
           isCloud: true
         });
@@ -2973,12 +3213,14 @@ import {
       const visText = item.isPublic ? "Public" : "Private";
       const dishMeta = item.dishCount !== null ? ` · ${item.dishCount} dish${item.dishCount === 1 ? "" : "es"}` : "";
       const activeTag = item.id === activeId ? ` · Active` : "";
+      const upiPill = item.upiId ? `<span class="upi-badge-pill">UPI QR</span>` : "";
       return `
         <div class="my-rest-row ${item.id === activeId ? "is-active" : ""}">
           <div class="my-rest-info">
             <div class="my-rest-name">${escapeHtml(item.name)}</div>
             <div class="my-rest-meta">
               <span class="vis-pill ${visCls}">${visText}</span>
+              ${upiPill}
               <span>${escapeHtml(item.id)}${escapeHtml(dishMeta)}${escapeHtml(activeTag)}</span>
             </div>
           </div>
@@ -3002,6 +3244,11 @@ import {
 
     document.getElementById("restaurantName").value = isEmpty ? "" : rest.name;
     document.getElementById("restaurantId").value = isEmpty ? "" : rest.id;
+    const qrUpiIdEl = document.getElementById("restaurantUpiId");
+    const qrUpiNameEl = document.getElementById("restaurantUpiName");
+    const cr = !isEmpty ? cloudRestaurants[rest.id] : null;
+    if (qrUpiIdEl) qrUpiIdEl.value = isEmpty ? "" : (cr?.upiId ?? rest.upiId ?? "");
+    if (qrUpiNameEl) qrUpiNameEl.value = isEmpty ? "" : (cr?.upiPayeeName ?? rest.upiPayeeName ?? "");
     document.getElementById("qrPreviewName").textContent = isEmpty ? "Food Rate" : rest.name;
 
     const savedBlock = document.getElementById("savedRestaurantsBlock");
@@ -3484,7 +3731,55 @@ import {
         if (!document.getElementById("orderModal").hidden) closeOrderModal();
         if (!document.getElementById("myOrdersModal").hidden) closeMyOrdersModal();
         if (!document.getElementById("notifModal").hidden) closeNotifModal();
+        if (!document.getElementById("payModal").hidden) closePayModal();
       }
+    });
+
+    // Pay via UPI QR bar & modal
+    document.getElementById("openPayModalBtn").addEventListener("click", () => {
+      const upi = getActiveUpiDetails();
+      if (!upi.upiId && isCurrentUserOwner()) {
+        openEditRestaurantModal(getActiveRestaurant().id);
+        return;
+      }
+      openPayModal();
+    });
+    document.getElementById("upiQrBarBtn").addEventListener("click", () => {
+      const upi = getActiveUpiDetails();
+      if (!upi.upiId && isCurrentUserOwner()) {
+        openEditRestaurantModal(getActiveRestaurant().id);
+        return;
+      }
+      openPayModal();
+    });
+    document.getElementById("myOrdersPayBtn").addEventListener("click", () => {
+      const amt = getSuggestedPayAmount();
+      closeMyOrdersModal();
+      openPayModal(amt > 0 ? amt : null);
+    });
+    document.getElementById("closePayModal").addEventListener("click", closePayModal);
+    document.getElementById("payModal").addEventListener("click", e => {
+      if (e.target.id === "payModal") closePayModal();
+    });
+    document.getElementById("payAmountInput").addEventListener("input", renderPayModalQr);
+    document.getElementById("copyUpiIdBtn").addEventListener("click", async () => {
+      const upi = getActiveUpiDetails();
+      if (!upi.upiId) return;
+      try {
+        await navigator.clipboard.writeText(upi.upiId);
+        showToast(`Copied UPI ID: ${upi.upiId}`, "success");
+      } catch (_) {
+        showToast(`UPI ID: ${upi.upiId}`, "info");
+      }
+    });
+    document.getElementById("ownerSetupUpiBtn").addEventListener("click", () => {
+      const restId = getActiveRestaurant().id;
+      closePayModal();
+      if (restId) openEditRestaurantModal(restId);
+    });
+    ["editRestUpiId", "editRestUpiName", "editRestNameInput"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", renderEditUpiPreview);
     });
 
     // Notifications center
@@ -3658,7 +3953,14 @@ import {
       const restId = editingRestaurantId || document.getElementById("editRestId").value;
       const newName = document.getElementById("editRestNameInput").value.trim();
       const isPublic = (document.querySelector('input[name="editRestVisibility"]:checked')?.value || "public") === "public";
+      const upiId = (document.getElementById("editRestUpiId")?.value || "").trim();
+      const upiPayeeName = sanitizeUpiPayeeLocal(document.getElementById("editRestUpiName")?.value || "");
       if (!restId || !newName) return;
+      if (upiId && !isValidUpiIdFormat(upiId)) {
+        showToast("Please enter a valid UPI ID (e.g. yourname@okaxis or 9876543210@ybl).", "error");
+        document.getElementById("editRestUpiId")?.focus();
+        return;
+      }
 
       const saveBtn = document.getElementById("saveEditRestBtn");
       saveBtn.disabled = true;
@@ -3666,12 +3968,14 @@ import {
       try {
         const cloudRest = cloudRestaurants[restId];
         if (cloudRest && currentUser) {
-          const saved = await upsertRestaurant(restId, newName, isPublic, cloudRest);
+          const saved = await upsertRestaurant(restId, newName, isPublic, cloudRest, { upiId, upiPayeeName });
           if (saved) cloudRestaurants[restId] = saved;
         }
         if (state.restaurants[restId]) {
           state.restaurants[restId].name = newName;
           state.restaurants[restId].isPublic = isPublic;
+          state.restaurants[restId].upiId = upiId;
+          state.restaurants[restId].upiPayeeName = upiPayeeName;
         }
         saveState();
         closeEditRestaurantModal();
@@ -3679,7 +3983,7 @@ import {
         renderQrView();
         renderCloudStrip();
         if (activeView === "menu") renderMenuManager();
-        showToast(`Updated "${newName}" (${isPublic ? "Public" : "Private"}).`, "success");
+        showToast(`Updated "${newName}" (${isPublic ? "Public" : "Private"}${upiId ? " · UPI QR on" : ""}).`, "success");
       } catch (err) {
         console.error(err);
         showToast(err?.message || "Could not update restaurant.", "error");
@@ -3813,13 +4117,25 @@ import {
       }
       const name = document.getElementById("restaurantName").value.trim();
       const id = slugify(document.getElementById("restaurantId").value);
+      const upiId = (document.getElementById("restaurantUpiId")?.value || "").trim();
+      const upiPayeeName = sanitizeUpiPayeeLocal(document.getElementById("restaurantUpiName")?.value || "");
       if (!name || !id) return;
+      if (upiId && !isValidUpiIdFormat(upiId)) {
+        showToast("Please enter a valid UPI ID (e.g. yourname@okaxis or 9876543210@ybl).", "error");
+        document.getElementById("restaurantUpiId")?.focus();
+        return;
+      }
       switchOrCreateRestaurant(id, name);
+      if (state.restaurants[id]) {
+        state.restaurants[id].upiId = upiId;
+        state.restaurants[id].upiPayeeName = upiPayeeName;
+        saveState();
+      }
       if (currentUser) {
         try {
           const existing = cloudRestaurants[id] || null;
           const keepPublic = existing ? existing.isPublic !== false : true;
-          const saved = await upsertRestaurant(id, name, keepPublic, existing);
+          const saved = await upsertRestaurant(id, name, keepPublic, existing, { upiId, upiPayeeName });
           if (saved) cloudRestaurants[id] = saved;
           attachActiveCloudListener();
           renderHeaderAndBadges();
@@ -4393,6 +4709,8 @@ import {
         rest.name = cloudRest.name;
         rest.ownerId = cloudRest.ownerId;
         rest.isPublic = cloudRest.isPublic;
+        rest.upiId = cloudRest.upiId || "";
+        rest.upiPayeeName = cloudRest.upiPayeeName || "";
         if (!isCurrentUserOwner(restId)) rest.reviews = [];
         state.restaurants[restId] = rest;
         activeCloudSynced = true;
@@ -4490,11 +4808,19 @@ import {
           if (ordersInitialized) {
             const newOrders = pendingNow.filter(o => !knownPendingIds.has(o.id));
             newOrders.forEach(newOrder => {
-              const itemCount = Array.isArray(newOrder.items)
-                ? newOrder.items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0)
-                : 0;
+              const items = Array.isArray(newOrder.items) ? newOrder.items : [];
+              const itemCount = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+              const foodMap = new Map((state.restaurants[restId]?.foods || []).map(f => [f.id, f]));
+              let verifiedTotal = 0;
+              let hasUnverified = false;
+              items.forEach(it => {
+                const dish = foodMap.get(it.dishId);
+                if (dish) verifiedTotal += (Number(dish.price) || 0) * (Number(it.qty) || 1);
+                else hasUnverified = true;
+              });
               const who = newOrder.customerName ? ` (${newOrder.customerName})` : "";
-              const body = `${itemCount} item${itemCount === 1 ? "" : "s"} · ₹${Math.round(Number(newOrder.total) || 0)}${who}`;
+              const totalText = hasUnverified ? `₹${Math.round(verifiedTotal)}+ (verify)` : `₹${Math.round(verifiedTotal)}`;
+              const body = `${itemCount} item${itemCount === 1 ? "" : "s"} · ${totalText}${who}`;
               pushNotification({
                 type: "order",
                 title: `New Order · Table ${newOrder.table}`,
@@ -4535,6 +4861,8 @@ import {
         rest.name = cloudRest.name;
         rest.ownerId = cloudRest.ownerId;
         rest.isPublic = cloudRest.isPublic;
+        rest.upiId = cloudRest.upiId || "";
+        rest.upiPayeeName = cloudRest.upiPayeeName || "";
         rest.foods = dishes.sort((a, b) => a.name.localeCompare(b.name));
         rest.statuses = {};
         dishes.forEach(d => { rest.statuses[d.id] = d.status || "open"; });
@@ -4706,6 +5034,8 @@ import {
                 name: r.name,
                 ownerId: r.ownerId,
                 isPublic: r.isPublic,
+                upiId: r.upiId || "",
+                upiPayeeName: r.upiPayeeName || "",
                 isDemoSeeded: false,
                 foods: [],
                 reviews: [],
@@ -4715,6 +5045,8 @@ import {
               state.restaurants[r.id].name = r.name;
               state.restaurants[r.id].ownerId = r.ownerId;
               state.restaurants[r.id].isPublic = r.isPublic;
+              state.restaurants[r.id].upiId = r.upiId || "";
+              state.restaurants[r.id].upiPayeeName = r.upiPayeeName || "";
             }
           });
           cloudRestaurants = nextMap;

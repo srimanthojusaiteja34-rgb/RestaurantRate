@@ -142,6 +142,7 @@
           <div class="hero-actions">
             <button type="button" class="btn btn-primary" id="openCustomDishBtn">+ Rate an unlisted dish</button>
             <button type="button" class="btn btn-secondary" id="openMyOrdersBtn">My Orders <span class="inline-count-pill" id="myOrdersBadge" hidden>0</span></button>
+            <button type="button" class="btn btn-secondary" id="openPayModalBtn" hidden>Pay Bill (UPI QR)</button>
             <button type="button" class="btn btn-secondary" data-jump-view="insights" data-owner-only hidden>View Owner Insights →</button>
           </div>
           <div class="role-entry-strip" id="heroRoleEntryStrip">
@@ -171,6 +172,16 @@
             <span class="hero-stat-label">Need focus</span>
           </div>
         </div>
+      </div>
+
+      <!-- Direct UPI QR Payment Bar (shown when restaurant has a UPI ID, or prompt for owner to add one) -->
+      <div class="upi-qr-bar" id="upiQrBar" hidden>
+        <div class="upi-qr-bar-copy">
+          <span class="upi-qr-bar-kicker" id="upiQrBarKicker">Pay Bill Directly</span>
+          <strong class="upi-qr-bar-title" id="upiQrBarTitle">Scan UPI QR to Pay</strong>
+          <span class="upi-qr-bar-sub" id="upiQrBarSub"></span>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="upiQrBarBtn">Show UPI QR</button>
       </div>
 
       <!-- Controls: Search, Diet, Sort, Categories -->
@@ -533,6 +544,20 @@
               <span>Table # for QR (optional)</span>
               <input id="qrTableInput" type="text" maxlength="12" placeholder="e.g. T4 — auto-fills when diner scans">
             </label>
+            <div class="upi-edit-box">
+              <div class="upi-edit-head">
+                <strong>UPI Payment QR (Optional)</strong>
+                <span class="mini-label" style="margin:0;">Direct to your bank</span>
+              </div>
+              <label class="field">
+                <span>Your UPI ID</span>
+                <input id="restaurantUpiId" type="text" maxlength="80" placeholder="e.g. yourname@okaxis or 9876543210@ybl">
+              </label>
+              <label class="field">
+                <span>Payee / Bank Name</span>
+                <input id="restaurantUpiName" type="text" maxlength="60" placeholder="e.g. Your Restaurant Name">
+              </label>
+            </div>
             <div class="btn-row">
               <button type="submit" class="btn btn-primary" id="generateQR">Save &amp; Generate QR</button>
               <button type="button" class="btn btn-secondary" id="newBlankRestaurantBtn">+ New Blank Restaurant</button>
@@ -940,6 +965,23 @@
             </label>
           </div>
         </label>
+        <div class="upi-edit-box">
+          <div class="upi-edit-head">
+            <strong>UPI Payment QR (Switch Bank Anytime)</strong>
+          </div>
+          <label class="field">
+            <span>UPI ID (leave blank to hide Pay QR)</span>
+            <input id="editRestUpiId" type="text" maxlength="80" placeholder="e.g. yourname@okaxis or 9876543210@ybl">
+          </label>
+          <label class="field">
+            <span>Payee / Bank Holder Name</span>
+            <input id="editRestUpiName" type="text" maxlength="60" placeholder="e.g. Your Restaurant Name">
+          </label>
+          <div class="upi-mini-preview" id="editRestUpiPreview" hidden>
+            <div class="upi-mini-qr" id="editRestUpiQrBox"></div>
+            <span class="notif-note" id="editRestUpiPreviewText">Live UPI QR preview</span>
+          </div>
+        </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" id="cancelEditRestBtn">Cancel</button>
           <button type="submit" class="btn btn-primary" id="saveEditRestBtn">Save Changes</button>
@@ -1025,7 +1067,56 @@
         <button type="button" class="icon-close" id="closeMyOrdersModal" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
+        <div class="my-orders-pay-row" id="myOrdersPayRow" hidden>
+          <div>
+            <strong id="myOrdersPayLabel">Pay Bill via UPI</strong>
+            <div class="order-card-sub" id="myOrdersPaySub">GPay, PhonePe, Paytm, BHIM</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="myOrdersPayBtn">Pay UPI QR</button>
+        </div>
         <div id="myOrdersList" class="my-orders-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= PAY VIA UPI QR MODAL ======================= -->
+  <div class="modal-backdrop" id="payModal" hidden aria-hidden="true">
+    <div class="modal-sheet modal-sheet-sm" role="dialog" aria-modal="true" aria-labelledby="payModalTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow" id="payModalRestName">Direct UPI Payment</p>
+          <h2 id="payModalTitle">Pay via UPI QR</h2>
+        </div>
+        <button type="button" class="icon-close" id="closePayModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="payConfiguredWrap">
+          <div class="upi-qr-card">
+            <div class="upi-qr-frame" id="payUpiQrBox"></div>
+            <div class="upi-id-chip">
+              <code id="payUpiIdText"></code>
+              <button type="button" class="btn btn-sm btn-ghost" id="copyUpiIdBtn">Copy</button>
+            </div>
+            <div class="order-card-sub" id="payPayeeNameText"></div>
+          </div>
+
+          <label class="field" style="margin-top:14px;">
+            <span>Amount to Pay (₹) — edit or split bill</span>
+            <input id="payAmountInput" type="number" inputmode="decimal" min="0" max="1000000" step="1" placeholder="Enter bill amount (e.g. 450)">
+          </label>
+
+          <a id="payUpiDeepLink" class="upi-deep-link" href="#" style="margin-top:12px;">Open UPI App (GPay / PhonePe / Paytm)</a>
+          <p class="upi-safe-note" style="margin-top:10px;">Payments go straight to the restaurant's linked bank account via your UPI app. Food Rate never handles or stores bank/card details.</p>
+        </div>
+
+        <div id="payMissingWrap" hidden>
+          <div class="empty-state">
+            <strong>UPI QR not set up yet</strong>
+            <span id="payMissingText">This restaurant owner has not added their UPI ID yet. Please ask the staff for payment details.</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-block" id="ownerSetupUpiBtn" hidden style="margin-top:12px;">Add Your UPI ID Now</button>
+        </div>
       </div>
     </div>
   </div>
