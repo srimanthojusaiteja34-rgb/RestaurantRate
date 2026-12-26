@@ -1336,6 +1336,7 @@ import {
             </div>
             <p class="food-desc">${escapeHtml(food.description || "Share how this dish tasted so the kitchen can keep improving.")}</p>
             ${signalHtml}
+            ${billFocusActive ? `
             <div class="card-rate-row">
               <div class="inline-stars" aria-label="Quick star rating for ${escapeHtml(food.name)}">
                 ${[1, 2, 3, 4, 5].map(n => `
@@ -1343,7 +1344,7 @@ import {
                 `).join("")}
               </div>
               <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${escapeHtml(ctaLabel)}</button>
-            </div>
+            </div>` : ""}
             <div class="card-order-row" data-order-row="${escapeHtml(food.id)}">
               ${renderCardOrderRowInner(food.id, food.name)}
             </div>
