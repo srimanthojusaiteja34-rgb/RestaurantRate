@@ -1,4 +1,4 @@
-# RestaurantRate — Rate Dishes & Improve Your Kitchen
+# Food Rate — Order, Rate Dishes & Improve Your Kitchen
 
 A mobile-friendly dining feedback and improvement intelligence web app. Diners rate individual dishes with specific kitchen dimensions and quick feedback tags, while restaurant owners get an automatically ranked **Where to Improve** dashboard.
 
@@ -73,7 +73,7 @@ RestaurantRate/
 ## Install on Android (Chrome)
 1. Open the live app: https://restaurant-rate-513495301489.asia-southeast1.run.app
 2. Tap **Install** in the app header/banner — or tap Chrome's **⋮** menu → **Install app** / **Add to Home screen** → **Install**.
-3. Launch **RestaurantRate** from your home screen in full-screen standalone mode!
+3. Launch **Food Rate** from your home screen in full-screen standalone mode!
 
 ## How to Run
 1. Serve the folder over HTTP (`node server.js` or `python3 -m http.server 8090`) or deploy to HTTPS (Cloud Run). ES modules and Service Workers require HTTP/HTTPS (`localhost` or HTTPS).

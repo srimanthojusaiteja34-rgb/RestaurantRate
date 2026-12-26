@@ -2,7 +2,7 @@
   "name": "restaurant-rate",
   "version": "1.0.0",
   "private": true,
-  "description": "RestaurantRate — Rate dishes and help restaurant owners improve.",
+  "description": "Food Rate — Order from your table, rate dishes, and help restaurant owners improve.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

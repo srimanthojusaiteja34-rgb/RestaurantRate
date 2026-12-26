@@ -1,46 +1,52 @@
 /* ================================================================
-   RestaurantRate — Warm Obsidian Culinary Design System
+   Food Rate — Aurora Liquid Glass Design System
    ================================================================ */
 
 :root {
-  --bg: #0c0d10;
-  --bg-subtle: #111318;
-  --surface: #15181e;
-  --surface-elevated: #1c2028;
-  --surface-hover: #222731;
-  --border: rgba(255, 248, 236, 0.085);
-  --border-strong: rgba(255, 248, 236, 0.16);
+  --bg: #0a0f1e;
+  --bg-subtle: #0f172a;
+  --surface: rgba(255, 255, 255, 0.068);
+  --surface-elevated: rgba(255, 255, 255, 0.115);
+  --surface-hover: rgba(255, 255, 255, 0.17);
+  --glass-bg-strong: rgba(13, 20, 40, 0.68);
+  --glass-bg-modal: rgba(15, 23, 45, 0.80);
+  --border: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.27);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --glass-blur: blur(18px) saturate(165%);
+  --glass-blur-heavy: blur(26px) saturate(180%);
 
-  --text: #f5f2eb;
-  --text-secondary: #b5b0a6;
-  --text-muted: #7f7b72;
+  --text: #f4f7ff;
+  --text-secondary: #c8d3ec;
+  --text-muted: #93a3c2;
 
-  --accent: #f2a93b;
-  --accent-hover: #f7ba5b;
-  --accent-soft: rgba(242, 169, 59, 0.13);
-  --accent-ink: #1a1206;
+  --accent: #f8b84e;
+  --accent-hover: #fcc96e;
+  --accent-soft: rgba(248, 184, 78, 0.17);
+  --accent-ink: #1a1204;
+  --glass-cyan: #5ed4f8;
 
-  --good: #42b883;
-  --good-soft: rgba(66, 184, 131, 0.14);
-  --warn: #e97451;
-  --warn-soft: rgba(233, 116, 81, 0.14);
-  --amber: #e6b85c;
-  --amber-soft: rgba(230, 184, 92, 0.14);
+  --good: #3dd598;
+  --good-soft: rgba(61, 213, 152, 0.16);
+  --warn: #fb7e64;
+  --warn-soft: rgba(251, 126, 100, 0.16);
+  --amber: #f3c969;
+  --amber-soft: rgba(243, 201, 105, 0.16);
 
-  --veg: #3ea868;
-  --nonveg: #d25748;
+  --veg: #43c67c;
+  --nonveg: #f0655d;
 
   --font-display: 'Fraunces', Georgia, serif;
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius-xl: 22px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
   --radius-pill: 999px;
 
-  --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.65);
-  --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.28);
+  --shadow-sheet: 0 28px 72px rgba(2, 6, 20, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --shadow-card: 0 14px 36px rgba(2, 6, 20, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   --max-width: 1180px;
 }
 
@@ -57,12 +63,17 @@
 html {
   scroll-behavior: smooth;
   color-scheme: dark;
+  background: var(--bg);
 }
 
 body {
-  background: #0c0d11;
-  background-image:
-    radial-gradient(ellipse 80% 40% at 50% -10%, rgba(242, 169, 59, 0.08), transparent 60%);
+  position: relative;
+  background:
+    radial-gradient(ellipse 75% 48% at 12% -6%, rgba(56, 189, 248, 0.24), transparent 62%),
+    radial-gradient(ellipse 68% 44% at 92% 8%, rgba(248, 184, 78, 0.20), transparent 58%),
+    radial-gradient(ellipse 72% 50% at 72% 96%, rgba(129, 140, 248, 0.22), transparent 62%),
+    linear-gradient(160deg, #090e1c 0%, #0d1428 48%, #111129 100%);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -70,9 +81,37 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: hidden;
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Soft ambient aurora orbs for true frosted glass refraction */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -1;
+  filter: blur(78px);
+  opacity: 0.48;
+}
+
+body::before {
+  width: 340px;
+  height: 340px;
+  top: 12vh;
+  left: -90px;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.65) 0%, rgba(99, 102, 241, 0.2) 70%, transparent 100%);
+}
+
+body::after {
+  width: 360px;
+  height: 360px;
+  bottom: 14vh;
+  right: -110px;
+  background: radial-gradient(circle, rgba(251, 146, 60, 0.52) 0%, rgba(244, 114, 182, 0.22) 68%, transparent 100%);
 }
 
 h1, h2, h3, h4 {
@@ -125,10 +164,11 @@ code {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(12, 13, 16, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 8px 28px rgba(2, 6, 20, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .header-inner {
@@ -3484,5 +3524,362 @@ code {
   font-size: 15px;
 }
 
+/* ================================================================
+   Food Rate — Aurora Glassmorphism Surface Layer
+   Scoped to @media screen so print briefings stay crisp white.
+   ================================================================ */
 
+@media screen {
+  /* Brand logo glow inside header & install banner */
+  .brand-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.22);
+  }
 
+  .brand-text span {
+    background: linear-gradient(135deg, #ffd57a, #f59e0b);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .install-banner {
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.14), rgba(248, 184, 78, 0.14));
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--glass-highlight);
+  }
+
+  .install-banner-icon {
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  }
+
+  .cloud-strip {
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+  }
+
+  /* Frosted nav, pills, buttons */
+  .desktop-nav,
+  .restaurant-pill,
+  .auth-btn,
+  .auth-user-btn {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--border);
+    box-shadow: var(--glass-highlight);
+  }
+
+  .restaurant-pill:hover,
+  .auth-btn:hover,
+  .auth-user-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: var(--border-strong);
+  }
+
+  .nav-tab.active {
+    background: linear-gradient(135deg, #fcc867, #f0a435);
+    color: var(--accent-ink);
+    box-shadow: 0 6px 18px rgba(248, 184, 78, 0.30);
+  }
+
+  .btn-primary,
+  .install-btn,
+  .order-add-btn,
+  .cloud-strip-link {
+    background: linear-gradient(135deg, #fcc96c 0%, #f1a334 100%);
+    color: var(--accent-ink);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow: 0 8px 22px rgba(248, 184, 78, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+
+  .btn-primary:hover,
+  .install-btn:hover,
+  .order-add-btn:hover {
+    background: linear-gradient(135deg, #ffd485 0%, #f7b148 100%);
+    box-shadow: 0 10px 26px rgba(248, 184, 78, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.09);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--border);
+    box-shadow: var(--glass-highlight);
+  }
+
+  .btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: var(--border-strong);
+  }
+
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+  }
+
+  .btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.10);
+  }
+
+  /* Hero liquid glass card */
+  .hero-banner {
+    position: relative;
+    overflow: hidden;
+    background:
+      linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(94, 212, 248, 0.08) 100%);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    box-shadow: 0 22px 52px rgba(2, 6, 20, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .hero-banner::before {
+    content: "";
+    position: absolute;
+    inset: -40% auto auto -18%;
+    width: 300px;
+    height: 300px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.20), transparent 70%);
+    pointer-events: none;
+  }
+
+  .hero-banner > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hero-stats {
+    background: rgba(10, 15, 30, 0.36);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+
+  /* Glass Role Entry Cards */
+  .role-entry-btn {
+    background: rgba(255, 255, 255, 0.075);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: var(--glass-highlight);
+  }
+
+  .role-entry-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.30);
+  }
+
+  .role-entry-btn.is-owner {
+    background: linear-gradient(135deg, rgba(248, 184, 78, 0.16), rgba(255, 255, 255, 0.06));
+    border-color: rgba(248, 184, 78, 0.34);
+  }
+
+  /* Frosted Search, Diet Toggle, Sort, Category Chips */
+  .search-field,
+  .diet-toggle,
+  .sort-select,
+  .category-chip,
+  .segmented-filter,
+  .field input,
+  .field select,
+  .field textarea,
+  input[type="text"],
+  input[type="search"],
+  input[type="number"],
+  select,
+  textarea {
+    background: rgba(255, 255, 255, 0.075);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+
+  select option {
+    background: #10182c;
+    color: #f4f7ff;
+  }
+
+  .search-field:focus-within,
+  .sort-select:focus,
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(248, 184, 78, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .category-chip.active,
+  .diet-btn.active {
+    background: linear-gradient(135deg, #fcc96c, #f1a334);
+    color: var(--accent-ink);
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 6px 18px rgba(248, 184, 78, 0.26);
+  }
+
+  /* Frosted Glass Cards across Menu, Insights, Orders, Auth */
+  .menu-card,
+  .panel,
+  .kpi-card,
+  .priority-item,
+  .review-card,
+  .order-card,
+  .auth-card,
+  .auth-portal-card,
+  .welcome-empty-card,
+  .notice-banner,
+  .dish-mgr-card,
+  .rest-card,
+  .admin-approvals-panel,
+  .admin-req-card {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.105) 0%, rgba(255, 255, 255, 0.048) 100%);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: var(--shadow-card);
+  }
+
+  .auth-card.is-owner,
+  .admin-approvals-panel {
+    background: linear-gradient(145deg, rgba(248, 184, 78, 0.11) 0%, rgba(255, 255, 255, 0.05) 100%);
+    border-color: rgba(248, 184, 78, 0.30);
+  }
+
+  .auth-role-switch,
+  .auth-state-box,
+  .auth-profile-chip,
+  .auth-rest-item,
+  .aspect-row {
+    background: rgba(10, 15, 30, 0.38);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+
+  .auth-switch-btn.active {
+    background: linear-gradient(135deg, #fcc96c, #f1a334);
+    color: var(--accent-ink);
+    box-shadow: 0 6px 18px rgba(248, 184, 78, 0.28);
+  }
+
+  .menu-card:hover,
+  .order-card:hover,
+  .kpi-card:hover {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.07) 100%);
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 18px 42px rgba(2, 6, 20, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  }
+
+  .order-card.is-pending {
+    border-color: rgba(248, 184, 78, 0.42);
+    box-shadow: 0 14px 36px rgba(248, 184, 78, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .order-card.is-ready {
+    border-color: rgba(61, 213, 152, 0.44);
+    box-shadow: 0 14px 36px rgba(61, 213, 152, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  /* Glass pills over dish photography */
+  .rating-overlay,
+  .fallback-icon-ring {
+    background: rgba(10, 15, 30, 0.56);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+  }
+
+  .diet-badge {
+    background: rgba(10, 15, 30, 0.58);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .qty-stepper {
+    background: rgba(255, 255, 255, 0.09);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    box-shadow: var(--glass-highlight);
+  }
+
+  /* Floating Glass Cart Bar */
+  .cart-bar {
+    background: transparent;
+  }
+
+  .cart-bar-inner {
+    background: rgba(14, 22, 44, 0.76);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow: 0 18px 46px rgba(2, 6, 20, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  /* Glass Modal Backdrops & Sheets */
+  .modal-backdrop {
+    background: rgba(5, 9, 22, 0.56);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .modal-sheet {
+    background: linear-gradient(160deg, rgba(20, 30, 56, 0.86) 0%, rgba(12, 18, 36, 0.90) 100%);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: var(--shadow-sheet);
+  }
+
+  .modal-handle {
+    background: rgba(255, 255, 255, 0.30);
+  }
+
+  /* Frosted Floating Toast */
+  .toast {
+    background: rgba(15, 23, 45, 0.82);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 16px 40px rgba(2, 6, 20, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  /* Sleek Floating Glass Bottom Nav on Mobile */
+  .bottom-nav {
+    background: rgba(13, 20, 40, 0.72);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 -10px 32px rgba(2, 6, 20, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .bottom-tab.active {
+    color: var(--accent);
+    text-shadow: 0 0 16px rgba(248, 184, 78, 0.45);
+  }
+
+  .site-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(10, 15, 30, 0.34);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .qr-frame {
+    background: rgba(255, 255, 255, 0.94);
+    border-radius: 18px;
+    box-shadow: 0 14px 36px rgba(2, 6, 20, 0.42);
+  }
+}

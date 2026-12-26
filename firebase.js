@@ -1,5 +1,5 @@
 // ================================================================
-// RestaurantRate — Firebase Auth (Google Sign-In) & Firestore Sync
+// Food Rate — Firebase Auth (Google Sign-In) & Firestore Sync
 // Uses named Enterprise database: restaurantrate-db (Starter Tier)
 // ================================================================
 

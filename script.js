@@ -1,5 +1,5 @@
 /* ================================================================
-   RestaurantRate — Core Logic, Rating Engine & Owner Insights
+   Food Rate — Core Logic, Rating Engine & Owner Insights
    ================================================================ */
 
 import {
@@ -1067,11 +1067,11 @@ import {
     document.getElementById("headerRestaurantName").textContent = isEmpty ? "Select Restaurant" : rest.name;
     document.getElementById("heroRestaurantSubtitle").textContent = ownerMode
       ? `${rest.name} · Owner & Menu View`
-      : (isEmpty ? "RestaurantRate · Dine-in Feedback" : `${rest.name} · Private Dish Feedback`);
-    document.getElementById("insightsRestaurantName").textContent = isEmpty ? "RestaurantRate" : rest.name;
-    document.getElementById("menuMgrRestaurantName").textContent = isEmpty ? "RestaurantRate" : rest.name;
+      : (isEmpty ? "Food Rate · Dine-in Feedback" : `${rest.name} · Private Dish Feedback`);
+    document.getElementById("insightsRestaurantName").textContent = isEmpty ? "Food Rate" : rest.name;
+    document.getElementById("menuMgrRestaurantName").textContent = isEmpty ? "Food Rate" : rest.name;
     const ordersRestName = document.getElementById("ordersRestaurantName");
-    if (ordersRestName) ordersRestName.textContent = isEmpty ? "RestaurantRate" : rest.name;
+    if (ordersRestName) ordersRestName.textContent = isEmpty ? "Food Rate" : rest.name;
 
     const lead = document.getElementById("heroLeadText");
     if (lead) {
@@ -2390,7 +2390,7 @@ import {
 
   function openMyOrdersModal() {
     const rest = getActiveRestaurant();
-    document.getElementById("myOrdersRestName").textContent = rest.isEmpty ? "RestaurantRate" : rest.name;
+    document.getElementById("myOrdersRestName").textContent = rest.isEmpty ? "Food Rate" : rest.name;
     renderMyOrdersList();
     const modal = document.getElementById("myOrdersModal");
     modal.hidden = false;
@@ -2681,7 +2681,7 @@ import {
 
     document.getElementById("restaurantName").value = isEmpty ? "" : rest.name;
     document.getElementById("restaurantId").value = isEmpty ? "" : rest.id;
-    document.getElementById("qrPreviewName").textContent = isEmpty ? "RestaurantRate" : rest.name;
+    document.getElementById("qrPreviewName").textContent = isEmpty ? "Food Rate" : rest.name;
 
     const savedBlock = document.getElementById("savedRestaurantsBlock");
     const savedList = document.getElementById("savedRestaurantsList");
@@ -2818,7 +2818,7 @@ import {
           const detectedId = parseScannedRestaurantId(decodedText);
           if (!detectedId) {
             status.className = "inline-status error";
-            status.textContent = "QR code does not contain a valid RestaurantRate ID.";
+            status.textContent = "QR code does not contain a valid Food Rate ID.";
             return;
           }
           try {
@@ -2842,7 +2842,7 @@ import {
       document.getElementById("startScanner").disabled = true;
       document.getElementById("stopScanner").disabled = false;
       status.className = "inline-status";
-      status.textContent = "Camera active — point at a RestaurantRate QR code.";
+      status.textContent = "Camera active — point at a Food Rate QR code.";
     } catch (err) {
       scanner = null;
       status.className = "inline-status error";
@@ -4330,7 +4330,7 @@ import {
       const choice = await promptEvent.userChoice;
       if (choice && choice.outcome === "accepted") {
         hideInstallUi();
-        showToast("Installing RestaurantRate to your home screen!", "success");
+        showToast("Installing Food Rate to your home screen!", "success");
       } else {
         const headerBtn = document.getElementById("pwaInstallBtn");
         if (headerBtn) headerBtn.hidden = true;
@@ -4367,7 +4367,7 @@ import {
       window.addEventListener("appinstalled", () => {
         deferredInstallPrompt = null;
         hideInstallUi();
-        showToast("RestaurantRate installed! Find it on your home screen.", "success");
+        showToast("Food Rate installed! Find it on your home screen.", "success");
       });
 
       // Friendly iOS Safari hint (Safari doesn't fire beforeinstallprompt)
