@@ -47,6 +47,10 @@
           <span>Owner Insights</span>
           <span class="nav-badge" id="desktopAlertBadge" hidden>0</span>
         </button>
+        <button type="button" class="nav-tab" data-view="orders" data-owner-only hidden>
+          <span>Orders</span>
+          <span class="nav-badge" id="desktopOrdersBadge" hidden>0</span>
+        </button>
         <button type="button" class="nav-tab" data-view="menu" data-owner-only hidden>
           <span>Menu</span>
         </button>
@@ -130,6 +134,7 @@
           <p class="hero-lead" id="heroLeadText">Browse food items with ratings based on previous customers. Tap any dish to rate — written reviews and detailed feedback remain private to the restaurant owner.</p>
           <div class="hero-actions">
             <button type="button" class="btn btn-primary" id="openCustomDishBtn">+ Rate an unlisted dish</button>
+            <button type="button" class="btn btn-secondary" id="openMyOrdersBtn">My Orders <span class="inline-count-pill" id="myOrdersBadge" hidden>0</span></button>
             <button type="button" class="btn btn-secondary" data-jump-view="insights" data-owner-only hidden>View Owner Insights →</button>
           </div>
           <div class="role-entry-strip" id="heroRoleEntryStrip">
@@ -359,6 +364,30 @@
       </section>
     </section>
 
+    <!-- ======================= VIEW 2B: TABLE ORDERS (OWNER) ======================= -->
+    <section id="view-orders" class="view" aria-labelledby="ordersHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Live Kitchen Feed · <span id="ordersRestaurantName">RestaurantRate</span></p>
+          <h2 id="ordersHeading" class="page-title">Table Orders</h2>
+          <p class="page-subtitle">Incoming mobile orders from diners at their tables. Update status in real time as dishes are prepared and served.</p>
+        </div>
+        <div class="page-head-actions">
+          <div class="kpi-pill-inline"><strong id="ordersActiveCount">0</strong> active</div>
+        </div>
+      </div>
+
+      <div class="segmented-filter orders-filter-bar" role="tablist" aria-label="Filter orders by status">
+        <button type="button" class="seg-btn active" data-order-filter="active">Active</button>
+        <button type="button" class="seg-btn" data-order-filter="pending">Pending</button>
+        <button type="button" class="seg-btn" data-order-filter="preparing">Preparing</button>
+        <button type="button" class="seg-btn" data-order-filter="ready">Ready</button>
+        <button type="button" class="seg-btn" data-order-filter="done">Completed</button>
+      </div>
+
+      <div id="ordersList" class="orders-grid"></div>
+    </section>
+
     <!-- ======================= VIEW 3: MENU MANAGER ======================= -->
     <section id="view-menu" class="view" aria-labelledby="menuMgrHeading">
       <div class="page-head">
@@ -492,6 +521,10 @@
             <label class="field">
               <span>Restaurant ID *</span>
               <input id="restaurantId" type="text" required maxlength="40" placeholder="e.g. my-restaurant-01">
+            </label>
+            <label class="field">
+              <span>Table # for QR (optional)</span>
+              <input id="qrTableInput" type="text" maxlength="12" placeholder="e.g. T4 — auto-fills when diner scans">
             </label>
             <div class="btn-row">
               <button type="submit" class="btn btn-primary" id="generateQR">Save &amp; Generate QR</button>
@@ -689,6 +722,19 @@
 
   </main>
 
+  <!-- Floating Cart Bar (shows when customer adds dishes to table order) -->
+  <div id="cartBar" class="cart-bar" hidden aria-live="polite">
+    <div class="cart-bar-inner">
+      <div class="cart-bar-meta">
+        <strong id="cartBarCount">0 items</strong>
+        <span id="cartBarTotal">₹0</span>
+      </div>
+      <div class="cart-bar-actions">
+        <button type="button" class="btn btn-sm btn-primary" id="openOrderModalBtn">View Order →</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Mobile Bottom Nav -->
   <nav class="bottom-nav" aria-label="Mobile navigation">
     <button type="button" class="bottom-tab active" data-view="rate">
@@ -703,6 +749,14 @@
       </svg>
       <span>Insights</span>
       <span class="bottom-badge" id="mobileAlertBadge" hidden>0</span>
+    </button>
+    <button type="button" class="bottom-tab" data-view="orders" data-owner-only hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"></path>
+        <path d="M9 8h6M9 12h6M9 16h4"></path>
+      </svg>
+      <span>Orders</span>
+      <span class="bottom-badge" id="mobileOrdersBadge" hidden>0</span>
     </button>
     <button type="button" class="bottom-tab" data-view="menu" data-owner-only hidden>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
@@ -905,6 +959,66 @@
           <button type="button" class="btn btn-secondary" id="cancelDeleteRestBtn">Cancel</button>
           <button type="button" class="btn-danger" id="confirmDeleteRestBtn">Delete Restaurant</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= TABLE ORDER MODAL ======================= -->
+  <div class="modal-backdrop" id="orderModal" hidden aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="orderModalTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow" id="orderModalRestName">Table Order</p>
+          <h2 id="orderModalTitle">Your Order</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeOrderModal" aria-label="Close">&times;</button>
+      </div>
+      <form id="orderForm" class="modal-body">
+        <div id="orderItemsList" class="order-items-list"></div>
+
+        <div class="order-total-row">
+          <span>Order Total</span>
+          <strong id="orderTotalDisplay">₹0</strong>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Table # *</span>
+            <input id="orderTableInput" type="text" required maxlength="12" placeholder="e.g. T4">
+          </label>
+          <label class="field">
+            <span>Your Name (optional)</span>
+            <input id="orderCustomerName" type="text" maxlength="40" placeholder="e.g. Sai">
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Cooking Note (optional)</span>
+          <input id="orderNoteInput" type="text" maxlength="250" placeholder="e.g. Less spicy, no onions">
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="clearCartBtn">Clear</button>
+          <button type="submit" class="btn btn-primary" id="placeOrderBtn">Place Order</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= MY ORDERS TRACKER MODAL ======================= -->
+  <div class="modal-backdrop" id="myOrdersModal" hidden aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="myOrdersModalTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow" id="myOrdersRestName">Live Status</p>
+          <h2 id="myOrdersModalTitle">My Orders</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeMyOrdersModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="myOrdersList" class="my-orders-list"></div>
       </div>
     </div>
   </div>

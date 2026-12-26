@@ -17,6 +17,11 @@ import {
   deleteDishDoc,
   saveReview,
   deleteReviewDoc,
+  createOrder,
+  updateOrderStatus,
+  deleteOrderDoc,
+  subscribeOwnerOrders,
+  subscribeCustomerOrders,
   subscribeMyOwnerAccess,
   submitOwnerRequest,
   subscribeAdminOwnerRequests,
@@ -39,11 +44,18 @@ import {
   let unsubRestaurants = null;
   let unsubPublicMenu = null;
   let unsubActiveData = null;
+  let unsubOwnerOrders = null;
+  let unsubCustomerOrders = null;
   let unsubMyAccess = null;
   let unsubAdminApprovals = null;
   let myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
   let adminRequests = [];
   let adminApproved = [];
+  let ownerOrders = [];
+  let customerOrders = [];
+  let orderFilter = "active";
+  let cart = new Map(); // dishId -> qty
+  let qrTableParam = "";
   let activeCloudSynced = false;
   let authFallbackNeeded = false;
 
@@ -993,8 +1005,8 @@ import {
   /* =========================== NAVIGATION =========================== */
 
   function switchView(viewName) {
-    if ((viewName === "insights" || viewName === "menu") && !isCurrentUserOwner()) {
-      showToast("Only the restaurant owner can view ratings, reviews, and menu settings.", "info");
+    if ((viewName === "insights" || viewName === "menu" || viewName === "orders") && !isCurrentUserOwner()) {
+      showToast("Only the restaurant owner can view ratings, orders, and menu settings.", "info");
       viewName = "owner-auth";
     }
     activeView = viewName;
@@ -1007,10 +1019,30 @@ import {
       btn.classList.toggle("active", isMatch);
     });
     if (viewName === "insights") renderInsights();
+    if (viewName === "orders") renderOrdersView();
     if (viewName === "menu") renderMenuManager();
     if (viewName === "qr") renderQrView();
     if (viewName === "owner-auth" || viewName === "customer-auth") renderAuthPages();
+    renderCartBar();
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function updateOrderBadges() {
+    const ownerMode = isCurrentUserOwner();
+    const pendingCount = ownerMode ? ownerOrders.filter(o => o.status === "pending").length : 0;
+    ["desktopOrdersBadge", "mobileOrdersBadge"].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = String(pendingCount);
+      el.hidden = pendingCount === 0;
+    });
+
+    const myActive = customerOrders.filter(o => o.status === "pending" || o.status === "preparing" || o.status === "ready").length;
+    const myBadge = document.getElementById("myOrdersBadge");
+    if (myBadge) {
+      myBadge.textContent = String(myActive);
+      myBadge.hidden = myActive === 0;
+    }
   }
 
   /* =========================== RENDER: HEADER & BADGES =========================== */
@@ -1038,15 +1070,19 @@ import {
       : (isEmpty ? "RestaurantRate · Dine-in Feedback" : `${rest.name} · Private Dish Feedback`);
     document.getElementById("insightsRestaurantName").textContent = isEmpty ? "RestaurantRate" : rest.name;
     document.getElementById("menuMgrRestaurantName").textContent = isEmpty ? "RestaurantRate" : rest.name;
+    const ordersRestName = document.getElementById("ordersRestaurantName");
+    if (ordersRestName) ordersRestName.textContent = isEmpty ? "RestaurantRate" : rest.name;
 
     const lead = document.getElementById("heroLeadText");
     if (lead) {
       lead.textContent = ownerMode
-        ? "Manage your menu and review private customer feedback and improvement insights in Owner Insights."
-        : "Browse dishes with live ratings from previous customers. Tap any dish to rate — written reviews and detailed feedback remain private to the restaurant owner.";
+        ? "Manage your menu, live table orders, and private customer reviews and insights."
+        : "Order food straight from your table and see ratings from previous customers. Written feedback remains private to the restaurant owner.";
     }
     const roleStrip = document.getElementById("heroRoleEntryStrip");
     if (roleStrip) roleStrip.hidden = ownerMode;
+
+    updateOrderBadges();
 
     if (!ownerMode) {
       ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
@@ -1054,7 +1090,7 @@ import {
         badge.textContent = "0";
         badge.hidden = true;
       });
-      if (activeView === "insights" || activeView === "menu") {
+      if (activeView === "insights" || activeView === "menu" || activeView === "orders") {
         switchView("rate");
       }
       return;
@@ -1228,9 +1264,20 @@ import {
               </div>
               <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${escapeHtml(ctaLabel)}</button>
             </div>
+            <div class="card-order-row">
+              <span class="order-row-hint">${cart.get(food.id) ? `In your order` : `Order from table`}</span>
+              ${cart.get(food.id)
+                ? `<div class="qty-stepper" aria-label="Quantity for ${escapeHtml(food.name)}">
+                    <button type="button" data-cart-dec="${escapeHtml(food.id)}" aria-label="Decrease quantity">−</button>
+                    <span>${cart.get(food.id)}</span>
+                    <button type="button" data-cart-inc="${escapeHtml(food.id)}" aria-label="Increase quantity">+</button>
+                  </div>`
+                : `<button type="button" class="order-add-btn" data-cart-add="${escapeHtml(food.id)}">+ Add</button>`}
+            </div>
           </div>
         </article>`;
     }).join("");
+    renderCartBar();
   }
 
   /* =========================== RATING MODAL =========================== */
@@ -2125,11 +2172,381 @@ import {
     renderHeaderAndBadges();
   }
 
+  /* =========================== TABLE ORDERING & KITCHEN =========================== */
+
+  function getCartItems() {
+    const rest = getActiveRestaurant();
+    if (rest.isEmpty || !Array.isArray(rest.foods)) return [];
+    const foodMap = new Map(rest.foods.map(f => [f.id, f]));
+    const items = [];
+    for (const [dishId, qty] of cart.entries()) {
+      const f = foodMap.get(dishId);
+      if (!f || qty <= 0) continue;
+      items.push({
+        dishId: f.id,
+        name: f.name,
+        price: Number(f.price) || 0,
+        qty,
+        diet: f.diet === "non-veg" ? "non-veg" : "veg"
+      });
+    }
+    return items;
+  }
+
+  function addToCart(dishId) {
+    const rest = getActiveRestaurant();
+    if (rest.isEmpty) return;
+    if (!cart.has(dishId) && cart.size >= 15) {
+      showToast("You can add up to 15 different dishes per order.", "info");
+      return;
+    }
+    const next = Math.min(20, (cart.get(dishId) || 0) + 1);
+    cart.set(dishId, next);
+    renderMenu();
+  }
+
+  function updateCartQty(dishId, delta) {
+    const cur = cart.get(dishId) || 0;
+    const next = Math.min(20, cur + delta);
+    if (next <= 0) {
+      cart.delete(dishId);
+    } else {
+      cart.set(dishId, next);
+    }
+    renderMenu();
+    if (!document.getElementById("orderModal").hidden) {
+      renderOrderModalItems();
+      if (getCartItems().length === 0) closeOrderModal();
+    }
+  }
+
+  function clearCart() {
+    cart.clear();
+    renderMenu();
+    renderCartBar();
+  }
+
+  function renderCartBar() {
+    const bar = document.getElementById("cartBar");
+    if (!bar) return;
+    const rest = getActiveRestaurant();
+    const items = getCartItems();
+    const show = !rest.isEmpty && items.length > 0 && (activeView === "rate");
+    bar.hidden = !show;
+    if (!show) return;
+    const qtyTotal = items.reduce((s, it) => s + it.qty, 0);
+    const priceTotal = items.reduce((s, it) => s + it.price * it.qty, 0);
+    document.getElementById("cartBarCount").textContent = `${qtyTotal} item${qtyTotal === 1 ? "" : "s"}`;
+    document.getElementById("cartBarTotal").textContent = `₹${priceTotal}`;
+  }
+
+  function renderOrderModalItems() {
+    const listEl = document.getElementById("orderItemsList");
+    const totalEl = document.getElementById("orderTotalDisplay");
+    const btn = document.getElementById("placeOrderBtn");
+    const items = getCartItems();
+    if (!items.length) {
+      listEl.innerHTML = `<div class="empty-state"><strong>Your order is empty</strong>Add dishes from the menu to order from your table.</div>`;
+      totalEl.textContent = "₹0";
+      btn.disabled = true;
+      btn.textContent = "Place Order";
+      return;
+    }
+    const total = items.reduce((s, it) => s + it.price * it.qty, 0);
+    listEl.innerHTML = items.map(it => `
+      <div class="order-line-item">
+        <div class="order-line-meta">
+          <div class="order-line-name">${escapeHtml(it.name)}</div>
+          <div class="order-line-price">₹${it.price} × ${it.qty} = ₹${it.price * it.qty}</div>
+        </div>
+        <div class="qty-stepper">
+          <button type="button" data-cart-dec="${escapeHtml(it.dishId)}" aria-label="Decrease ${escapeHtml(it.name)}">−</button>
+          <span>${it.qty}</span>
+          <button type="button" data-cart-inc="${escapeHtml(it.dishId)}" aria-label="Increase ${escapeHtml(it.name)}">+</button>
+        </div>
+      </div>
+    `).join("");
+    totalEl.textContent = `₹${total}`;
+    btn.disabled = false;
+    btn.textContent = `Place Order · ₹${total}`;
+  }
+
+  function openOrderModal() {
+    const rest = getActiveRestaurant();
+    if (rest.isEmpty) {
+      showToast("Please scan a restaurant QR code first.", "info");
+      return;
+    }
+    document.getElementById("orderModalRestName").textContent = rest.name;
+    const tblInput = document.getElementById("orderTableInput");
+    if (!tblInput.value) {
+      tblInput.value = qrTableParam || state.reviewerPrefs?.table || "";
+    }
+    const nameInput = document.getElementById("orderCustomerName");
+    if (!nameInput.value) {
+      nameInput.value = state.reviewerPrefs?.name || (currentUser?.displayName && !currentUser.displayName.includes("@") ? currentUser.displayName : "");
+    }
+    renderOrderModalItems();
+    const modal = document.getElementById("orderModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeOrderModal() {
+    const modal = document.getElementById("orderModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+  }
+
+  async function handleOrderSubmit(e) {
+    e.preventDefault();
+    const rest = getActiveRestaurant();
+    const items = getCartItems();
+    const table = document.getElementById("orderTableInput").value.trim();
+    const customerName = document.getElementById("orderCustomerName").value.trim();
+    const note = document.getElementById("orderNoteInput").value.trim();
+
+    if (rest.isEmpty || !rest.id) {
+      showToast("Please scan a restaurant QR code first.", "error");
+      return;
+    }
+    if (!items.length) {
+      showToast("Add at least one dish to your order.", "error");
+      return;
+    }
+    if (!table) {
+      showToast("Please enter your table number.", "error");
+      document.getElementById("orderTableInput").focus();
+      return;
+    }
+
+    let actingUser = currentUser;
+    if (!actingUser) {
+      try {
+        authFallbackNeeded = false;
+        actingUser = await signInWithGoogle();
+        if (!actingUser) {
+          showToast("Please sign in with Google to place your table order.", "error");
+          return;
+        }
+      } catch (err) {
+        const code = err?.code || "";
+        if (isEmbeddedFrame() || code === "auth/popup-blocked" || code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || code === "auth/unauthorized-domain") {
+          authFallbackNeeded = true;
+          renderCloudStrip();
+        }
+        showToast("Please sign in with Google to send your order to the kitchen.", "error");
+        return;
+      }
+    }
+
+    const btn = document.getElementById("placeOrderBtn");
+    btn.disabled = true;
+    btn.textContent = "Sending to Kitchen...";
+
+    try {
+      await createOrder({
+        restaurantId: rest.id,
+        table,
+        customerName,
+        note,
+        items
+      });
+      state.reviewerPrefs = {
+        name: customerName || state.reviewerPrefs?.name || "",
+        table
+      };
+      saveState();
+      clearCart();
+      document.getElementById("orderNoteInput").value = "";
+      closeOrderModal();
+      showToast(
+        `Order sent to ${rest.name} kitchen for Table ${table}!`,
+        "success",
+        "Track Order",
+        () => openMyOrdersModal()
+      );
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || "Could not place order right now. Please try again.", "error");
+    } finally {
+      btn.disabled = false;
+      renderOrderModalItems();
+    }
+  }
+
+  function orderStatusLabel(status) {
+    switch (status) {
+      case "pending": return "Pending";
+      case "preparing": return "Preparing";
+      case "ready": return "Ready to Serve";
+      case "served": return "Served";
+      case "cancelled": return "Cancelled";
+      default: return "Pending";
+    }
+  }
+
+  function openMyOrdersModal() {
+    const rest = getActiveRestaurant();
+    document.getElementById("myOrdersRestName").textContent = rest.isEmpty ? "RestaurantRate" : rest.name;
+    renderMyOrdersList();
+    const modal = document.getElementById("myOrdersModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeMyOrdersModal() {
+    const modal = document.getElementById("myOrdersModal");
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+  }
+
+  function renderMyOrdersList() {
+    const el = document.getElementById("myOrdersList");
+    if (!el) return;
+    if (!currentUser) {
+      el.innerHTML = `<div class="empty-state"><strong>Sign in to track orders</strong>Place an order from your table using Google Sign-In to see live kitchen status updates.</div>`;
+      return;
+    }
+    if (!customerOrders.length) {
+      el.innerHTML = `<div class="empty-state"><strong>No orders yet</strong>Add dishes using "+ Add" on the menu to order from your table.</div>`;
+      return;
+    }
+    const rest = getActiveRestaurant();
+    const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
+    el.innerHTML = customerOrders.map(o => {
+      const items = Array.isArray(o.items) ? o.items : [];
+      let hasUnverified = false;
+      const renderedItems = items.map(it => {
+        const qty = Number(it.qty) || 1;
+        const dish = foodMap.get(it.dishId);
+        if (!dish) {
+          hasUnverified = true;
+          return `<li><span><strong>${qty}×</strong> ${escapeHtml(it.name)} <em style="color:var(--warn);font-size:11px;">(removed/unverified)</em></span><span>₹${(Number(it.price) || 0) * qty}</span></li>`;
+        }
+        return `<li><span><strong>${qty}×</strong> ${escapeHtml(dish.name)}</span><span>₹${(Number(dish.price) || 0) * qty}</span></li>`;
+      }).join("");
+      const computedTotal = items.reduce((s, it) => {
+        const dish = foodMap.get(it.dishId);
+        const unit = dish ? (Number(dish.price) || 0) : (Number(it.price) || 0);
+        return s + unit * (Number(it.qty) || 1);
+      }, 0);
+      return `
+        <article class="order-card is-${escapeHtml(o.status || "pending")}">
+          <div class="order-card-head">
+            <div>
+              <span class="order-table-badge">Table ${escapeHtml(o.table)}</span>
+              <div class="order-card-sub">${escapeHtml(formatRelativeTime(o.createdAt))}</div>
+            </div>
+            <span class="order-status-pill is-${escapeHtml(o.status || "pending")}">${escapeHtml(orderStatusLabel(o.status))}</span>
+          </div>
+          <ul class="order-items-ul">${renderedItems}</ul>
+          ${hasUnverified ? `<div class="order-note-box">Some items are no longer on the current menu — confirm total with staff.</div>` : ""}
+          ${o.note ? `<div class="order-note-box">Note: ${escapeHtml(o.note)}</div>` : ""}
+          <div class="order-card-foot">
+            <span class="order-card-total">Total: ₹${computedTotal}</span>
+            ${o.status === "pending" ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  function renderOrdersView() {
+    const container = document.getElementById("ordersList");
+    const activeCountEl = document.getElementById("ordersActiveCount");
+    if (!container) return;
+
+    const rest = getActiveRestaurant();
+    const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
+    const activeOrders = ownerOrders.filter(o => o.status === "pending" || o.status === "preparing" || o.status === "ready");
+    if (activeCountEl) activeCountEl.textContent = String(activeOrders.length);
+
+    let list = [...ownerOrders];
+    if (orderFilter === "active") {
+      list = activeOrders;
+    } else if (orderFilter === "done") {
+      list = list.filter(o => o.status === "served" || o.status === "cancelled");
+    } else {
+      list = list.filter(o => o.status === orderFilter);
+    }
+
+    document.querySelectorAll("[data-order-filter]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.orderFilter === orderFilter);
+    });
+
+    if (!list.length) {
+      container.innerHTML = `<div class="empty-state"><strong>No ${escapeHtml(orderFilter === "active" ? "active" : orderFilter)} orders</strong>When diners order from their table using your QR code, orders appear here instantly.</div>`;
+      return;
+    }
+
+    container.innerHTML = list.map(o => {
+      const items = Array.isArray(o.items) ? o.items : [];
+      // Recompute item names & totals from authoritative menu dishes to prevent spoofed order tickets
+      let hasUnverified = false;
+      let verifiedTotal = 0;
+      const itemsHtml = items.map(it => {
+        const qty = Number(it.qty) || 1;
+        const dish = foodMap.get(it.dishId);
+        if (dish) {
+          const lineTotal = (Number(dish.price) || 0) * qty;
+          verifiedTotal += lineTotal;
+          return `<li><span><strong>${qty}×</strong> ${escapeHtml(dish.name)}</span><span>₹${lineTotal}</span></li>`;
+        }
+        hasUnverified = true;
+        return `<li><span><strong>${qty}×</strong> ${escapeHtml(it.name)} <em style="color:var(--warn);font-size:11px;">(unverified — check price)</em></span><span>?</span></li>`;
+      }).join("");
+      const customerLabel = o.customerName ? ` · ${escapeHtml(o.customerName)}` : "";
+      let actions = "";
+      if (o.status === "pending") {
+        actions = `
+          <button type="button" class="btn btn-sm btn-primary" data-order-status="${escapeHtml(o.id)}" data-next-status="preparing">Accept &amp; Prepare</button>
+          <button type="button" class="btn-danger-ghost" data-order-status="${escapeHtml(o.id)}" data-next-status="cancelled">Cancel</button>`;
+      } else if (o.status === "preparing") {
+        actions = `
+          <button type="button" class="btn btn-sm btn-primary" data-order-status="${escapeHtml(o.id)}" data-next-status="ready">Mark Ready</button>
+          <button type="button" class="btn-danger-ghost" data-order-status="${escapeHtml(o.id)}" data-next-status="cancelled">Cancel</button>`;
+      } else if (o.status === "ready") {
+        actions = `<button type="button" class="btn btn-sm btn-primary" data-order-status="${escapeHtml(o.id)}" data-next-status="served">Mark Served</button>`;
+      } else {
+        actions = `<button type="button" class="btn-danger-ghost" data-delete-order="${escapeHtml(o.id)}">Remove</button>`;
+      }
+
+      return `
+        <article class="order-card is-${escapeHtml(o.status || "pending")}">
+          <div class="order-card-head">
+            <div>
+              <span class="order-table-badge">Table ${escapeHtml(o.table)}</span>
+              <div class="order-card-sub">${escapeHtml(formatRelativeTime(o.createdAt))}${customerLabel}</div>
+            </div>
+            <span class="order-status-pill is-${escapeHtml(o.status || "pending")}">${escapeHtml(orderStatusLabel(o.status))}</span>
+          </div>
+          <ul class="order-items-ul">${itemsHtml}</ul>
+          ${hasUnverified ? `<div class="order-note-box">Unverified/removed dish detected — confirm item &amp; price before preparing.</div>` : ""}
+          ${o.note ? `<div class="order-note-box">Note: ${escapeHtml(o.note)}</div>` : ""}
+          <div class="order-card-foot">
+            <span class="order-card-total">${hasUnverified ? `₹${verifiedTotal}+` : `₹${verifiedTotal}`}</span>
+            <div class="order-card-actions">${actions}</div>
+          </div>
+        </article>`;
+    }).join("");
+  }
+
   /* =========================== QR CODE & SCANNER =========================== */
 
   function buildRestaurantLink(restId) {
     const url = new URL(window.location.href);
     url.searchParams.set("restaurant", restId);
+    const tblEl = document.getElementById("qrTableInput");
+    const tbl = tblEl ? tblEl.value.trim() : "";
+    if (tbl) {
+      url.searchParams.set("table", tbl);
+    } else {
+      url.searchParams.delete("table");
+    }
     url.hash = "";
     return url.href;
   }
@@ -2333,6 +2750,11 @@ import {
   function switchOrCreateRestaurant(id, optionalName = "", blankMenu = true) {
     const cleanId = slugify(id);
     if (!cleanId) return;
+    if (state.activeRestaurantId !== cleanId) {
+      cart.clear();
+      ownerOrders = [];
+      customerOrders = [];
+    }
     if (!state.restaurants[cleanId]) {
       state.restaurants[cleanId] = {
         id: cleanId,
@@ -2399,6 +2821,14 @@ import {
             status.textContent = "QR code does not contain a valid RestaurantRate ID.";
             return;
           }
+          try {
+            const parsedUrl = new URL(String(decodedText || "").trim());
+            const scannedTbl = (parsedUrl.searchParams.get("table") || "").trim().slice(0, 12);
+            if (scannedTbl) {
+              qrTableParam = scannedTbl;
+              state.reviewerPrefs = { ...(state.reviewerPrefs || {}), table: scannedTbl };
+            }
+          } catch (_) {}
           switchOrCreateRestaurant(detectedId);
           attachActiveCloudListener();
           renderCloudStrip();
@@ -2730,6 +3160,103 @@ import {
         if (!document.getElementById("customDishModal").hidden) closeCustomDishModal();
         if (!document.getElementById("editRestaurantModal").hidden) closeEditRestaurantModal();
         if (!document.getElementById("deleteRestaurantModal").hidden) closeDeleteRestaurantModal();
+        if (!document.getElementById("orderModal").hidden) closeOrderModal();
+        if (!document.getElementById("myOrdersModal").hidden) closeMyOrdersModal();
+      }
+    });
+
+    // Table Ordering & My Orders modals
+    document.getElementById("openOrderModalBtn").addEventListener("click", openOrderModal);
+    document.getElementById("closeOrderModal").addEventListener("click", closeOrderModal);
+    document.getElementById("orderModal").addEventListener("click", e => {
+      if (e.target.id === "orderModal") closeOrderModal();
+    });
+    document.getElementById("clearCartBtn").addEventListener("click", () => {
+      clearCart();
+      closeOrderModal();
+    });
+    document.getElementById("orderForm").addEventListener("submit", handleOrderSubmit);
+
+    document.getElementById("openMyOrdersBtn").addEventListener("click", openMyOrdersModal);
+    document.getElementById("closeMyOrdersModal").addEventListener("click", closeMyOrdersModal);
+    document.getElementById("myOrdersModal").addEventListener("click", e => {
+      if (e.target.id === "myOrdersModal") closeMyOrdersModal();
+    });
+
+    const qrTableEl = document.getElementById("qrTableInput");
+    if (qrTableEl) {
+      qrTableEl.addEventListener("input", () => {
+        const rest = getActiveRestaurant();
+        if (!rest.isEmpty && rest.id) generateQrFor(rest.id, rest.name, false);
+      });
+    }
+
+    document.addEventListener("click", async e => {
+      const addBtn = e.target.closest("[data-cart-add]");
+      if (addBtn) {
+        addToCart(addBtn.dataset.cartAdd);
+        return;
+      }
+      const incBtn = e.target.closest("[data-cart-inc]");
+      if (incBtn) {
+        updateCartQty(incBtn.dataset.cartInc, 1);
+        return;
+      }
+      const decBtn = e.target.closest("[data-cart-dec]");
+      if (decBtn) {
+        updateCartQty(decBtn.dataset.cartDec, -1);
+        return;
+      }
+      const filterBtn = e.target.closest("[data-order-filter]");
+      if (filterBtn) {
+        orderFilter = filterBtn.dataset.orderFilter;
+        renderOrdersView();
+        return;
+      }
+      const statusBtn = e.target.closest("[data-order-status]");
+      if (statusBtn) {
+        const orderId = statusBtn.dataset.orderStatus;
+        const nextStatus = statusBtn.dataset.nextStatus;
+        statusBtn.disabled = true;
+        try {
+          await updateOrderStatus(orderId, nextStatus);
+          showToast(`Order marked ${orderStatusLabel(nextStatus)}.`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not update order status.", "error");
+        } finally {
+          statusBtn.disabled = false;
+        }
+        return;
+      }
+      const cancelOrderBtn = e.target.closest("[data-cancel-order]");
+      if (cancelOrderBtn) {
+        const orderId = cancelOrderBtn.dataset.cancelOrder;
+        cancelOrderBtn.disabled = true;
+        try {
+          await updateOrderStatus(orderId, "cancelled");
+          showToast("Order cancelled.");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not cancel order — it may already be preparing.", "error");
+        } finally {
+          cancelOrderBtn.disabled = false;
+        }
+        return;
+      }
+      const delOrderBtn = e.target.closest("[data-delete-order]");
+      if (delOrderBtn) {
+        const orderId = delOrderBtn.dataset.deleteOrder;
+        delOrderBtn.disabled = true;
+        try {
+          await deleteOrderDoc(orderId);
+          showToast("Order removed.");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not remove order.", "error");
+        } finally {
+          delOrderBtn.disabled = false;
+        }
       }
     });
 
@@ -2835,7 +3362,7 @@ import {
         renderCloudStrip();
         if (activeView === "menu") renderMenuManager();
         if (activeView === "insights") renderInsights();
-        showToast(`Deleted "${deletedName}" and its dishes & reviews.`, "success");
+        showToast(`Deleted "${deletedName}" and its dishes, reviews & orders.`, "success");
       } catch (err) {
         console.error(err);
         btn.disabled = false;
@@ -3018,6 +3545,9 @@ import {
         myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
         adminRequests = [];
         adminApproved = [];
+        ownerOrders = [];
+        customerOrders = [];
+        cart.clear();
         const params = new URLSearchParams(window.location.search);
         if (!params.get("restaurant")) {
           state = createInitialState();
@@ -3505,8 +4035,20 @@ import {
     );
   }
 
+  function stopOrderListeners() {
+    if (unsubOwnerOrders) {
+      unsubOwnerOrders();
+      unsubOwnerOrders = null;
+    }
+    if (unsubCustomerOrders) {
+      unsubCustomerOrders();
+      unsubCustomerOrders = null;
+    }
+  }
+
   function attachActiveCloudListener() {
     stopPublicMenuListener();
+    stopOrderListeners();
     if (unsubActiveData) {
       unsubActiveData();
       unsubActiveData = null;
@@ -3517,18 +4059,65 @@ import {
     if (!restId) return;
 
     if (!currentUser) {
+      ownerOrders = [];
+      customerOrders = [];
+      updateOrderBadges();
       attachPublicMenuListener();
       return;
     }
 
+    // Customer's own orders for this restaurant (strictly scoped to customerId == currentUser.uid)
+    unsubCustomerOrders = subscribeCustomerOrders(
+      restId,
+      currentUser,
+      list => {
+        customerOrders = list;
+        updateOrderBadges();
+        if (!document.getElementById("myOrdersModal").hidden) renderMyOrdersList();
+      },
+      err => {
+        console.warn("Customer orders listener warning:", err?.code || err);
+      }
+    );
+
     const cloudRest = cloudRestaurants[restId];
     if (!cloudRest) {
+      ownerOrders = [];
+      updateOrderBadges();
       attachPublicMenuListener();
       return;
     }
 
     activeCloudSynced = true;
     const isOwner = cloudRest.ownerId === currentUser.uid;
+
+    if (isOwner) {
+      let ordersInitialized = false;
+      let knownPendingIds = new Set();
+      unsubOwnerOrders = subscribeOwnerOrders(
+        restId,
+        currentUser,
+        list => {
+          const pendingNow = list.filter(o => o.status === "pending");
+          if (ordersInitialized) {
+            const newOrder = pendingNow.find(o => !knownPendingIds.has(o.id));
+            if (newOrder) {
+              showToast(`New order from Table ${newOrder.table}!`, "success", "View Orders", () => switchView("orders"));
+            }
+          }
+          knownPendingIds = new Set(pendingNow.map(o => o.id));
+          ordersInitialized = true;
+          ownerOrders = list;
+          updateOrderBadges();
+          if (activeView === "orders") renderOrdersView();
+        },
+        err => {
+          console.warn("Owner orders listener warning:", err?.code || err);
+        }
+      );
+    } else {
+      ownerOrders = [];
+    }
 
     unsubActiveData = subscribeRestaurantData(
       restId,
@@ -3554,6 +4143,7 @@ import {
         renderMenu();
         renderCloudStrip();
         if (isCurrentUserOwner() && activeView === "insights") renderInsights();
+        if (isCurrentUserOwner() && activeView === "orders") renderOrdersView();
         if (isCurrentUserOwner() && activeView === "menu") renderMenuManager();
       },
       reviews => {
@@ -3590,6 +4180,7 @@ import {
         unsubActiveData();
         unsubActiveData = null;
       }
+      stopOrderListeners();
       if (unsubMyAccess) {
         unsubMyAccess();
         unsubMyAccess = null;
@@ -3603,6 +4194,8 @@ import {
       myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
       adminRequests = [];
       adminApproved = [];
+      ownerOrders = [];
+      customerOrders = [];
       activeCloudSynced = false;
 
       renderAuthButton();
@@ -3684,8 +4277,8 @@ import {
           if (resolvedId) {
             if (cloudRestaurants[resolvedId]) {
               if (!unsubActiveData) attachActiveCloudListener();
-            } else if (!unsubPublicMenu) {
-              attachPublicMenuListener();
+            } else if (!unsubPublicMenu || !unsubCustomerOrders) {
+              attachActiveCloudListener();
             }
           }
 
@@ -3843,6 +4436,12 @@ import {
   function init() {
     const params = new URLSearchParams(window.location.search);
     const paramRestId = params.get("restaurant");
+    const paramTable = (params.get("table") || "").trim().slice(0, 12);
+    if (paramTable) {
+      qrTableParam = paramTable;
+      state.reviewerPrefs = { ...(state.reviewerPrefs || {}), table: paramTable };
+      saveState();
+    }
     if (paramRestId) {
       const cleanId = slugify(paramRestId);
       if (cleanId && !state.restaurants[cleanId]) {

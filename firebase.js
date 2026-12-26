@@ -380,12 +380,12 @@ export async function deleteRestaurantCascade(restaurantId) {
   try {
     const restRef = doc(db, "restaurants", restaurantId);
     const restSnap = await getDoc(restRef);
-    if (!restSnap.exists()) return { deletedDishes: 0, deletedReviews: 0 };
+    if (!restSnap.exists()) return { deletedDishes: 0, deletedReviews: 0, deletedOrders: 0 };
     if (restSnap.data()?.ownerId !== user.uid) {
       throw new Error("Only the restaurant owner can delete this restaurant.");
     }
 
-    const [dishSnap, revSnap] = await Promise.all([
+    const [dishSnap, revSnap, orderSnap] = await Promise.all([
       getDocs(query(
         collection(db, "dishes"),
         where("restaurantId", "==", restaurantId),
@@ -393,6 +393,11 @@ export async function deleteRestaurantCascade(restaurantId) {
       )),
       getDocs(query(
         collection(db, "reviews"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", user.uid)
+      )),
+      getDocs(query(
+        collection(db, "orders"),
         where("restaurantId", "==", restaurantId),
         where("restaurantOwnerId", "==", user.uid)
       ))
@@ -404,11 +409,15 @@ export async function deleteRestaurantCascade(restaurantId) {
     if (!revSnap.empty) {
       await commitInChunks(revSnap.docs.map(r => batch => batch.delete(r.ref)), 450);
     }
+    if (!orderSnap.empty) {
+      await commitInChunks(orderSnap.docs.map(o => batch => batch.delete(o.ref)), 450);
+    }
     await deleteDoc(restRef);
 
     return {
       deletedDishes: dishSnap.size,
-      deletedReviews: revSnap.size
+      deletedReviews: revSnap.size,
+      deletedOrders: orderSnap.size
     };
   } catch (err) {
     if (err?.message?.includes("Only the restaurant owner")) throw err;
@@ -839,6 +848,165 @@ export async function revokeApprovedOwner(userId, hasRequestDoc = false) {
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `approvedOwners/${userId}`);
   }
+}
+
+/* ==================== TABLE ORDERS ==================== */
+
+export const ALLOWED_ORDER_STATUSES = [
+  "pending",
+  "preparing",
+  "ready",
+  "served",
+  "cancelled"
+];
+
+export async function createOrder({ restaurantId, table, customerName = "", note = "", items = [] }) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const cleanTable = String(table || "").replace(/[\r\n]+/g, " ").trim().slice(0, 12);
+  if (!restaurantId || !cleanTable) throw new Error("Please enter your table number.");
+  if (!Array.isArray(items) || items.length < 1 || items.length > 15) {
+    throw new Error("Order must contain between 1 and 15 dishes.");
+  }
+
+  const cleanItems = items.map(it => {
+    const qty = Math.max(1, Math.min(20, Math.round(Number(it.qty) || 1)));
+    const price = Math.max(0, Math.min(50000, Number(it.price) || 0));
+    const name = String(it.name || "Dish").replace(/[\r\n]+/g, " ").trim().slice(0, 60) || "Dish";
+    const dishId = String(it.dishId || "").trim().slice(0, 60);
+    return {
+      dishId,
+      name,
+      price,
+      qty,
+      diet: it.diet === "non-veg" ? "non-veg" : "veg"
+    };
+  });
+  const total = Math.round(cleanItems.reduce((sum, it) => sum + it.price * it.qty, 0) * 100) / 100;
+
+  const orderRef = doc(collection(db, "orders"));
+  const orderId = orderRef.id;
+
+  try {
+    const restSnap = await getDoc(doc(db, "restaurants", restaurantId));
+    if (!restSnap.exists()) throw new Error("Restaurant not found in cloud database.");
+    const rest = restSnap.data();
+
+    const safeDisplay = user.displayName && !user.displayName.includes("@") ? user.displayName : "";
+    const rawCustomer = String(customerName || safeDisplay).replace(/[\r\n]+/g, " ").trim().slice(0, 40);
+    const safeCustomer = rawCustomer.includes("@") ? "" : rawCustomer;
+
+    const payload = {
+      id: orderId,
+      restaurantId,
+      restaurantOwnerId: rest.ownerId,
+      customerId: user.uid,
+      customerName: safeCustomer,
+      table: cleanTable,
+      note: String(note || "").trim().slice(0, 250),
+      items: cleanItems,
+      total,
+      status: "pending",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+
+    await setDoc(orderRef, payload);
+    return { ...payload, createdAt: Date.now(), updatedAt: Date.now() };
+  } catch (err) {
+    if (
+      err?.message?.includes("not found") ||
+      err?.message?.includes("table number") ||
+      err?.message?.includes("between 1 and 15")
+    ) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.CREATE, `orders/${orderId}`);
+  }
+}
+
+export async function updateOrderStatus(orderId, status) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  if (!ALLOWED_ORDER_STATUSES.includes(status)) throw new Error("Invalid order status");
+  try {
+    await updateDoc(doc(db, "orders", orderId), {
+      status,
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
+export async function deleteOrderDoc(orderId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  try {
+    await deleteDoc(doc(db, "orders", orderId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `orders/${orderId}`);
+  }
+}
+
+export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError) {
+  if (!restaurantId || !user) return () => {};
+  const q = query(
+    collection(db, "orders"),
+    where("restaurantId", "==", restaurantId),
+    where("restaurantOwnerId", "==", user.uid)
+  );
+  return onSnapshot(
+    q,
+    snap => {
+      const list = snap.docs
+        .map(d => {
+          const data = d.data();
+          return {
+            ...data,
+            id: d.id,
+            createdAt: toMillis(data.createdAt),
+            updatedAt: toMillis(data.updatedAt)
+          };
+        })
+        .sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(list);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, `orders:${restaurantId}`);
+      if (onError) onError(err);
+    }
+  );
+}
+
+export function subscribeCustomerOrders(restaurantId, user, onUpdate, onError) {
+  if (!restaurantId || !user) return () => {};
+  const q = query(
+    collection(db, "orders"),
+    where("restaurantId", "==", restaurantId),
+    where("customerId", "==", user.uid)
+  );
+  return onSnapshot(
+    q,
+    snap => {
+      const list = snap.docs
+        .map(d => {
+          const data = d.data();
+          return {
+            ...data,
+            id: d.id,
+            createdAt: toMillis(data.createdAt),
+            updatedAt: toMillis(data.updatedAt)
+          };
+        })
+        .sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(list);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, `orders:customer:${restaurantId}`);
+      if (onError) onError(err);
+    }
+  );
 }
 
 /* ==================== REALTIME LISTENERS ==================== */

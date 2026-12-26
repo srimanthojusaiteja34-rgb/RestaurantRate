@@ -62,12 +62,27 @@ rules_version = '2';
 //     - approvedBy: string (required, immutable, == admin UID)
 //     - approvedAt: timestamp (required, immutable, == request.time on create)
 //
+//   Collection orders/{orderId} (ID: 1..60 chars, table food orders)
+//     - id: string (required, immutable, == orderId, 1..60 chars)
+//     - restaurantId: string (required, immutable, valid slug, exists in restaurants)
+//     - restaurantOwnerId: string (required, immutable, == parent restaurant ownerId)
+//     - customerId: string (required, immutable, == request.auth.uid on create)
+//     - customerName: string (required, 0..40 chars, no '@' or newlines)
+//     - table: string (required, 1..12 chars, single-line non-whitespace)
+//     - note: string (required, 0..250 chars, single-line without CR/LF)
+//     - items: list (required, 1..15 maps of {dishId, name, price, qty, diet})
+//     - total: number (required, 0..15000000)
+//     - status: string (required, enum: pending|preparing|ready|served|cancelled; must be 'pending' on create)
+//     - createdAt: timestamp (required, immutable, == request.time on create)
+//     - updatedAt: timestamp (required, == request.time on create/update)
+//
 // Access Matrix:
 //   restaurants: get: public QR menu (isPublic == true) OR owner ONLY; list: owner ONLY (no cross-account enumeration!); create: admin OR approvedOwner (ownerId == uid); update: owner ONLY (requires isApprovedOwner() when flipping isPublic false -> true); delete: owner ONLY. (Even admin cannot read another owner's private restaurants/dishes/reviews.)
 //   ownerRequests: get: applicant OR admin; list: admin ONLY; create: applicant (status == 'pending', email == auth token email, email_verified == true); update: admin (approve/reject) OR applicant (resubmit pending/rejected -> pending); delete: admin OR applicant (pending only).
 //   approvedOwners: get: owner OR admin; list: admin ONLY; create/delete: admin ONLY; update: denied.
 //   dishes: get: public menu dish (both dish AND parent restaurant isPublic == true) OR restaurantOwner OR diner creator (for unlisted dish); list: public menu dish OR restaurantOwner; create: owner (matches parent isPublic) OR diner (strictly unlisted isPublic == false, image == '', status == 'open'), initial rating aggregates must be 0 or omitted; update: restaurantOwner full update (rating aggregates immutable, parent isPublic checked via getAfter() for atomic batches) OR restaurantOwner atomic decrement paired with counted review deletion OR authenticated diner atomic increment paired with a brand-new review via getAfter(); delete: restaurantOwner only.
 //   reviews: get/list: STRICTLY restaurantOwner ONLY (no cross-doc get() in allow list); create: authenticated diner (authorId == uid, parent restaurant & dish exist & match owner, countedInDishAggregate == dish.isPublic, requires atomic lastReviewId + delta update on dish when countedInDishAggregate == true); update: restaurantOwner only (syncing isPublic via getAfter() for atomic batches); delete: restaurantOwner only (requires atomic lastReviewId + delta decrement on dish when countedInDishAggregate == true and dish exists).
+//   orders: get/list: restaurantOwner OR ordering customer ONLY (no cross-doc get() in allow list); create: authenticated customer (status == 'pending', parent restaurant exists & isPublic == true or owner); update: owner (status transitions) OR customer (cancel own pending order only); delete: restaurantOwner ONLY.
 //   All other paths: denied by default.
 
 service cloud.firestore {
@@ -544,6 +559,105 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if isAdmin();
+    }
+
+    function isValidOrderItem(item) {
+      return item is map
+        && item.keys().hasAll(['dishId', 'name', 'price', 'qty', 'diet'])
+        && item.keys().hasOnly(['dishId', 'name', 'price', 'qty', 'diet'])
+        && isValidDocId(item.dishId)
+        && isValidName(item.name, 60)
+        && item.price is number && item.price >= 0 && item.price <= 50000
+        && item.qty is int && item.qty >= 1 && item.qty <= 20
+        && item.diet in ['veg', 'non-veg'];
+    }
+
+    function isValidOrderItems(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 15
+        && isValidOrderItem(items[0])
+        && (items.size() <= 1 || isValidOrderItem(items[1]))
+        && (items.size() <= 2 || isValidOrderItem(items[2]))
+        && (items.size() <= 3 || isValidOrderItem(items[3]))
+        && (items.size() <= 4 || isValidOrderItem(items[4]))
+        && (items.size() <= 5 || isValidOrderItem(items[5]))
+        && (items.size() <= 6 || isValidOrderItem(items[6]))
+        && (items.size() <= 7 || isValidOrderItem(items[7]))
+        && (items.size() <= 8 || isValidOrderItem(items[8]))
+        && (items.size() <= 9 || isValidOrderItem(items[9]))
+        && (items.size() <= 10 || isValidOrderItem(items[10]))
+        && (items.size() <= 11 || isValidOrderItem(items[11]))
+        && (items.size() <= 12 || isValidOrderItem(items[12]))
+        && (items.size() <= 13 || isValidOrderItem(items[13]))
+        && (items.size() <= 14 || isValidOrderItem(items[14]));
+    }
+
+    function isValidOrder(data, orderId) {
+      return hasRequiredFields([
+          'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
+          'customerName', 'table', 'note', 'items', 'total',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
+          'customerName', 'table', 'note', 'items', 'total',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id == orderId
+        && isValidDocId(data.id)
+        && isValidSlug(data.restaurantId)
+        && data.restaurantOwnerId is string && data.restaurantOwnerId.size() >= 1 && data.restaurantOwnerId.size() <= 128
+        && data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() <= 40
+        && !data.customerName.matches("(?s).*@.*")
+        && !data.customerName.matches("(?s).*[\\r\\n].*")
+        && isValidName(data.table, 12)
+        && data.note is string && data.note.size() <= 250 && !data.note.matches("(?s).*[\\r\\n].*")
+        && isValidOrderItems(data.items)
+        && data.total is number && data.total >= 0 && data.total <= 15000000
+        && data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /orders/{orderId} {
+      // Strictly scoped to the restaurant owner or the ordering customer (no cross-doc get() in allow list).
+      allow get, list: if isAuthenticated()
+        && (
+          resource.data.restaurantOwnerId == request.auth.uid
+          || resource.data.customerId == request.auth.uid
+        );
+
+      allow create: if isAuthenticated()
+        && isValidOrder(request.resource.data, orderId)
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isParentOwnedBy(request.resource.data.restaurantId, request.resource.data.restaurantOwnerId)
+        && (
+          request.resource.data.restaurantOwnerId == request.auth.uid
+          || get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic == true
+        );
+
+      allow update: if isAuthenticated()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            resource.data.restaurantOwnerId == request.auth.uid
+            && request.resource.data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
+          )
+          || (
+            resource.data.customerId == request.auth.uid
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'cancelled'
+          )
+        );
+
+      allow delete: if isAuthenticated()
+        && resource.data.restaurantOwnerId == request.auth.uid;
     }
 
     match /{document=**} {
