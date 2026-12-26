@@ -1,9 +1,9 @@
 /* ================================================================
-   Food Rate — Progressive Web App Service Worker (v13)
+   Food Rate — Progressive Web App Service Worker (v15)
    Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "foodrate-pwa-v13";
+const CACHE_NAME = "foodrate-pwa-v15";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [

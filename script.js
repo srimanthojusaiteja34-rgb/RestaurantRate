@@ -808,7 +808,7 @@ import {
     if (!src) {
       return renderFallbackNodeHtml(fallbackClass, food.name, food.category);
     }
-    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(food.name)}" class="${className}" loading="lazy" data-fallback-initials="${escapeHtml(dishInitials(food.name))}" data-fallback-class="${fallbackClass}" data-fallback-category="${escapeHtml(food.category || "")}" data-fallback-name="${escapeHtml(food.name || "")}">`;
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(food.name)}" class="${className}" loading="lazy" decoding="async" data-fallback-initials="${escapeHtml(dishInitials(food.name))}" data-fallback-class="${fallbackClass}" data-fallback-category="${escapeHtml(food.category || "")}" data-fallback-name="${escapeHtml(food.name || "")}">`;
   }
 
   // Global error handler for broken external user-entered images
@@ -4406,7 +4406,7 @@ import {
         }
       });
       const registerSw = () => {
-        navigator.serviceWorker.register("/sw.js", { scope: "/" })
+        navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
           .then(registration => {
             registration.update().catch(() => {});
             registration.addEventListener("updatefound", () => {

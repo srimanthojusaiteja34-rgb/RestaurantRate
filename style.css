@@ -61,13 +61,17 @@
 }
 
 html {
-  scroll-behavior: smooth;
   color-scheme: dark;
   background: var(--bg);
 }
 
 body {
   position: relative;
+  background:
+    radial-gradient(ellipse 90% 420px at 12% 0%, rgba(56, 189, 248, 0.22), transparent 70%),
+    radial-gradient(ellipse 80% 380px at 92% 0%, rgba(248, 184, 78, 0.17), transparent 68%),
+    linear-gradient(180deg, #090e1c 0%, #0d1428 50%, #101228 100%);
+  background-repeat: no-repeat;
   background-color: #090e1c;
   color: var(--text);
   font-family: var(--font-sans);
@@ -75,26 +79,10 @@ body {
   line-height: 1.55;
   min-height: 100vh;
   min-height: 100dvh;
-  overflow-x: hidden;
+  overflow-x: clip;
   padding-bottom: calc(92px + env(safe-area-inset-bottom));
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-}
-
-/* Smooth GPU-composited aurora backdrop — zero blur filter cost for 60fps+ mobile scroll */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  transform: translateZ(0);
-  background:
-    radial-gradient(ellipse 70% 42% at 12% 4%, rgba(56, 189, 248, 0.22) 0%, transparent 62%),
-    radial-gradient(ellipse 62% 38% at 92% 10%, rgba(248, 184, 78, 0.18) 0%, transparent 58%),
-    radial-gradient(ellipse 58% 40% at 8% 68%, rgba(99, 102, 241, 0.20) 0%, transparent 62%),
-    radial-gradient(ellipse 68% 44% at 86% 88%, rgba(244, 114, 182, 0.14) 0%, transparent 60%),
-    linear-gradient(160deg, #090e1c 0%, #0d1428 50%, #111129 100%);
 }
 
 h1, h2, h3, h4 {
@@ -147,11 +135,11 @@ code {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: var(--glass-bg-strong);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 8px 28px rgba(2, 6, 20, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  background: rgba(11, 17, 34, 0.94);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 14px rgba(2, 6, 20, 0.28);
 }
 
 .header-inner {
@@ -887,13 +875,15 @@ code {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 380px;
+  contain: layout style;
 }
 
-.food-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-card);
+@media (hover: hover) {
+  .food-card:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .food-media {
@@ -907,11 +897,6 @@ code {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.4s ease;
-}
-
-.food-card:hover .food-media img {
-  transform: scale(1.03);
 }
 
 .food-fallback-art {
@@ -3695,7 +3680,8 @@ code {
     box-shadow: 0 4px 12px rgba(248, 184, 78, 0.24);
   }
 
-  /* Crisp Glossy Glass Cards — zero backdrop-filter for locked 60fps scrolling */
+  /* Crisp Glossy Glass Cards — zero backdrop-filter & lightweight borders for native 60-120fps scrolling */
+  .food-card,
   .menu-card,
   .panel,
   .kpi-card,
@@ -3710,19 +3696,14 @@ code {
   .rest-card,
   .admin-approvals-panel,
   .admin-req-card {
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.105) 0%, rgba(16, 24, 46, 0.72) 100%);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.095) 0%, rgba(16, 24, 46, 0.80) 100%);
     border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 8px 22px rgba(2, 6, 20, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  }
-
-  .menu-card {
-    contain: layout style;
-    transition: border-color 0.16s ease, transform 0.16s ease;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
 
   .auth-card.is-owner,
   .admin-approvals-panel {
-    background: linear-gradient(150deg, rgba(248, 184, 78, 0.13) 0%, rgba(16, 24, 46, 0.78) 100%);
+    background: linear-gradient(150deg, rgba(248, 184, 78, 0.13) 0%, rgba(16, 24, 46, 0.84) 100%);
     border-color: rgba(248, 184, 78, 0.30);
   }
 
@@ -3731,7 +3712,7 @@ code {
   .auth-profile-chip,
   .auth-rest-item,
   .aspect-row {
-    background: rgba(10, 15, 30, 0.56);
+    background: rgba(10, 15, 30, 0.62);
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
   }
@@ -3739,10 +3720,10 @@ code {
   .auth-switch-btn.active {
     background: linear-gradient(135deg, #fcc96c, #f1a334);
     color: var(--accent-ink);
-    box-shadow: 0 4px 12px rgba(248, 184, 78, 0.24);
   }
 
   @media (hover: hover) {
+    .food-card:hover,
     .menu-card:hover,
     .order-card:hover,
     .kpi-card:hover {
@@ -3758,18 +3739,17 @@ code {
     border-color: rgba(61, 213, 152, 0.46);
   }
 
-  /* Crisp translucent pills over dish photos (zero per-card blur cost!) */
+  /* Crisp translucent pills over dish photos (zero blur cost) */
   .rating-overlay,
   .fallback-icon-ring {
-    background: rgba(9, 14, 28, 0.80);
+    background: rgba(9, 14, 28, 0.84);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.24);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
 
   .diet-badge {
-    background: rgba(9, 14, 28, 0.82);
+    background: rgba(9, 14, 28, 0.84);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -3777,57 +3757,56 @@ code {
   .qty-stepper {
     background: rgba(255, 255, 255, 0.095);
     border: 1px solid rgba(255, 255, 255, 0.20);
-    box-shadow: var(--glass-highlight);
   }
 
-  /* Floating Glass Cart Bar (single lightweight blur) */
+  /* Floating Glass Cart Bar (zero blur cost) */
   .cart-bar {
     background: transparent;
   }
 
   .cart-bar-inner {
-    background: rgba(14, 22, 44, 0.86);
-    backdrop-filter: var(--glass-blur-heavy);
-    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    background: rgba(13, 21, 42, 0.96);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.24);
-    box-shadow: 0 12px 30px rgba(2, 6, 20, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    box-shadow: 0 8px 20px rgba(2, 6, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
 
-  /* Fast Modal Backdrop (no full-screen blur stall on open) & Glass Sheet */
+  /* Instant Modal Backdrop & Glass Sheet (zero blur) */
   .modal-backdrop {
-    background: rgba(5, 9, 22, 0.72);
+    background: rgba(5, 9, 22, 0.78);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 
   .modal-sheet {
-    background: linear-gradient(165deg, rgba(22, 33, 62, 0.96) 0%, rgba(12, 18, 36, 0.98) 100%);
+    background: linear-gradient(165deg, rgba(22, 33, 62, 0.98) 0%, rgba(12, 18, 36, 0.99) 100%);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.22);
-    box-shadow: var(--shadow-sheet);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
 
   .modal-handle {
     background: rgba(255, 255, 255, 0.32);
   }
 
-  /* Floating Glass Toast */
+  /* Floating Toast (zero blur) */
   .toast {
-    background: rgba(15, 23, 45, 0.92);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
+    background: rgba(15, 23, 45, 0.96);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.22);
-    box-shadow: 0 12px 28px rgba(2, 6, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    box-shadow: 0 8px 20px rgba(2, 6, 20, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
 
-  /* Sleek Frosted Glass Bottom Nav (single lightweight blur) */
+  /* Sleek Glossy Bottom Nav (zero blur cost) */
   .bottom-nav {
-    background: rgba(13, 20, 40, 0.84);
-    backdrop-filter: var(--glass-blur-heavy);
-    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    background: rgba(11, 17, 34, 0.96);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border-top: 1px solid rgba(255, 255, 255, 0.18);
-    box-shadow: 0 -8px 24px rgba(2, 6, 20, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 
   .bottom-tab.active {
@@ -3836,7 +3815,7 @@ code {
 
   .site-footer {
     border-top: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(10, 15, 30, 0.56);
+    background: rgba(10, 15, 30, 0.64);
   }
 
   .qr-frame {
