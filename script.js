@@ -1317,7 +1317,7 @@ import {
 
     renderHeroShowcase(rest, Boolean(rest.isEmpty || !rest.id), ownerMode);
 
-    grid.innerHTML = items.map((food, idx) => {
+    const buildCard = (food, idx, variant) => {
       const pubRating = getPublicDishRating(food, ownerMode, statMap);
       const hasRatings = pubRating.count > 0 && pubRating.avg !== null;
       const avgLabel = hasRatings ? pubRating.avg.toFixed(1) : "New";
@@ -1378,7 +1378,7 @@ import {
       const enterClass = idx < 9 ? " is-entering" : "";
 
       return `
-        <article class="food-card${enterClass}"${enterAttr} data-dish-id="${escapeHtml(food.id)}">
+        <article class="food-card ${variant}${enterClass}"${enterAttr} data-dish-id="${escapeHtml(food.id)}">
           <div class="food-media">
             ${dishMediaHtml(food, "", "food-fallback-art")}
             <span class="diet-badge ${food.diet === "non-veg" ? "non-veg" : ""}" title="${food.diet === "non-veg" ? "Non-Vegetarian" : "Vegetarian"}"></span>
@@ -1408,7 +1408,40 @@ import {
             </div>
           </div>
         </article>`;
-    }).join("");
+    };
+
+    const groupByCategory = !billFocusActive && selectedCategory === "All" && sortBy === "default" && !query;
+    grid.classList.toggle("is-grouped", groupByCategory);
+    if (groupByCategory) {
+      const order = CATEGORIES.filter(c => c !== "All");
+      const groups = new Map();
+      items.forEach(food => {
+        const key = food.category || "Chef's Specials";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(food);
+      });
+      const keys = [...groups.keys()].sort((a, b) => {
+        const ia = order.indexOf(a), ib = order.indexOf(b);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
+      let runIdx = 0;
+      grid.innerHTML = keys.map((cat, sIdx) => {
+        const foods = groups.get(cat);
+        const cards = foods.map((food, i) => buildCard(food, runIdx++, i === 0 ? "is-feature" : "is-row")).join("");
+        return `
+          <section class="menu-section" aria-label="${escapeHtml(cat)}">
+            <header class="menu-section-head">
+              <span class="menu-section-num">${String(sIdx + 1).padStart(2, "0")}</span>
+              <h3 class="menu-section-title">${escapeHtml(cat)}</h3>
+              <span class="menu-section-rule" aria-hidden="true"></span>
+              <span class="menu-section-count">${foods.length} ${foods.length === 1 ? "dish" : "dishes"}</span>
+            </header>
+            <div class="menu-section-list">${cards}</div>
+          </section>`;
+      }).join("");
+    } else {
+      grid.innerHTML = `<div class="menu-section-list is-flat">${items.map((food, idx) => buildCard(food, idx, "is-row")).join("")}</div>`;
+    }
     renderCartBar();
   }
 

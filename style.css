@@ -5357,3 +5357,317 @@ code {
     padding: 12px !important;
   }
 }
+
+/* ================================================================
+   v26 — Premium Editorial Menu Layout
+   Category chapters, a signature feature dish per chapter,
+   and refined horizontal menu rows.
+   ================================================================ */
+@media screen {
+  .menu-grid,
+  .menu-grid.is-grouped {
+    display: block;
+  }
+
+  .menu-section + .menu-section {
+    margin-top: 38px;
+  }
+
+  .menu-section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0 2px 16px;
+  }
+
+  .menu-section-num {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: 0.02em;
+    opacity: 0.9;
+  }
+
+  .menu-section-title {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 5.6vw, 28px);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.1;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .menu-section-rule {
+    flex: 1;
+    height: 1px;
+    align-self: center;
+    background: linear-gradient(90deg, rgba(226, 180, 98, 0.45), rgba(226, 180, 98, 0.06) 70%, transparent);
+  }
+
+  .menu-section-count {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .menu-section-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  /* ---------- Signature feature card ---------- */
+  .menu-grid .food-card.is-feature {
+    border-radius: 22px;
+    border-color: rgba(226, 180, 98, 0.22);
+    contain-intrinsic-size: 0 440px;
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 236, 200, 0.12);
+  }
+
+  .menu-grid .food-card.is-feature .food-media {
+    aspect-ratio: 16 / 11;
+  }
+
+  .menu-grid .food-card.is-feature .food-media::after {
+    background: linear-gradient(180deg, rgba(10, 9, 8, 0.3) 0%, transparent 26%, transparent 46%, rgba(20, 18, 16, 0.92) 88%, #151311 100%);
+  }
+
+  .menu-grid .food-card.is-feature .food-body {
+    position: relative;
+    z-index: 2;
+    margin-top: -86px;
+    padding: 0 18px 18px;
+  }
+
+  .menu-grid .food-card.is-feature .food-body::before {
+    content: "✦  Chef's Signature";
+    display: inline-flex;
+    align-self: flex-start;
+    margin-bottom: 10px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(12, 11, 10, 0.72);
+    border: 1px solid rgba(226, 180, 98, 0.4);
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .menu-grid .food-card.is-feature .food-top-row h3 {
+    font-size: clamp(23px, 6vw, 28px);
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+  }
+
+  .menu-grid .food-card.is-feature .food-price {
+    font-family: var(--font-display);
+    font-size: 21px;
+    font-weight: 600;
+    padding-top: 3px;
+  }
+
+  .menu-grid .food-card.is-feature .food-cat-label {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(246, 241, 232, 0.7);
+    margin-top: 6px;
+  }
+
+  .menu-grid .food-card.is-feature .food-desc {
+    font-size: 14px;
+    margin: 10px 0 14px;
+  }
+
+  /* ---------- Refined horizontal rows ---------- */
+  .menu-grid .food-card.is-row {
+    flex-direction: row;
+    align-items: stretch;
+    border-radius: 18px;
+    contain-intrinsic-size: 0 168px;
+  }
+
+  .menu-grid .food-card.is-row .food-media {
+    flex: 0 0 116px;
+    width: 116px;
+    aspect-ratio: auto;
+    min-height: 100%;
+    margin: 10px 0 10px 10px;
+    border-radius: 14px;
+    align-self: flex-start;
+    height: 132px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  }
+
+  .menu-grid .food-card.is-row .food-media::after {
+    background: linear-gradient(180deg, rgba(10, 9, 8, 0.25) 0%, transparent 35%, transparent 70%, rgba(10, 9, 8, 0.45) 100%);
+  }
+
+  .menu-grid .food-card.is-row .diet-badge {
+    top: 7px;
+    left: 7px;
+    width: 17px;
+    height: 17px;
+    border-radius: 4px;
+  }
+
+  .menu-grid .food-card.is-row .diet-badge::after {
+    width: 6px;
+    height: 6px;
+  }
+
+  .menu-grid .food-card.is-row .rating-overlay {
+    top: auto;
+    bottom: 7px;
+    right: auto;
+    left: 7px;
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+
+  .menu-grid .food-card.is-row .rating-overlay-count {
+    display: none;
+  }
+
+  .menu-grid .food-card.is-row .fallback-dish-name,
+  .menu-grid .food-card.is-row .fallback-cat-label {
+    display: none;
+  }
+
+  .menu-grid .food-card.is-row .fallback-icon-ring {
+    width: 42px;
+    height: 42px;
+  }
+
+  .menu-grid .food-card.is-row .food-body {
+    padding: 12px 14px 12px 14px;
+    min-width: 0;
+  }
+
+  .menu-grid .food-card.is-row .food-top-row h3 {
+    font-size: 17px;
+    line-height: 1.22;
+  }
+
+  .menu-grid .food-card.is-row .food-price {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .menu-grid .food-card.is-row .food-cat-label {
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .menu-grid .food-card.is-row .food-desc {
+    font-size: 12.5px;
+    line-height: 1.45;
+    margin: 6px 0 8px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    flex: 0 0 auto;
+  }
+
+  .menu-grid .food-card.is-row .food-rating-summary,
+  .menu-grid .food-card.is-row .food-signal {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0 0 4px;
+    font-size: 11.5px;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .menu-grid .food-card.is-row .food-rating-summary .food-rating-count {
+    font-size: 11px;
+  }
+
+  .menu-grid .food-card.is-row .food-signal.is-warn { color: #f6b29c; }
+  .menu-grid .food-card.is-row .food-signal.is-good { color: #96e0bc; }
+
+  .menu-grid .food-card.is-row .card-order-row {
+    margin-top: auto;
+    padding-top: 8px;
+  }
+
+  .menu-grid .food-card.is-row .order-row-hint {
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .menu-grid .food-card.is-row .card-rate-row {
+    padding-top: 8px;
+    margin-bottom: 4px;
+  }
+
+  .menu-grid .food-card.is-row .inline-star-btn {
+    font-size: 18px;
+    padding: 2px;
+  }
+
+  .order-add-btn {
+    background: linear-gradient(180deg, rgba(226, 180, 98, 0.22), rgba(226, 180, 98, 0.1));
+    letter-spacing: 0.02em;
+  }
+
+  @media (hover: hover) {
+    .menu-grid .food-card.is-row:hover {
+      transform: translateY(-2px);
+    }
+  }
+
+  /* ---------- Tablet & desktop ---------- */
+  @media (min-width: 760px) {
+    .menu-section-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .menu-grid .food-card.is-feature {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      min-height: 300px;
+    }
+    .menu-grid .food-card.is-feature .food-media {
+      flex: 0 0 54%;
+      aspect-ratio: auto;
+    }
+    .menu-grid .food-card.is-feature .food-media::after {
+      background: linear-gradient(90deg, transparent 55%, rgba(20, 18, 16, 0.85) 92%, #151311 100%);
+    }
+    .menu-grid .food-card.is-feature .food-body {
+      margin-top: 0;
+      margin-left: -40px;
+      padding: 28px 28px 24px 0;
+      justify-content: center;
+    }
+    .menu-grid .food-card.is-row .food-media {
+      flex-basis: 132px;
+      width: 132px;
+      height: 148px;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .menu-section-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .menu-section-list.is-flat {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+}
