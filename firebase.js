@@ -83,6 +83,50 @@ export const ALLOWED_CATEGORIES = [
   "Drinks"
 ];
 
+// Default per-restaurant category list (restaurants may customise their own `categories` array).
+export const DEFAULT_CATEGORIES = [...ALLOWED_CATEGORIES];
+export const MAX_CATEGORIES = 30;
+export const MAX_CATEGORY_LEN = 40;
+
+/** Platform admin (full access to every restaurant). Only the primary verified admin exists today. */
+export function isAdminUser(user) {
+  return isPrimaryAdminUser(user);
+}
+
+/** True when `user` may manage (edit/delete) the restaurant document `rest` (owner or admin). */
+export function canManageRestaurant(user, rest) {
+  if (!user || !rest) return false;
+  return isAdminUser(user) || rest.ownerId === user.uid;
+}
+
+export function sanitizeCategoryName(raw) {
+  return String(raw ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_CATEGORY_LEN);
+}
+
+export function sanitizeCategoryList(list) {
+  const out = [];
+  const seen = new Set();
+  (Array.isArray(list) ? list : []).forEach(c => {
+    const clean = sanitizeCategoryName(c);
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key) || out.length >= MAX_CATEGORIES) return;
+    seen.add(key);
+    out.push(clean);
+  });
+  return out;
+}
+
+function sanitizeDishCategory(raw, fallback = "Main Course") {
+  const clean = sanitizeCategoryName(raw);
+  return clean || sanitizeCategoryName(fallback) || "Main Course";
+}
+
+function sanitizeSortOrder(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(1000000, Math.round(n)));
+}
+
 export const ALLOWED_ASPECT_KEYS = [
   "taste",
   "temperature",
@@ -255,7 +299,7 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
 
   try {
     if (knownExisting) {
-      if (knownExisting.ownerId !== user.uid) {
+      if (!canManageRestaurant(user, knownExisting)) {
         throw new Error("Only the restaurant owner can update this restaurant.");
       }
       const updates = {
@@ -264,7 +308,7 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
         ...(hasUpiUpdate ? { upiId: nextUpiId, upiPayeeName: nextUpiPayeeName } : {})
       };
       if (Boolean(knownExisting.isPublic) !== nextPublic) {
-        await cascadeRestaurantVisibility(id, user.uid, nextPublic, updates);
+        await cascadeRestaurantVisibility(id, knownExisting.ownerId || user.uid, nextPublic, updates);
       } else {
         await updateDoc(ref, {
           ...updates,
@@ -344,7 +388,8 @@ export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsP
     } else {
       dishSnap.docs.forEach(d => {
         const data = d.data();
-        if (data.createdBy === ownerId) {
+        // Owner- or admin-authored menu dishes follow the restaurant; diner-submitted unlisted dishes stay private.
+        if (data.createdBy === ownerId || data.createdBy === ADMIN_UID) {
           batch.update(d.ref, { isPublic: true, updatedAt: serverTimestamp() });
         }
       });
@@ -372,11 +417,15 @@ export async function publishStarterRestaurant(id, name, localFoods, isPublic = 
       name: cleanName,
       ownerId: user.uid,
       isPublic: Boolean(isPublic),
+      categories: (() => {
+        const fromFoods = sanitizeCategoryList((localFoods || []).map(f => f.category));
+        return sanitizeCategoryList([...DEFAULT_CATEGORIES, ...fromFoods]);
+      })(),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
 
-    const ops = localFoods.map(f => {
+    const ops = localFoods.map((f, idx) => {
       const dishId = makeDocId("dish");
       const dishRef = doc(db, "dishes", dishId);
       const dishPayload = {
@@ -385,13 +434,14 @@ export async function publishStarterRestaurant(id, name, localFoods, isPublic = 
         restaurantOwnerId: user.uid,
         createdBy: user.uid,
         name: String(f.name || "Untitled Dish").trim().slice(0, 60) || "Untitled Dish",
-        category: ALLOWED_CATEGORIES.includes(f.category) ? f.category : "Main Course",
+        category: sanitizeDishCategory(f.category),
         price: Math.max(0, Math.min(50000, Number(f.price) || 0)),
         diet: f.diet === "non-veg" ? "non-veg" : "veg",
         description: String(f.description || "").trim().slice(0, 200),
         image: sanitizeImage(f.image, true),
         status: "open",
         isPublic: Boolean(isPublic),
+        sortOrder: sanitizeSortOrder(f.sortOrder) ?? (idx + 1) * 10,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
@@ -422,25 +472,26 @@ export async function deleteRestaurantCascade(restaurantId) {
     const restRef = doc(db, "restaurants", restaurantId);
     const restSnap = await getDoc(restRef);
     if (!restSnap.exists()) return { deletedDishes: 0, deletedReviews: 0, deletedOrders: 0 };
-    if (restSnap.data()?.ownerId !== user.uid) {
+    if (!canManageRestaurant(user, restSnap.data())) {
       throw new Error("Only the restaurant owner can delete this restaurant.");
     }
+    const ownerUid = restSnap.data()?.ownerId || user.uid;
 
     const [dishSnap, revSnap, orderSnap] = await Promise.all([
       getDocs(query(
         collection(db, "dishes"),
         where("restaurantId", "==", restaurantId),
-        where("restaurantOwnerId", "==", user.uid)
+        where("restaurantOwnerId", "==", ownerUid)
       )),
       getDocs(query(
         collection(db, "reviews"),
         where("restaurantId", "==", restaurantId),
-        where("restaurantOwnerId", "==", user.uid)
+        where("restaurantOwnerId", "==", ownerUid)
       )),
       getDocs(query(
         collection(db, "orders"),
         where("restaurantId", "==", restaurantId),
-        where("restaurantOwnerId", "==", user.uid)
+        where("restaurantOwnerId", "==", ownerUid)
       ))
     ]);
 
@@ -455,7 +506,7 @@ export async function deleteRestaurantCascade(restaurantId) {
         if (orderDoc.data()?.hasSubItems) {
           const itemsSnap = await getDocs(query(
             collection(db, "orders", orderDoc.id, "items"),
-            where("restaurantOwnerId", "==", user.uid)
+            where("restaurantOwnerId", "==", ownerUid)
           ));
           if (!itemsSnap.empty) {
             await commitInChunks(itemsSnap.docs.map(d => batch => batch.delete(d.ref)), 450);
@@ -484,20 +535,21 @@ export async function createDish(restaurant, dishInput) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   const dishId = makeDocId("dish");
-  const isOwner = restaurant.ownerId === user.uid;
+  const isOwner = canManageRestaurant(user, restaurant);
   const payload = {
     id: dishId,
     restaurantId: restaurant.id,
     restaurantOwnerId: restaurant.ownerId,
     createdBy: user.uid,
     name: String(dishInput.name || "").trim().slice(0, 60),
-    category: ALLOWED_CATEGORIES.includes(dishInput.category) ? dishInput.category : "Main Course",
+    category: sanitizeDishCategory(dishInput.category),
     price: Math.max(0, Math.min(50000, Number(dishInput.price) || 0)),
     diet: dishInput.diet === "non-veg" ? "non-veg" : "veg",
     description: String(dishInput.description || "").trim().slice(0, 200),
     image: isOwner ? sanitizeImage(dishInput.image, true) : "",
     status: "open",
     isPublic: isOwner ? Boolean(restaurant.isPublic) : false,
+    ...(isOwner && sanitizeSortOrder(dishInput.sortOrder) !== null ? { sortOrder: sanitizeSortOrder(dishInput.sortOrder) } : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   };
@@ -516,7 +568,7 @@ export async function updateDish(dish, updates) {
   try {
     await updateDoc(ref, {
       name: String(updates.name ?? dish.name).trim().slice(0, 60),
-      category: ALLOWED_CATEGORIES.includes(updates.category) ? updates.category : dish.category,
+      category: sanitizeDishCategory(updates.category, dish.category),
       price: Math.max(0, Math.min(50000, Number(updates.price ?? dish.price) || 0)),
       diet: (updates.diet ?? dish.diet) === "non-veg" ? "non-veg" : "veg",
       description: String(updates.description ?? dish.description ?? "").trim().slice(0, 200),
@@ -551,6 +603,49 @@ export async function deleteDishDoc(dishId) {
     await deleteDoc(doc(db, "dishes", dishId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `dishes/${dishId}`);
+  }
+}
+
+/**
+ * Persist dish ordering (and optionally category moves) for a restaurant in one or more batches.
+ * `entries`: [{ id, sortOrder, category? }]. Only fields that changed should be passed.
+ */
+export async function saveDishArrangement(entries) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const ops = (Array.isArray(entries) ? entries : [])
+    .filter(e => e && e.id)
+    .map(e => {
+      const patch = { updatedAt: serverTimestamp() };
+      const so = sanitizeSortOrder(e.sortOrder);
+      if (so !== null) patch.sortOrder = so;
+      if (e.category !== undefined) patch.category = sanitizeDishCategory(e.category);
+      const ref = doc(db, "dishes", String(e.id));
+      return batch => batch.update(ref, patch);
+    });
+  if (!ops.length) return 0;
+  try {
+    await commitInChunks(ops, 450);
+    return ops.length;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, "dishes:arrangement");
+  }
+}
+
+/** Save a restaurant's ordered category list (owner or admin). */
+export async function saveRestaurantCategories(restaurantId, categories) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const clean = sanitizeCategoryList(categories);
+  if (!clean.length) throw new Error("Keep at least one category.");
+  try {
+    await updateDoc(doc(db, "restaurants", restaurantId), {
+      categories: clean,
+      updatedAt: serverTimestamp()
+    });
+    return clean;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `restaurants/${restaurantId}`);
   }
 }
 
@@ -637,13 +732,14 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
   }
 }
 
-export async function getRestaurantReviews(restaurantId) {
+export async function getRestaurantReviews(restaurantId, ownerUid = null) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
+  const filterOwner = (isAdminUser(user) && ownerUid) ? ownerUid : user.uid;
   const q = query(
     collection(db, "reviews"),
     where("restaurantId", "==", restaurantId),
-    where("restaurantOwnerId", "==", user.uid)
+    where("restaurantOwnerId", "==", filterOwner)
   );
   try {
     const snap = await getDocs(q);
@@ -1094,11 +1190,13 @@ export async function fetchOrderItems(order, user) {
   if (!order || !order.id || !user) return [];
   if (!order.hasSubItems && Array.isArray(order.items)) return order.items;
   const isOwner = order.restaurantOwnerId === user.uid;
-  const filterField = isOwner ? "restaurantOwnerId" : "customerId";
+  const isAdmin = isAdminUser(user) && order.customerId !== user.uid;
+  const filterField = (isOwner || isAdmin) ? "restaurantOwnerId" : "customerId";
+  const filterValue = isAdmin ? order.restaurantOwnerId : user.uid;
   try {
     const q = query(
       collection(db, "orders", order.id, "items"),
-      where(filterField, "==", user.uid)
+      where(filterField, "==", filterValue)
     );
     const snap = await getDocs(q);
     return snap.docs
@@ -1219,9 +1317,16 @@ export async function deleteOrderDoc(orderId) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   try {
+    let ownerUid = user.uid;
+    if (isAdminUser(user)) {
+      try {
+        const oSnap = await getDoc(doc(db, "orders", orderId));
+        if (oSnap.exists() && oSnap.data()?.restaurantOwnerId) ownerUid = oSnap.data().restaurantOwnerId;
+      } catch (_) { /* fall back to own uid */ }
+    }
     const itemsSnap = await getDocs(query(
       collection(db, "orders", orderId, "items"),
-      where("restaurantOwnerId", "==", user.uid)
+      where("restaurantOwnerId", "==", ownerUid)
     ));
     if (!itemsSnap.empty) {
       await commitInChunks(itemsSnap.docs.map(d => batch => batch.delete(d.ref)), 450);
@@ -1250,12 +1355,13 @@ async function hydrateOrdersWithSubItems(rawOrders, user) {
   );
 }
 
-export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError) {
+export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError, ownerUid = null) {
   if (!restaurantId || !user) return () => {};
+  const filterOwner = (isAdminUser(user) && ownerUid) ? ownerUid : user.uid;
   const q = query(
     collection(db, "orders"),
     where("restaurantId", "==", restaurantId),
-    where("restaurantOwnerId", "==", user.uid)
+    where("restaurantOwnerId", "==", filterOwner)
   );
   return onSnapshot(
     q,
@@ -1315,12 +1421,14 @@ export function subscribeCustomerOrders(restaurantId, user, onUpdate, onError) {
 /* ==================== REALTIME LISTENERS ==================== */
 
 /**
- * Strict account isolation: ONLY lists restaurants owned by the signed-in user.
- * Users NEVER receive another owner's restaurant list.
+ * Strict account isolation: owners ONLY list restaurants where ownerId == their uid.
+ * The verified platform admin lists every restaurant (full-access management).
  */
 export function subscribeRestaurants(user, onUpdate, onError) {
   if (!user) return () => {};
-  const qMine = query(collection(db, "restaurants"), where("ownerId", "==", user.uid));
+  const qMine = isAdminUser(user)
+    ? query(collection(db, "restaurants"))
+    : query(collection(db, "restaurants"), where("ownerId", "==", user.uid));
 
   return onSnapshot(
     qMine,
@@ -1430,14 +1538,16 @@ export function subscribePublicMenu(restaurantId, onRestaurant, onDishes, onErro
   };
 }
 
-export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, onReviews, onError) {
+export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, onReviews, onError, ownerUid = null) {
   if (!restaurantId) return () => {};
+  // Owners filter on their own uid; the admin filters on the restaurant's real owner uid.
+  const managerFilterUid = user ? ((isAdminUser(user) && ownerUid) ? ownerUid : user.uid) : null;
 
   const dishesQuery = isOwner && user
     ? query(
         collection(db, "dishes"),
         where("restaurantId", "==", restaurantId),
-        where("restaurantOwnerId", "==", user.uid)
+        where("restaurantOwnerId", "==", managerFilterUid)
       )
     : query(
         collection(db, "dishes"),
@@ -1476,7 +1586,7 @@ export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, o
   const reviewsQuery = query(
     collection(db, "reviews"),
     where("restaurantId", "==", restaurantId),
-    where("restaurantOwnerId", "==", user.uid)
+    where("restaurantOwnerId", "==", managerFilterUid)
   );
 
   const unsubReviews = onSnapshot(

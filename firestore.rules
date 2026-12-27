@@ -8,6 +8,7 @@ rules_version = '2';
 //     - isPublic: bool (required)
 //     - upiId: string (optional, '' or valid UPI VPA e.g. name@bank, <=80 chars)
 //     - upiPayeeName: string (optional, '' or single-line without '@' or CR/LF, <=60 chars)
+//     - categories: list (optional, 1..30 strings, the restaurant's own ordered menu categories; client defaults to Starters|Biryani|Main Course|Desserts|Drinks)
 //     - createdAt: timestamp (required, immutable, == request.time on create)
 //     - updatedAt: timestamp (required, == request.time on create/update)
 //
@@ -17,7 +18,8 @@ rules_version = '2';
 //     - restaurantOwnerId: string (required, immutable, == parent restaurant ownerId)
 //     - createdBy: string (required, immutable, == request.auth.uid on create)
 //     - name: string (required, 1..60 chars, single-line non-whitespace)
-//     - category: string (required, enum: Starters|Biryani|Main Course|Desserts|Drinks)
+//     - category: string (required, 1..40 chars single-line; one of the parent restaurant's own categories, client-enforced)
+//     - sortOrder: number (optional, 0..1000000; owner/admin-defined arrangement within a category)
 //     - price: number (required, 0..50000)
 //     - diet: string (required, enum: veg|non-veg)
 //     - description: string (required, 0..200 chars)
@@ -107,7 +109,8 @@ rules_version = '2';
 //     - diet: string (required, enum: veg|non-veg)
 //
 // Access Matrix:
-//   restaurants: get: public QR menu (isPublic == true) OR owner ONLY; list: owner ONLY (no cross-account enumeration!); create: admin OR active approvedOwner (ownerId == uid); update: owner ONLY (must be active approvedOwner); delete: owner ONLY. (Even admin cannot read another owner's private restaurants/dishes/reviews.)
+//   ADMIN BYPASS: the single verified platform admin (isAdmin()) has full read/write/delete on restaurants, dishes, reviews, orders and order items of EVERY restaurant (schema validation still applies on writes).
+//   restaurants: get: public QR menu (isPublic == true) OR owner OR admin; list: owner (ownerId == uid) OR admin (no cross-account enumeration for owners!); create: admin OR active approvedOwner (ownerId == uid); update: owner (must be active approvedOwner) OR admin; delete: owner OR admin.
 //   ownerRequests: get: applicant OR admin; list: admin ONLY; create: applicant (when appSettings/public allows requests, status == 'pending', email == auth token email, email_verified == true); update: admin (approve/reject) OR applicant (resubmit when requests open); delete: admin OR applicant (pending only).
 //   approvedOwners: get: owner OR admin; list: admin ONLY; create/update (status active|suspended, displayName, restaurantName)/delete: admin ONLY.
 //   appSettings/public: get: authenticated users; list: denied; create/update: admin ONLY; delete: denied.
@@ -147,6 +150,11 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/approvedOwners/$(request.auth.uid))
           && get(/databases/$(database)/documents/approvedOwners/$(request.auth.uid)).data.get('status', 'active') == 'active'
         );
+    }
+
+    // Owner (active approved) of the restaurant whose ownerId is `ownerId`, or the platform admin.
+    function isOwnerOrAdmin(ownerId) {
+      return isAdmin() || (isApprovedOwner() && ownerId == request.auth.uid);
     }
 
     function areOwnerRequestsOpen() {
@@ -266,9 +274,17 @@ service cloud.firestore {
         && !val.matches("(?s).*[\\r\\n].*");
     }
 
+    function isValidCategoryList(list) {
+      return list is list
+        && list.size() >= 1
+        && list.size() <= 30
+        && isValidName(list[0], 40)
+        && (list.size() <= 1 || isValidName(list[list.size() - 1], 40));
+    }
+
     function isValidRestaurant(data, restaurantId) {
       return hasRequiredFields(['id', 'name', 'ownerId', 'isPublic', 'createdAt', 'updatedAt'])
-        && hasOnlyAllowedFields(['id', 'name', 'ownerId', 'isPublic', 'upiId', 'upiPayeeName', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(['id', 'name', 'ownerId', 'isPublic', 'upiId', 'upiPayeeName', 'categories', 'createdAt', 'updatedAt'])
         && data.id == restaurantId
         && isValidSlug(data.id)
         && isValidName(data.name, 80)
@@ -276,6 +292,7 @@ service cloud.firestore {
         && data.isPublic is bool
         && (!('upiId' in data) || isValidUpiId(data.upiId))
         && (!('upiPayeeName' in data) || isValidUpiPayeeName(data.upiPayeeName))
+        && (!('categories' in data) || isValidCategoryList(data.categories))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -303,7 +320,7 @@ service cloud.firestore {
           'id', 'restaurantId', 'restaurantOwnerId', 'createdBy',
           'name', 'category', 'price', 'diet', 'description',
           'image', 'status', 'isPublic', 'ratingCount', 'ratingSum',
-          'lastReviewId', 'createdAt', 'updatedAt'
+          'lastReviewId', 'sortOrder', 'createdAt', 'updatedAt'
         ])
         && data.id == dishId
         && isValidDocId(data.id)
@@ -311,7 +328,8 @@ service cloud.firestore {
         && data.restaurantOwnerId is string && data.restaurantOwnerId.size() >= 1 && data.restaurantOwnerId.size() <= 128
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && isValidName(data.name, 60)
-        && data.category in ['Starters', 'Biryani', 'Main Course', 'Desserts', 'Drinks']
+        && isValidName(data.category, 40)
+        && (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000000))
         && data.price is number && data.price >= 0 && data.price <= 50000
         && data.diet in ['veg', 'non-veg']
         && data.description is string && data.description.size() <= 200
@@ -357,9 +375,11 @@ service cloud.firestore {
       // Single-doc get works for QR-scanning customers who know a restaurant's exact ID (isPublic == true).
       // list is strictly owner-only so accounts cannot browse or enumerate other owners' restaurants.
       allow get: if resource.data.isPublic == true
+        || isAdmin()
         || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
 
-      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow list: if isAdmin()
+        || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
 
       allow create: if isApprovedOwner()
         && isValidRestaurant(request.resource.data, restaurantId)
@@ -367,14 +387,12 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if isApprovedOwner()
-        && resource.data.ownerId == request.auth.uid
+      allow update: if isOwnerOrAdmin(resource.data.ownerId)
         && isValidRestaurant(request.resource.data, restaurantId)
         && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt'])
         && request.resource.data.updatedAt == request.time;
 
-      allow delete: if isApprovedOwner()
-        && resource.data.ownerId == request.auth.uid;
+      allow delete: if isOwnerOrAdmin(resource.data.ownerId);
     }
 
     match /dishes/{dishId} {
@@ -385,6 +403,7 @@ service cloud.firestore {
           && isParentExists(resource.data.restaurantId)
           && get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == true
         )
+        || isAdmin()
         || (isAuthenticated() && (resource.data.restaurantOwnerId == request.auth.uid || resource.data.createdBy == request.auth.uid));
 
       // Mirror allow get parent restaurant check so dishes of private/deleted restaurants cannot leak
@@ -394,6 +413,7 @@ service cloud.firestore {
           && isParentExists(resource.data.restaurantId)
           && get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == true
         )
+        || isAdmin()
         || (isAuthenticated() && resource.data.restaurantOwnerId == request.auth.uid);
 
       allow create: if isAuthenticated()
@@ -413,6 +433,10 @@ service cloud.firestore {
             && request.resource.data.isPublic == get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic
           )
           || (
+            isAdmin()
+            && request.resource.data.isPublic == get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic
+          )
+          || (
             request.resource.data.restaurantOwnerId != request.auth.uid
             && ('email_verified' in request.auth.token)
             && request.auth.token.email_verified == true
@@ -425,8 +449,7 @@ service cloud.firestore {
       allow update: if isAuthenticated()
         && (
           (
-            isApprovedOwner()
-            && resource.data.restaurantOwnerId == request.auth.uid
+            isOwnerOrAdmin(resource.data.restaurantOwnerId)
             && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
             && isValidDish(request.resource.data, dishId)
             && areImmutableFieldsUnchanged(['id', 'restaurantId', 'restaurantOwnerId', 'createdBy', 'createdAt', 'ratingCount', 'ratingSum', 'lastReviewId'])
@@ -440,8 +463,7 @@ service cloud.firestore {
             && request.resource.data.updatedAt == request.time
           )
           || (
-            isApprovedOwner()
-            && resource.data.restaurantOwnerId == request.auth.uid
+            isOwnerOrAdmin(resource.data.restaurantOwnerId)
             && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingCount', 'ratingSum', 'lastReviewId'])
             && request.resource.data.keys().hasAll(['ratingCount', 'ratingSum', 'lastReviewId'])
@@ -450,7 +472,7 @@ service cloud.firestore {
             && !existsAfter(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId))
             && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.dishId == dishId
             && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.restaurantId == resource.data.restaurantId
-            && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.restaurantOwnerId == request.auth.uid
+            && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.restaurantOwnerId == resource.data.restaurantOwnerId
             && get(/databases/$(database)/documents/reviews/$(request.resource.data.lastReviewId)).data.get('countedInDishAggregate', true) == true
             && request.resource.data.ratingCount is int
             && request.resource.data.ratingSum is int
@@ -482,16 +504,15 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isApprovedOwner()
-        && resource.data.restaurantOwnerId == request.auth.uid
+      allow delete: if isOwnerOrAdmin(resource.data.restaurantOwnerId)
         && (!isParentExists(resource.data.restaurantId) || isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId));
     }
 
     match /reviews/{reviewId} {
       // OWNER-ONLY: Customers submit reviews but CANNOT read ratings or reviews.
       // No cross-doc get() inside allow list so real-time owner queries always succeed.
-      allow get, list: if isAuthenticated()
-        && resource.data.restaurantOwnerId == request.auth.uid;
+      allow get, list: if isAdmin()
+        || (isAuthenticated() && resource.data.restaurantOwnerId == request.auth.uid);
 
       allow create: if isAuthenticated()
         && ('email_verified' in request.auth.token)
@@ -526,16 +547,14 @@ service cloud.firestore {
           )
         );
 
-      allow update: if isApprovedOwner()
-        && resource.data.restaurantOwnerId == request.auth.uid
+      allow update: if isOwnerOrAdmin(resource.data.restaurantOwnerId)
         && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic'])
         && request.resource.data.isPublic is bool
         && existsAfter(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId))
         && request.resource.data.isPublic == getAfter(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic;
 
-      allow delete: if isApprovedOwner()
-        && resource.data.restaurantOwnerId == request.auth.uid
+      allow delete: if isOwnerOrAdmin(resource.data.restaurantOwnerId)
         && (!isParentExists(resource.data.restaurantId) || isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId))
         && (
           resource.data.get('countedInDishAggregate', true) == false
@@ -818,10 +837,13 @@ service cloud.firestore {
 
     match /orders/{orderId} {
       // Strictly scoped to the restaurant owner or the ordering customer (no cross-doc get() in allow list).
-      allow get, list: if isAuthenticated()
-        && (
-          resource.data.restaurantOwnerId == request.auth.uid
-          || resource.data.customerId == request.auth.uid
+      allow get, list: if isAdmin()
+        || (
+          isAuthenticated()
+          && (
+            resource.data.restaurantOwnerId == request.auth.uid
+            || resource.data.customerId == request.auth.uid
+          )
         );
 
       allow create: if isAuthenticated()
@@ -843,8 +865,7 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && (
           (
-            isApprovedOwner()
-            && resource.data.restaurantOwnerId == request.auth.uid
+            isOwnerOrAdmin(resource.data.restaurantOwnerId)
             && request.resource.data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
           )
           || (
@@ -854,15 +875,17 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isApprovedOwner()
-        && resource.data.restaurantOwnerId == request.auth.uid;
+      allow delete: if isOwnerOrAdmin(resource.data.restaurantOwnerId);
 
       // Subcollection for unlimited multi-dish orders (up to 100 distinct dishes x 99 qty per ticket in O(1) rules per doc).
       match /items/{itemId} {
-        allow get, list: if isAuthenticated()
-          && (
-            resource.data.restaurantOwnerId == request.auth.uid
-            || resource.data.customerId == request.auth.uid
+        allow get, list: if isAdmin()
+          || (
+            isAuthenticated()
+            && (
+              resource.data.restaurantOwnerId == request.auth.uid
+              || resource.data.customerId == request.auth.uid
+            )
           );
 
         allow create: if isAuthenticated()
@@ -880,8 +903,7 @@ service cloud.firestore {
 
         allow update: if false;
 
-        allow delete: if isApprovedOwner()
-          && resource.data.restaurantOwnerId == request.auth.uid;
+        allow delete: if isOwnerOrAdmin(resource.data.restaurantOwnerId);
       }
     }
 

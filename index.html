@@ -548,6 +548,19 @@
           <div class="panel-head">
             <h3 id="currentMenuListHeading">Current Menu (<span id="menuMgrCount">0</span>)</h3>
           </div>
+          <details class="category-mgr" id="categoryManager">
+            <summary class="category-mgr-summary">
+              <span>Menu Categories (<span id="categoryMgrCount">0</span>)</span>
+              <span class="category-mgr-hint">Add, rename, reorder or delete</span>
+            </summary>
+            <div class="category-mgr-body">
+              <div id="categoryMgrList" class="catmgr-list"></div>
+              <div class="catmgr-add">
+                <input id="newCategoryInput" type="text" maxlength="40" placeholder="New category, e.g. Breakfast" aria-label="New category name">
+                <button type="button" class="btn btn-sm btn-primary" id="addCategoryBtn">Add</button>
+              </div>
+            </div>
+          </details>
           <div id="menuMgrList" class="menu-mgr-list"></div>
         </section>
       </div>

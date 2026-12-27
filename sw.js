@@ -3,7 +3,7 @@
    Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v26";
+const CACHE_NAME = "dineflow-pwa-v27";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [

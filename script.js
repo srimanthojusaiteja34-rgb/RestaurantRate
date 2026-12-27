@@ -5,6 +5,13 @@
 import {
   ADMIN_UID,
   isPrimaryAdminUser,
+  isAdminUser,
+  canManageRestaurant,
+  DEFAULT_CATEGORIES,
+  sanitizeCategoryName,
+  sanitizeCategoryList,
+  saveDishArrangement,
+  saveRestaurantCategories,
   signInWithGoogle,
   signOutUser,
   onAuthChange,
@@ -43,7 +50,8 @@ import {
   "use strict";
 
   const STORAGE_KEY = "restaurantRate_v3";
-  const CATEGORIES = ["All", "Starters", "Biryani", "Main Course", "Desserts", "Drinks"];
+  // Per-restaurant categories: see getRestaurantCategories(). DEFAULT_CATEGORIES comes from firebase.js.
+  const ARRANGEMENT_KEY = "dineflow_arrangement_v1";
 
   let currentUser = null;
   let cloudRestaurants = {};
@@ -1015,9 +1023,127 @@ import {
     if (!rest || !currentUser) return false;
     const cloudRest = cloudRestaurants[rest.id];
     if (cloudRest) {
-      return cloudRest.ownerId === currentUser.uid;
+      return canManageRestaurant(currentUser, cloudRest);
     }
     return false;
+  }
+
+  /** Owner of the cloud restaurant, or the platform admin. */
+  function canManageCloudRest(cloudRest) {
+    return Boolean(currentUser && cloudRest && canManageRestaurant(currentUser, cloudRest));
+  }
+
+  /**
+   * Whether a restaurant may appear in a list / switcher for the current account.
+   * Non-admin owners only ever see restaurants they own; the admin sees all.
+   * Purely local (never-published) restaurants with no known owner stay visible on this device.
+   */
+  function isRestaurantListedForUser(restId) {
+    const cr = cloudRestaurants[restId];
+    if (cr) return canManageCloudRest(cr);
+    const local = state.restaurants[restId];
+    if (!local) return false;
+    if (local.ownerId) {
+      return Boolean(currentUser && (isAdminUser(currentUser) || local.ownerId === currentUser.uid));
+    }
+    return true;
+  }
+
+  /** Drop any cached private reviews for restaurants this account can't manage (shared devices). */
+  function purgeForeignPrivateData() {
+    let changed = false;
+    Object.values(state.restaurants).forEach(r => {
+      if (!r || !r.ownerId) return;
+      const allowed = Boolean(currentUser && (isAdminUser(currentUser) || r.ownerId === currentUser.uid));
+      if (!allowed && Array.isArray(r.reviews) && r.reviews.length) {
+        r.reviews = [];
+        changed = true;
+      }
+    });
+    if (changed) saveState();
+  }
+
+  /* =========================== CATEGORIES & ARRANGEMENT =========================== */
+
+  function loadArrangementStore() {
+    try {
+      const raw = localStorage.getItem(ARRANGEMENT_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function getLocalArrangement(restId) {
+    const store = loadArrangementStore();
+    const entry = store[restId];
+    return entry && typeof entry === "object" ? entry : {};
+  }
+
+  function setLocalArrangement(restId, patch) {
+    if (!restId) return;
+    const store = loadArrangementStore();
+    const next = { ...(store[restId] || {}), ...patch };
+    Object.keys(next).forEach(k => { if (next[k] === null || next[k] === undefined) delete next[k]; });
+    if (Object.keys(next).length) store[restId] = next;
+    else delete store[restId];
+    try {
+      localStorage.setItem(ARRANGEMENT_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+
+  /** Ordered category list for a restaurant (cloud > local fallback > defaults), plus any orphan dish categories. */
+  function getRestaurantCategories(rest = getActiveRestaurant()) {
+    if (!rest) return [...DEFAULT_CATEGORIES];
+    const local = getLocalArrangement(rest.id);
+    const cloudRest = rest.id ? cloudRestaurants[rest.id] : null;
+    let base = null;
+    if (Array.isArray(local.categories) && local.categories.length) base = local.categories;
+    else if (cloudRest && Array.isArray(cloudRest.categories) && cloudRest.categories.length) base = cloudRest.categories;
+    else if (Array.isArray(rest.categories) && rest.categories.length) base = rest.categories;
+    const list = sanitizeCategoryList(base || DEFAULT_CATEGORIES);
+    const seen = new Set(list.map(c => c.toLowerCase()));
+    (rest.foods || []).forEach(f => {
+      const c = sanitizeCategoryName(f && f.category);
+      if (c && !seen.has(c.toLowerCase())) {
+        seen.add(c.toLowerCase());
+        list.push(c);
+      }
+    });
+    return list.length ? list : [...DEFAULT_CATEGORIES];
+  }
+
+  function getDishSortValue(rest, food) {
+    const local = getLocalArrangement(rest?.id);
+    const override = local.sortOrders && Number.isFinite(Number(local.sortOrders[food.id])) ? Number(local.sortOrders[food.id]) : null;
+    if (override !== null) return override;
+    const n = Number(food.sortOrder);
+    return Number.isFinite(n) && food.sortOrder !== null && food.sortOrder !== "" ? n : Number.MAX_SAFE_INTEGER;
+  }
+
+  /** Featured/default order: restaurant category order, then sortOrder, then name. */
+  function sortFoodsByArrangement(rest, foods) {
+    const cats = getRestaurantCategories(rest).map(c => c.toLowerCase());
+    const catIdx = food => {
+      const i = cats.indexOf(String(food.category || "").toLowerCase());
+      return i === -1 ? 999 : i;
+    };
+    return [...(foods || [])].sort((a, b) =>
+      (catIdx(a) - catIdx(b)) ||
+      (getDishSortValue(rest, a) - getDishSortValue(rest, b)) ||
+      String(a.name || "").localeCompare(String(b.name || ""))
+    );
+  }
+
+  function fillCategorySelect(selectEl, rest, preferred = "") {
+    if (!selectEl) return;
+    const cats = getRestaurantCategories(rest);
+    const current = preferred || selectEl.value;
+    if (current && !cats.some(c => c === current)) cats.push(current);
+    selectEl.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    if (current && cats.includes(current)) selectEl.value = current;
+    else if (cats.includes("Main Course")) selectEl.value = "Main Course";
   }
 
   function applyOwnerOnlyVisibility(ownerMode) {
@@ -1180,7 +1306,10 @@ import {
 
   function renderCategories() {
     const strip = document.getElementById("categories");
-    strip.innerHTML = CATEGORIES.map(cat => `
+    if (!strip) return;
+    const cats = ["All", ...getRestaurantCategories(getActiveRestaurant())];
+    if (!cats.includes(selectedCategory)) selectedCategory = "All";
+    strip.innerHTML = cats.map(cat => `
       <button type="button" class="cat-chip ${selectedCategory === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">
         ${escapeHtml(cat)}
       </button>
@@ -1204,6 +1333,7 @@ import {
 
   function renderMenu() {
     const rest = getActiveRestaurant();
+    renderCategories();
     const ownerMode = isCurrentUserOwner();
     const analysis = ownerMode ? analyzeRestaurant(rest) : null;
     const statMap = ownerMode ? new Map(analysis.dishStats.map(d => [d.food.id, d])) : new Map();
@@ -1281,7 +1411,12 @@ import {
         items = [...items].sort((a, b) => a.price - b.price);
       } else if (sortBy === "price-desc") {
         items = [...items].sort((a, b) => b.price - a.price);
+      } else {
+        // "Featured" / default: owner-arranged order (category order, then sortOrder)
+        items = sortFoodsByArrangement(rest, items);
       }
+    } else {
+      items = sortFoodsByArrangement(rest, items);
     }
 
     document.getElementById("menuResultCount").textContent = `(${items.length})`;
@@ -1413,7 +1548,7 @@ import {
     const groupByCategory = !billFocusActive && selectedCategory === "All" && sortBy === "default" && !query;
     grid.classList.toggle("is-grouped", groupByCategory);
     if (groupByCategory) {
-      const order = CATEGORIES.filter(c => c !== "All");
+      const order = getRestaurantCategories(rest);
       const groups = new Map();
       items.forEach(food => {
         const key = food.category || "Chef's Specials";
@@ -1577,7 +1712,7 @@ import {
 
     const rawAlias = reviewerName || (actingUser?.displayName && !actingUser.displayName.includes("@") ? actingUser.displayName : "Anonymous");
     const safeAlias = rawAlias.includes("@") ? "Anonymous" : rawAlias;
-    const ownerMode = Boolean(actingUser && (cloudRestaurants[targetRestId]?.ownerId === actingUser.uid || cloudRestSnapshot?.ownerId === actingUser.uid));
+    const ownerMode = Boolean(actingUser && (canManageRestaurant(actingUser, cloudRestaurants[targetRestId]) || canManageRestaurant(actingUser, cloudRestSnapshot)));
 
     if (actingUser && isCloudRestaurant) {
       try {
@@ -1696,6 +1831,7 @@ import {
 
   function openCustomDishModal() {
     document.getElementById("customDishForm").reset();
+    fillCategorySelect(document.getElementById("customDishCategory"), getActiveRestaurant(), "Main Course");
     const modal = document.getElementById("customDishModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
@@ -2148,9 +2284,67 @@ import {
 
   /* =========================== MENU MANAGER =========================== */
 
+  let pendingCategoryDelete = null; // category name awaiting "move dishes" choice
+  let arrangementSaving = false;
+
+  function nextSortOrderFor(rest, category) {
+    const inCat = (rest.foods || []).filter(f => String(f.category || "").toLowerCase() === String(category || "").toLowerCase());
+    const max = inCat.reduce((m, f) => {
+      const v = getDishSortValue(rest, f);
+      return v !== Number.MAX_SAFE_INTEGER && v > m ? v : m;
+    }, 0);
+    return Math.min(1000000, Math.max(max, inCat.length * 10) + 10);
+  }
+
+  function getManageTarget() {
+    const rest = getActiveRestaurant();
+    const cloudRest = rest && rest.id ? cloudRestaurants[rest.id] : null;
+    const isCloud = Boolean(cloudRest && currentUser);
+    return { rest, cloudRest, isCloud, canManage: isCloud ? canManageCloudRest(cloudRest) : !cloudRest };
+  }
+
+  function renderCategoryManager(rest) {
+    const box = document.getElementById("categoryMgrList");
+    const countEl = document.getElementById("categoryMgrCount");
+    if (!box) return;
+    const cats = getRestaurantCategories(rest);
+    if (countEl) countEl.textContent = String(cats.length);
+    box.innerHTML = cats.map((cat, i) => {
+      const dishCount = (rest.foods || []).filter(f => String(f.category || "").toLowerCase() === cat.toLowerCase()).length;
+      const safe = escapeHtml(cat);
+      const isPendingDelete = pendingCategoryDelete === cat;
+      const moveOptions = cats.filter(c => c !== cat).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      return `
+        <div class="catmgr-row${isPendingDelete ? " is-confirming" : ""}" data-catmgr-row="${safe}">
+          <div class="catmgr-main">
+            <span class="catmgr-swatch food-fallback-dot cat-${categorySlug(cat)}" aria-hidden="true"></span>
+            <span class="catmgr-name">${safe}</span>
+            <span class="catmgr-count">${dishCount} ${dishCount === 1 ? "dish" : "dishes"}</span>
+          </div>
+          <div class="catmgr-actions">
+            <button type="button" class="arr-btn" data-catmgr-up="${safe}" ${i === 0 ? "disabled" : ""} aria-label="Move ${safe} up">▲</button>
+            <button type="button" class="arr-btn" data-catmgr-down="${safe}" ${i === cats.length - 1 ? "disabled" : ""} aria-label="Move ${safe} down">▼</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-catmgr-rename="${safe}">Rename</button>
+            <button type="button" class="btn-danger-ghost" data-catmgr-delete="${safe}" ${cats.length <= 1 ? "disabled" : ""}>Delete</button>
+          </div>
+          ${isPendingDelete ? `
+          <div class="catmgr-confirm">
+            <span>Move its ${dishCount} ${dishCount === 1 ? "dish" : "dishes"} to</span>
+            <select data-catmgr-move-target="${safe}" class="sort-select sort-select-sm">${moveOptions}</select>
+            <button type="button" class="btn btn-sm btn-primary" data-catmgr-move-confirm="${safe}">Move &amp; delete</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-catmgr-cancel="1">Cancel</button>
+          </div>` : ""}
+        </div>`;
+    }).join("");
+  }
+
   function renderMenuManager() {
     const rest = getActiveRestaurant();
     document.getElementById("menuMgrCount").textContent = String(rest.foods.length);
+    const nameEl = document.getElementById("menuMgrRestaurantName");
+    if (nameEl && rest.name) nameEl.textContent = rest.name;
+    fillCategorySelect(document.getElementById("dishCategoryInput"), rest);
+    renderCategoryManager(rest);
     const list = document.getElementById("menuMgrList");
 
     if (!rest.foods.length) {
@@ -2158,27 +2352,404 @@ import {
       return;
     }
 
-    list.innerHTML = rest.foods.map(f => {
-      const dishRevs = rest.reviews.filter(r => r.dishId === f.id);
-      const revCount = dishRevs.length;
-      const ratingText = revCount > 0
-        ? `★ ${(dishRevs.reduce((s, r) => s + Number(r.stars || 0), 0) / revCount).toFixed(1)} · ${revCount} review${revCount === 1 ? "" : "s"}`
-        : "Unrated · 0 reviews";
-      return `
-        <div class="mgr-row">
-          <div class="mgr-row-info">
-            ${dishMediaHtml(f, "mgr-thumb", "mgr-thumb-fallback")}
-            <div style="min-width:0">
-              <div class="mgr-title">${escapeHtml(f.name)}</div>
-              <div class="mgr-sub">${escapeHtml(f.category)} · ₹${f.price} · ${f.diet === "non-veg" ? "Non-Veg" : "Veg"} · ${escapeHtml(ratingText)}</div>
-            </div>
-          </div>
-          <div class="mgr-actions">
-            <button type="button" class="btn btn-sm btn-ghost" data-edit-dish="${escapeHtml(f.id)}">Edit</button>
-            <button type="button" class="btn-danger-ghost" data-delete-dish="${escapeHtml(f.id)}">Delete</button>
-          </div>
-        </div>`;
-    }).join("");
+    const cats = getRestaurantCategories(rest);
+    const sorted = sortFoodsByArrangement(rest, rest.foods);
+    const groups = new Map(cats.map(c => [c.toLowerCase(), { name: c, foods: [] }]));
+    sorted.forEach(f => {
+      const key = String(f.category || "").toLowerCase();
+      if (!groups.has(key)) groups.set(key, { name: f.category || "Other", foods: [] });
+      groups.get(key).foods.push(f);
+    });
+
+    list.innerHTML = `<p class="arr-hint">Drag <span aria-hidden="true">⠿</span> or use ▲ ▼ to arrange dishes. The first dish in each category is featured on the menu.</p>` +
+      [...groups.values()].filter(g => g.foods.length).map(group => `
+      <div class="mgr-group" data-mgr-group="${escapeHtml(group.name)}">
+        <div class="mgr-group-head">
+          <span class="mgr-group-title">${escapeHtml(group.name)}</span>
+          <span class="mgr-group-count">${group.foods.length}</span>
+        </div>
+        <div class="mgr-group-list">
+          ${group.foods.map((f, i) => {
+            const dishRevs = rest.reviews.filter(r => r.dishId === f.id);
+            const revCount = dishRevs.length;
+            const ratingText = revCount > 0
+              ? `★ ${(dishRevs.reduce((s, r) => s + Number(r.stars || 0), 0) / revCount).toFixed(1)} · ${revCount} review${revCount === 1 ? "" : "s"}`
+              : "Unrated · 0 reviews";
+            const safeId = escapeHtml(f.id);
+            return `
+            <div class="mgr-row is-arrangeable${i === 0 ? " is-feature-row" : ""}" data-arr-dish="${safeId}">
+              <button type="button" class="drag-handle" data-drag-handle="${safeId}" aria-label="Drag to reorder ${escapeHtml(f.name)}" title="Drag to reorder">⠿</button>
+              <div class="mgr-row-info">
+                ${dishMediaHtml(f, "mgr-thumb", "mgr-thumb-fallback")}
+                <div style="min-width:0">
+                  <div class="mgr-title">${escapeHtml(f.name)}${i === 0 ? ` <span class="feature-tag">Featured</span>` : ""}</div>
+                  <div class="mgr-sub">${escapeHtml(f.category)} · ₹${f.price} · ${f.diet === "non-veg" ? "Non-Veg" : "Veg"} · ${escapeHtml(ratingText)}</div>
+                </div>
+              </div>
+              <div class="mgr-actions">
+                <button type="button" class="arr-btn" data-arr-up="${safeId}" ${i === 0 ? "disabled" : ""} aria-label="Move ${escapeHtml(f.name)} up">▲</button>
+                <button type="button" class="arr-btn" data-arr-down="${safeId}" ${i === group.foods.length - 1 ? "disabled" : ""} aria-label="Move ${escapeHtml(f.name)} down">▼</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-edit-dish="${safeId}">Edit</button>
+                <button type="button" class="btn-danger-ghost" data-delete-dish="${safeId}">Delete</button>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>`).join("");
+  }
+
+  function refreshAfterArrangement() {
+    renderMenuManager();
+    renderCategories();
+    renderMenu();
+  }
+
+  /**
+   * Persist a new order for the dishes of one category. `orderedIds` is the full ordered id list.
+   * Applies optimistically, then saves to Firestore (owner/admin) with a localStorage fallback.
+   */
+  async function persistDishOrder(orderedIds) {
+    const { rest, isCloud, canManage } = getManageTarget();
+    if (!canManage) {
+      showToast("Only the restaurant owner or admin can arrange dishes.", "error");
+      return;
+    }
+    const foodMap = new Map(rest.foods.map(f => [f.id, f]));
+    const changes = [];
+    orderedIds.forEach((id, idx) => {
+      const food = foodMap.get(id);
+      if (!food) return;
+      const next = (idx + 1) * 10;
+      if (getDishSortValue(rest, food) !== next || Number(food.sortOrder) !== next) {
+        changes.push({ id, sortOrder: next });
+      }
+      food.sortOrder = next;
+    });
+    if (!changes.length) {
+      refreshAfterArrangement();
+      return;
+    }
+
+    if (!isCloud) {
+      saveState();
+      refreshAfterArrangement();
+      showToast("Dish order saved.", "success");
+      return;
+    }
+
+    // Optimistic local override so the UI updates instantly (and survives offline / old rules)
+    const local = getLocalArrangement(rest.id);
+    const overrides = { ...(local.sortOrders || {}) };
+    changes.forEach(c => { overrides[c.id] = c.sortOrder; });
+    setLocalArrangement(rest.id, { sortOrders: overrides });
+    refreshAfterArrangement();
+
+    if (arrangementSaving) return; // the running save loop picks up the newest overrides
+    arrangementSaving = true;
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const pending = getLocalArrangement(rest.id).sortOrders || {};
+        const entries = Object.entries(pending)
+          .filter(([id]) => (rest.foods || []).some(f => f.id === id))
+          .map(([id, sortOrder]) => ({ id, sortOrder }));
+        if (!entries.length) break;
+        await saveDishArrangement(entries);
+        // Drop only the overrides we just saved (unchanged since), keep newer ones for the next pass
+        const latest = { ...(getLocalArrangement(rest.id).sortOrders || {}) };
+        entries.forEach(e => { if (latest[e.id] === e.sortOrder) delete latest[e.id]; });
+        setLocalArrangement(rest.id, { sortOrders: Object.keys(latest).length ? latest : null });
+        if (!Object.keys(latest).length) break;
+      }
+      showToast("Dish order saved to cloud.", "success");
+    } catch (err) {
+      console.warn("Arrangement cloud save failed; kept on this device.", err);
+      showToast("Saved on this device — cloud save failed (deploy the updated Firestore rules).", "info");
+    } finally {
+      arrangementSaving = false;
+    }
+  }
+
+  function moveDishByStep(dishId, step) {
+    const rest = getActiveRestaurant();
+    const food = rest.foods.find(f => f.id === dishId);
+    if (!food) return;
+    const key = String(food.category || "").toLowerCase();
+    const group = sortFoodsByArrangement(rest, rest.foods).filter(f => String(f.category || "").toLowerCase() === key);
+    const ids = group.map(f => f.id);
+    const idx = ids.indexOf(dishId);
+    const target = idx + step;
+    if (idx < 0 || target < 0 || target >= ids.length) return;
+    [ids[idx], ids[target]] = [ids[target], ids[idx]];
+    persistDishOrder(ids);
+  }
+
+  async function persistCategories(nextList, dishMoves = [], successMsg = "Categories updated.") {
+    const { rest, cloudRest, isCloud, canManage } = getManageTarget();
+    if (!canManage) {
+      showToast("Only the restaurant owner or admin can edit categories.", "error");
+      return false;
+    }
+    const clean = sanitizeCategoryList(nextList);
+    if (!clean.length) {
+      showToast("Keep at least one category.", "error");
+      return false;
+    }
+
+    if (!isCloud) {
+      dishMoves.forEach(m => {
+        const f = rest.foods.find(x => x.id === m.id);
+        if (f) {
+          if (m.category !== undefined) f.category = m.category;
+          if (m.sortOrder !== undefined) f.sortOrder = m.sortOrder;
+        }
+      });
+      rest.categories = clean;
+      saveState();
+      refreshAfterArrangement();
+      showToast(successMsg, "success");
+      return true;
+    }
+
+    // Dish category changes must reach the cloud first (they change public menu data)
+    if (dishMoves.length) {
+      try {
+        await saveDishArrangement(dishMoves);
+        dishMoves.forEach(m => {
+          const f = rest.foods.find(x => x.id === m.id);
+          if (f) {
+            if (m.category !== undefined) f.category = m.category;
+            if (m.sortOrder !== undefined) f.sortOrder = m.sortOrder;
+          }
+        });
+      } catch (err) {
+        console.error(err);
+        showToast("Could not update dishes in the cloud — deploy the updated Firestore rules and try again.", "error");
+        return false;
+      }
+    }
+    try {
+      const saved = await saveRestaurantCategories(rest.id, clean);
+      if (cloudRest) cloudRest.categories = saved || clean;
+      rest.categories = saved || clean;
+      setLocalArrangement(rest.id, { categories: null });
+      saveState();
+      refreshAfterArrangement();
+      showToast(successMsg, "success");
+    } catch (err) {
+      console.warn("Category cloud save failed; kept on this device.", err);
+      setLocalArrangement(rest.id, { categories: clean });
+      rest.categories = clean;
+      saveState();
+      refreshAfterArrangement();
+      showToast("Categories saved on this device — cloud save failed (deploy the updated Firestore rules).", "info");
+    }
+    return true;
+  }
+
+  function handleAddCategory() {
+    const input = document.getElementById("newCategoryInput");
+    const name = sanitizeCategoryName(input ? input.value : "");
+    if (!name) {
+      showToast("Type a category name first.", "error");
+      return;
+    }
+    const cats = getRestaurantCategories(getActiveRestaurant());
+    if (cats.some(c => c.toLowerCase() === name.toLowerCase())) {
+      showToast(`"${name}" already exists.`, "info");
+      return;
+    }
+    if (cats.length >= 30) {
+      showToast("You can have up to 30 categories.", "error");
+      return;
+    }
+    persistCategories([...cats, name], [], `Added category "${name}".`).then(ok => {
+      if (ok && input) input.value = "";
+    });
+  }
+
+  function handleRenameCategory(oldName) {
+    const rest = getActiveRestaurant();
+    const cats = getRestaurantCategories(rest);
+    const raw = prompt(`Rename category "${oldName}" to:`, oldName);
+    if (raw === null) return;
+    const name = sanitizeCategoryName(raw);
+    if (!name || name === oldName) return;
+    if (cats.some(c => c.toLowerCase() === name.toLowerCase() && c.toLowerCase() !== oldName.toLowerCase())) {
+      showToast(`"${name}" already exists — delete one or pick another name.`, "error");
+      return;
+    }
+    const next = cats.map(c => (c === oldName ? name : c));
+    const moves = rest.foods
+      .filter(f => String(f.category || "").toLowerCase() === oldName.toLowerCase())
+      .map(f => ({ id: f.id, category: name }));
+    if (selectedCategory === oldName) selectedCategory = name;
+    persistCategories(next, moves, `Renamed "${oldName}" to "${name}".`);
+  }
+
+  function moveCategoryByStep(name, step) {
+    const cats = getRestaurantCategories(getActiveRestaurant());
+    const idx = cats.indexOf(name);
+    const target = idx + step;
+    if (idx < 0 || target < 0 || target >= cats.length) return;
+    [cats[idx], cats[target]] = [cats[target], cats[idx]];
+    persistCategories(cats, [], "Category order saved.");
+  }
+
+  function handleDeleteCategory(name) {
+    const rest = getActiveRestaurant();
+    const cats = getRestaurantCategories(rest);
+    if (cats.length <= 1) {
+      showToast("Keep at least one category.", "error");
+      return;
+    }
+    const dishes = rest.foods.filter(f => String(f.category || "").toLowerCase() === name.toLowerCase());
+    if (!dishes.length) {
+      if (!confirm(`Delete the empty category "${name}"?`)) return;
+      if (selectedCategory === name) selectedCategory = "All";
+      persistCategories(cats.filter(c => c !== name), [], `Deleted "${name}".`);
+      return;
+    }
+    pendingCategoryDelete = name;
+    renderCategoryManager(rest);
+  }
+
+  function confirmMoveAndDeleteCategory(name) {
+    const rest = getActiveRestaurant();
+    const select = Array.from(document.querySelectorAll("[data-catmgr-move-target]")).find(el => el.dataset.catmgrMoveTarget === name);
+    const dest = select ? select.value : "";
+    if (!dest || dest === name) return;
+    let nextOrder = nextSortOrderFor(rest, dest);
+    const moves = sortFoodsByArrangement(rest, rest.foods)
+      .filter(f => String(f.category || "").toLowerCase() === name.toLowerCase())
+      .map(f => {
+        const m = { id: f.id, category: dest, sortOrder: nextOrder };
+        nextOrder = Math.min(1000000, nextOrder + 10);
+        return m;
+      });
+    pendingCategoryDelete = null;
+    if (selectedCategory === name) selectedCategory = "All";
+    const cats = getRestaurantCategories(rest).filter(c => c !== name);
+    persistCategories(cats, moves, `Moved ${moves.length} ${moves.length === 1 ? "dish" : "dishes"} to "${dest}" and deleted "${name}".`);
+  }
+
+  /* ---------- Touch-friendly drag & drop (Pointer Events) ---------- */
+  function bindArrangementEvents() {
+    const list = document.getElementById("menuMgrList");
+    const catBox = document.getElementById("categoryManager");
+
+    if (catBox) {
+      catBox.addEventListener("click", event => {
+        const t = event.target;
+        const up = t.closest("[data-catmgr-up]");
+        if (up) { moveCategoryByStep(up.dataset.catmgrUp, -1); return; }
+        const down = t.closest("[data-catmgr-down]");
+        if (down) { moveCategoryByStep(down.dataset.catmgrDown, 1); return; }
+        const ren = t.closest("[data-catmgr-rename]");
+        if (ren) { handleRenameCategory(ren.dataset.catmgrRename); return; }
+        const del = t.closest("[data-catmgr-delete]");
+        if (del) { handleDeleteCategory(del.dataset.catmgrDelete); return; }
+        const mv = t.closest("[data-catmgr-move-confirm]");
+        if (mv) { confirmMoveAndDeleteCategory(mv.dataset.catmgrMoveConfirm); return; }
+        if (t.closest("[data-catmgr-cancel]")) {
+          pendingCategoryDelete = null;
+          renderCategoryManager(getActiveRestaurant());
+          return;
+        }
+        if (t.closest("#addCategoryBtn")) handleAddCategory();
+      });
+      const input = document.getElementById("newCategoryInput");
+      if (input) {
+        input.addEventListener("keydown", e => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            handleAddCategory();
+          }
+        });
+      }
+    }
+
+    if (!list) return;
+
+    list.addEventListener("click", event => {
+      const up = event.target.closest("[data-arr-up]");
+      if (up) { moveDishByStep(up.dataset.arrUp, -1); return; }
+      const down = event.target.closest("[data-arr-down]");
+      if (down) { moveDishByStep(down.dataset.arrDown, 1); }
+    });
+
+    let drag = null;
+
+    const finishDrag = commit => {
+      if (!drag) return;
+      const { row, groupList, pointerId, handle, startOrder } = drag;
+      row.classList.remove("is-dragging");
+      row.style.transform = "";
+      groupList.classList.remove("is-drag-active");
+      try { handle.releasePointerCapture(pointerId); } catch (_) {}
+      document.body.classList.remove("is-arranging");
+      const ids = Array.from(groupList.querySelectorAll("[data-arr-dish]")).map(el => el.dataset.arrDish);
+      drag = null;
+      if (commit && ids.join("|") !== startOrder) {
+        persistDishOrder(ids);
+      } else if (!commit) {
+        renderMenuManager();
+      }
+    };
+
+    list.addEventListener("pointerdown", event => {
+      const handle = event.target.closest("[data-drag-handle]");
+      if (!handle || (event.pointerType === "mouse" && event.button !== 0)) return;
+      const row = handle.closest("[data-arr-dish]");
+      const groupList = row ? row.closest(".mgr-group-list") : null;
+      if (!row || !groupList) return;
+      event.preventDefault();
+      try { handle.setPointerCapture(event.pointerId); } catch (_) {}
+      const rect = row.getBoundingClientRect();
+      drag = {
+        row,
+        groupList,
+        handle,
+        pointerId: event.pointerId,
+        offsetY: event.clientY - rect.top,
+        lastY: event.clientY,
+        startOrder: Array.from(groupList.querySelectorAll("[data-arr-dish]")).map(el => el.dataset.arrDish).join("|")
+      };
+      row.classList.add("is-dragging");
+      groupList.classList.add("is-drag-active");
+      document.body.classList.add("is-arranging");
+    });
+
+    list.addEventListener("pointermove", event => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      event.preventDefault();
+      const { row, groupList } = drag;
+      drag.lastY = event.clientY;
+      const siblings = Array.from(groupList.querySelectorAll("[data-arr-dish]")).filter(el => el !== row);
+      let placed = false;
+      for (const sib of siblings) {
+        const r = sib.getBoundingClientRect();
+        if (event.clientY < r.top + r.height / 2) {
+          if (row.nextElementSibling !== sib) groupList.insertBefore(row, sib);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed && groupList.lastElementChild !== row) groupList.appendChild(row);
+      // Auto-scroll near viewport edges on small screens
+      const edge = 60;
+      if (event.clientY < edge) window.scrollBy(0, -12);
+      else if (event.clientY > window.innerHeight - edge) window.scrollBy(0, 12);
+    });
+
+    list.addEventListener("pointerup", event => {
+      if (drag && event.pointerId === drag.pointerId) finishDrag(true);
+    });
+    list.addEventListener("pointercancel", event => {
+      if (drag && event.pointerId === drag.pointerId) finishDrag(false);
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && drag) finishDrag(false);
+    });
   }
 
   function updateDishPhotoPreview(url, hintText = "Auto-compressed for fast mobile loading") {
@@ -2290,7 +2861,7 @@ import {
     if (!name) return;
 
     const cloudRest = cloudRestaurants[rest.id];
-    const isCloudOwner = Boolean(currentUser && activeCloudSynced && cloudRest && cloudRest.ownerId === currentUser.uid);
+    const isCloudOwner = Boolean(currentUser && activeCloudSynced && cloudRest && canManageCloudRest(cloudRest));
 
     if (editingDishId) {
       const target = rest.foods.find(f => f.id === editingDishId);
@@ -2328,7 +2899,7 @@ import {
     } else {
       if (isCloudOwner) {
         try {
-          await createDish(cloudRest, { name, category, price, diet, description, image: chosenImage });
+          await createDish(cloudRest, { name, category, price, diet, description, image: chosenImage, sortOrder: nextSortOrderFor(rest, category) });
           showToast(`Added "${name}" to cloud menu.`, "success");
           resetDishForm();
           return;
@@ -2345,7 +2916,8 @@ import {
         price,
         diet,
         description,
-        image: chosenImage
+        image: chosenImage,
+        sortOrder: nextSortOrderFor(rest, category)
       });
       showToast(`Added "${name}" to the menu.`, "success");
     }
@@ -3568,7 +4140,7 @@ import {
     const localRest = state.restaurants[restId];
     const target = cloudRest || localRest;
     if (!target) return;
-    if (cloudRest && (!currentUser || cloudRest.ownerId !== currentUser.uid)) {
+    if (cloudRest && !canManageCloudRest(cloudRest)) {
       showToast("Only the restaurant owner can edit this restaurant.", "error");
       return;
     }
@@ -3602,7 +4174,7 @@ import {
     const localRest = state.restaurants[restId];
     const target = cloudRest || localRest;
     if (!target) return;
-    if (cloudRest && (!currentUser || cloudRest.ownerId !== currentUser.uid)) {
+    if (cloudRest && !canManageCloudRest(cloudRest)) {
       showToast("Only the restaurant owner can delete this restaurant.", "error");
       return;
     }
@@ -3635,19 +4207,20 @@ import {
     const merged = new Map();
     Object.values(state.restaurants).forEach(r => {
       const cr = cloudRestaurants[r.id];
-      if (cr && (!currentUser || cr.ownerId !== currentUser.uid)) return;
+      if (!isRestaurantListedForUser(r.id)) return;
       merged.set(r.id, {
         id: r.id,
         name: cr?.name || r.name,
         isPublic: cr ? cr.isPublic !== false : r.isPublic !== false,
         upiId: String(cr?.upiId ?? r.upiId ?? "").trim(),
         dishCount: Array.isArray(r.foods) ? r.foods.length : 0,
-        isCloud: Boolean(cr)
+        isCloud: Boolean(cr),
+        isForeign: Boolean(cr && currentUser && cr.ownerId !== currentUser.uid)
       });
     });
     if (currentUser) {
       Object.values(cloudRestaurants).forEach(cr => {
-        if (cr.ownerId !== currentUser.uid) return;
+        if (!canManageCloudRest(cr)) return;
         const prev = merged.get(cr.id);
         merged.set(cr.id, {
           id: cr.id,
@@ -3655,7 +4228,8 @@ import {
           isPublic: cr.isPublic !== false,
           upiId: String(cr.upiId || "").trim(),
           dishCount: prev ? prev.dishCount : null,
-          isCloud: true
+          isCloud: true,
+          isForeign: cr.ownerId !== currentUser.uid
         });
       });
     }
@@ -3672,6 +4246,7 @@ import {
       const dishMeta = item.dishCount !== null ? ` · ${item.dishCount} dish${item.dishCount === 1 ? "" : "es"}` : "";
       const activeTag = item.id === activeId ? ` · Active` : "";
       const upiPill = item.upiId ? `<span class="upi-badge-pill">UPI QR</span>` : "";
+      const adminPill = item.isForeign ? `<span class="vis-pill admin-pill" title="Owned by another account — admin access">Admin</span>` : "";
       return `
         <div class="my-rest-row ${item.id === activeId ? "is-active" : ""}">
           <div class="my-rest-info">
@@ -3679,6 +4254,7 @@ import {
             <div class="my-rest-meta">
               <span class="vis-pill ${visCls}">${visText}</span>
               ${upiPill}
+              ${adminPill}
               <span>${escapeHtml(item.id)}${escapeHtml(dishMeta)}${escapeHtml(activeTag)}</span>
             </div>
           </div>
@@ -3711,7 +4287,7 @@ import {
 
     const savedBlock = document.getElementById("savedRestaurantsBlock");
     const savedList = document.getElementById("savedRestaurantsList");
-    const restEntries = Object.values(state.restaurants);
+    const restEntries = Object.values(state.restaurants).filter(r => r && isRestaurantListedForUser(r.id));
     if (savedBlock) savedBlock.hidden = restEntries.length === 0;
     savedList.innerHTML = restEntries.map(r => {
       const countSuffix = isCurrentUserOwner(r.id) ? ` (${r.reviews.length})` : "";
@@ -4004,7 +4580,7 @@ import {
         const rest = getActiveRestaurant();
         const cloudRest = cloudRestaurants[rest.id];
         if (currentUser && activeCloudSynced && cloudRest) {
-          if (cloudRest.ownerId !== currentUser.uid) {
+          if (!canManageCloudRest(cloudRest)) {
             showToast("Only the restaurant owner can update dish status.", "error");
             return;
           }
@@ -4107,7 +4683,7 @@ import {
         const dish = rest.foods.find(f => f.id === id);
         const cloudRest = cloudRestaurants[rest.id];
         if (currentUser && activeCloudSynced && cloudRest) {
-          if (cloudRest.ownerId !== currentUser.uid) {
+          if (!canManageCloudRest(cloudRest)) {
             showToast("Only the restaurant owner can delete menu items.", "error");
             return;
           }
@@ -4530,8 +5106,9 @@ import {
         }
         delete state.restaurants[restId];
 
-        const nextOwnedId = Object.keys(cloudRestaurants).find(id => currentUser && cloudRestaurants[id].ownerId === currentUser.uid);
-        const nextLocalId = Object.keys(state.restaurants)[0];
+        const nextOwnedId = Object.keys(cloudRestaurants).find(id => currentUser && cloudRestaurants[id].ownerId === currentUser.uid)
+          || Object.keys(cloudRestaurants).find(id => canManageCloudRest(cloudRestaurants[id]));
+        const nextLocalId = Object.keys(state.restaurants).find(id => isRestaurantListedForUser(id));
         const nextId = nextOwnedId || nextLocalId;
 
         if (state.activeRestaurantId === restId) {
@@ -5213,7 +5790,7 @@ import {
 
     const listEl = document.getElementById("ownerPortalRestList");
     const ownedCloud = Object.values(cloudRestaurants)
-      .filter(cr => cr.ownerId === currentUser.uid)
+      .filter(cr => canManageCloudRest(cr))
       .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     if (ownedCloud.length) {
       listEl.innerHTML = ownedCloud.map(cr => `
@@ -5329,9 +5906,10 @@ import {
 
     strip.hidden = false;
     strip.classList.add("is-live");
-    if (cloudRest.ownerId === currentUser.uid) {
+    if (canManageCloudRest(cloudRest)) {
       const revCount = rest.reviews?.length || 0;
-      textEl.textContent = `Owner view · ${rest.name} (${revCount} review${revCount === 1 ? "" : "s"})`;
+      const viewLabel = cloudRest.ownerId === currentUser.uid ? "Owner view" : "Admin view";
+      textEl.textContent = `${viewLabel} · ${rest.name} (${revCount} review${revCount === 1 ? "" : "s"})`;
       const insightsBtn = document.createElement("button");
       insightsBtn.type = "button";
       insightsBtn.className = "btn btn-sm btn-primary";
@@ -5339,7 +5917,7 @@ import {
       insightsBtn.addEventListener("click", () => switchView("insights"));
       actionsEl.appendChild(insightsBtn);
 
-      const ownedCount = Object.values(cloudRestaurants).filter(r => r.ownerId === currentUser.uid).length;
+      const ownedCount = Object.values(cloudRestaurants).filter(r => canManageCloudRest(r)).length;
       if (ownedCount > 1) {
         const switchBtn = document.createElement("button");
         switchBtn.type = "button";
@@ -5381,6 +5959,7 @@ import {
         rest.isPublic = cloudRest.isPublic;
         rest.upiId = cloudRest.upiId || "";
         rest.upiPayeeName = cloudRest.upiPayeeName || "";
+        if (Array.isArray(cloudRest.categories)) rest.categories = cloudRest.categories.slice();
         if (!isCurrentUserOwner(restId)) rest.reviews = [];
         state.restaurants[restId] = rest;
         activeCloudSynced = true;
@@ -5397,7 +5976,7 @@ import {
           reviews: [],
           statuses: {}
         };
-        rest.foods = dishes.sort((a, b) => a.name.localeCompare(b.name));
+        rest.foods = sortFoodsByArrangement(rest, dishes);
         if (!isCurrentUserOwner(restId)) rest.reviews = [];
         state.restaurants[restId] = rest;
         renderHeaderAndBadges();
@@ -5465,7 +6044,8 @@ import {
     activeCloudSynced = true;
     reviewsNotifInitialized = false;
     knownReviewIds = new Set();
-    const isOwner = cloudRest.ownerId === currentUser.uid;
+    const isOwner = canManageCloudRest(cloudRest);
+    const restOwnerUid = cloudRest.ownerId || currentUser.uid;
 
     if (isOwner) {
       let ordersInitialized = false;
@@ -5509,7 +6089,8 @@ import {
         },
         err => {
           console.warn("Owner orders listener warning:", err?.code || err);
-        }
+        },
+        restOwnerUid
       );
     } else {
       ownerOrders = [];
@@ -5533,7 +6114,8 @@ import {
         rest.isPublic = cloudRest.isPublic;
         rest.upiId = cloudRest.upiId || "";
         rest.upiPayeeName = cloudRest.upiPayeeName || "";
-        rest.foods = dishes.sort((a, b) => a.name.localeCompare(b.name));
+        if (Array.isArray(cloudRest.categories)) rest.categories = cloudRest.categories.slice();
+        rest.foods = sortFoodsByArrangement(rest, dishes);
         rest.statuses = {};
         dishes.forEach(d => { rest.statuses[d.id] = d.status || "open"; });
         state.restaurants[restId] = rest;
@@ -5588,7 +6170,8 @@ import {
           textEl.textContent = `Could not load live reviews (${err?.code || "connection error"}). Please refresh.`;
         }
         showToast("Could not load live data from cloud. Tap refresh.", "error");
-      }
+      },
+      restOwnerUid
     );
   }
 
@@ -5636,6 +6219,7 @@ import {
       adminReqNotifInitialized = false;
       knownPendingReqKeys = new Set();
       loadNotifications();
+      purgeForeignPrivateData();
 
       renderAuthButton();
       renderHeaderAndBadges();
@@ -5727,7 +6311,7 @@ import {
         );
       }
 
-      // Strict per-owner restaurant list
+      // Strict per-owner restaurant list (admin: every restaurant)
       unsubRestaurants = subscribeRestaurants(
         currentUser,
         list => {
@@ -5754,8 +6338,10 @@ import {
               state.restaurants[r.id].upiId = r.upiId || "";
               state.restaurants[r.id].upiPayeeName = r.upiPayeeName || "";
             }
+            if (Array.isArray(r.categories)) state.restaurants[r.id].categories = r.categories.slice();
           });
           cloudRestaurants = nextMap;
+          purgeForeignPrivateData();
 
           // If no restaurant is connected yet and this owner has their own restaurants, select the first one
           const activeId = getActiveRestaurant().id;
@@ -5960,6 +6546,7 @@ import {
 
     loadNotifPrefs();
     bindEvents();
+    bindArrangementEvents();
     renderAuthButton();
     renderCloudStrip();
     renderHeaderAndBadges();

@@ -24,6 +24,13 @@
           "type": "boolean",
           "description": "Whether signed-in diners can discover and rate this restaurant."
         },
+        "categories": {
+          "type": "array",
+          "description": "Owner-defined ordered menu categories (defaults to Starters, Biryani, Main Course, Desserts, Drinks).",
+          "items": { "type": "string", "maxLength": 40 },
+          "minItems": 1,
+          "maxItems": 30
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -67,8 +74,14 @@
         },
         "category": {
           "type": "string",
-          "description": "Menu category.",
-          "enum": ["Starters", "Biryani", "Main Course", "Desserts", "Drinks"]
+          "description": "Menu category; one of the parent restaurant's own categories.",
+          "maxLength": 40
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Owner/admin-defined arrangement within the category (lower first).",
+          "minimum": 0,
+          "maximum": 1000000
         },
         "price": {
           "type": "number",
