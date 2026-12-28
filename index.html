@@ -4,20 +4,20 @@
   <meta name="google-site-verification" content="ZkncphJZzW6_Ykv-RbAyvZQ-q6aeP5rCbdFHDnkGZ0I" />
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0c0b0a">
+  <meta name="theme-color" content="#0B0D10">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="DineFlow">
-  <meta name="description" content="DineFlow powers table QR ordering, auto-generated bills, instant UPI payments, and private dish feedback for modern restaurants.">
-  <title>DineFlow — Table Orders, Billing, UPI & Dish Feedback</title>
-  <link rel="manifest" href="/manifest.json?v=3">
+  <meta name="description" content="DineFlow powers restaurant discovery, table QR ordering, auto-generated bills, instant UPI payments, and private dish feedback analytics.">
+  <title>DineFlow — Restaurant Discovery, Dish Ratings & Kitchen Analytics</title>
+  <link rel="manifest" href="/manifest.json?v=4">
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/dineflow-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/dineflow-apple-touch.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="style.css">
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
@@ -25,819 +25,1093 @@
 </head>
 <body>
 
-  <!-- Top Header -->
-  <header class="site-header">
-    <div class="header-inner">
-      <div class="brand-group">
-        <a href="#rate" class="brand" id="brandHomeLink">
-          <img src="/assets/dineflow-192.png" alt="" class="brand-icon" width="24" height="24" aria-hidden="true">
-          <span class="brand-text">Dine<span>Flow</span></span>
+  <div class="app-shell">
+
+    <!-- ======================= DESKTOP SIDEBAR ======================= -->
+    <aside class="app-sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-top">
+        <a href="#rate" class="brand sidebar-brand" data-view="rate">
+          <img src="/assets/dineflow-192.png" alt="" class="brand-icon" width="32" height="32" aria-hidden="true">
+          <span class="brand-stack">
+            <span class="brand-text">Dine<span>Flow</span></span>
+            <span class="brand-sub">Culinary Platform</span>
+          </span>
         </a>
-        <button type="button" class="restaurant-pill" id="activeRestaurantBtn" title="Switch or manage restaurant">
+
+        <button type="button" class="sidebar-rest-switch" id="sidebarRestaurantBtn" title="Switch or manage restaurant">
           <span class="pill-dot" aria-hidden="true"></span>
-          <span id="headerRestaurantName">Select Restaurant</span>
-        </button>
-      </div>
-
-      <!-- Desktop Navigation -->
-      <nav class="desktop-nav" aria-label="Primary navigation">
-        <button type="button" class="nav-tab active" data-view="rate">
-          <span>Rate Food</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="insights" data-owner-only hidden>
-          <span>Owner Insights</span>
-          <span class="nav-badge" id="desktopAlertBadge" hidden>0</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="orders" data-owner-only hidden>
-          <span>Orders</span>
-          <span class="nav-badge" id="desktopOrdersBadge" hidden>0</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="menu" data-owner-only hidden>
-          <span>Menu</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="qr">
-          <span>QR &amp; Scan</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="customer-auth">
-          <span>Customer Login</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="owner-auth">
-          <span>Owner Login</span>
-        </button>
-      </nav>
-
-      <!-- Auth & Install Controls -->
-      <div class="auth-slot">
-        <button type="button" class="install-btn" id="pwaInstallBtn" hidden aria-label="Install DineFlow app">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v12"></path>
-            <path d="m7 10 5 5 5-5"></path>
-            <path d="M5 21h14"></path>
+          <span class="sidebar-rest-copy">
+            <span class="sidebar-rest-label">Active Venue</span>
+            <strong id="sidebarRestaurantName">Select Restaurant</strong>
+          </span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"></path>
           </svg>
-          <span>Install</span>
         </button>
-        <button type="button" class="notif-bell-btn" id="notifBellBtn" hidden aria-label="Notifications" title="Alerts & Notifications">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
-            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-          </svg>
-          <span class="notif-badge" id="notifUnreadBadge" hidden>0</span>
-        </button>
-        <button type="button" class="auth-btn" id="googleSignInBtn">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
-          </svg>
-          <span>Sign in</span>
-        </button>
-        <button type="button" class="auth-user-btn" id="authUserBtn" hidden title="Sign out">
-          <span class="auth-avatar" id="authAvatar">U</span>
-          <span class="auth-name" id="authUserName">Account</span>
-        </button>
-      </div>
-    </div>
-  </header>
 
-  <!-- Cloud Sync / Auth Fallback Strip -->
-  <div class="cloud-strip" id="cloudStrip" hidden>
-    <div class="cloud-strip-inner">
-      <span id="cloudStripText"></span>
-      <div class="cloud-strip-actions" id="cloudStripActions"></div>
-    </div>
-  </div>
-
-  <!-- Install App Banner (Android Chrome / iOS Safari tip) -->
-  <div class="install-banner" id="pwaInstallBanner" hidden>
-    <div class="install-banner-inner">
-      <img src="/assets/dineflow-192.png" alt="" class="install-banner-icon" width="36" height="36" aria-hidden="true">
-      <div class="install-banner-copy">
-        <strong>Install DineFlow</strong>
-        <span id="pwaInstallBannerText">Add to your phone's home screen for fast, full-screen access.</span>
-      </div>
-      <div class="install-banner-actions">
-        <button type="button" class="btn btn-sm btn-primary" id="pwaBannerInstallBtn">Install</button>
-        <button type="button" class="install-dismiss" id="pwaBannerDismissBtn" aria-label="Dismiss install banner">&times;</button>
-      </div>
-    </div>
-  </div>
-
-  <main class="app-main">
-
-    <!-- ======================= VIEW 1: RATE FOOD (DINER) ======================= -->
-    <section id="view-rate" class="view active" aria-labelledby="rateHeading">
-      <div class="welcome-empty-card panel" id="noRestaurantWelcome" hidden>
-        <div class="welcome-layout">
-          <div class="welcome-copy">
-            <p class="hero-eyebrow">DineFlow Hospitality</p>
-            <h2 class="welcome-empty-title">Every table, dish &amp; review, <em>effortless.</em></h2>
-            <p class="hero-lead">Scan a restaurant's table QR code or enter its Restaurant ID to explore the live menu, order straight from your seat, pay via UPI, and share private dish feedback.</p>
-            <div class="hero-actions">
-              <button type="button" class="btn btn-primary" data-jump-view="qr">Scan Table QR</button>
-              <button type="button" class="btn btn-secondary" data-jump-view="customer-auth">Customer Login</button>
-              <button type="button" class="btn btn-ghost" data-jump-view="owner-auth">Owner Portal</button>
-            </div>
-          </div>
-
-          <div class="welcome-showcase" aria-hidden="true">
-            <figure class="showcase-tile showcase-main">
-              <img src="/assets/chicken-biryani.jpg" alt="" width="400" height="300" decoding="async">
-              <figcaption>Live Table Menu</figcaption>
-            </figure>
-            <figure class="showcase-tile showcase-top">
-              <img src="/assets/butter-chicken.jpg" alt="" width="280" height="210" decoding="async">
-              <figcaption>Instant UPI Bill</figcaption>
-            </figure>
-            <figure class="showcase-tile showcase-bottom">
-              <img src="/assets/chocolate-brownie.jpg" alt="" width="280" height="210" decoding="async">
-              <figcaption>Private Ratings</figcaption>
-            </figure>
-          </div>
-        </div>
-
-        <div class="welcome-steps" aria-label="How DineFlow works">
-          <div class="welcome-step">
-            <span class="welcome-step-num">01</span>
-            <div>
-              <strong>Scan &amp; Order</strong>
-              <p>Open any table QR to browse dishes with live customer scores and place orders instantly.</p>
-            </div>
-          </div>
-          <div class="welcome-step">
-            <span class="welcome-step-num">02</span>
-            <div>
-              <strong>Direct UPI Billing</strong>
-              <p>Receive clean itemized bills with dual QR codes — pay straight to the restaurant's bank.</p>
-            </div>
-          </div>
-          <div class="welcome-step">
-            <span class="welcome-step-num">03</span>
-            <div>
-              <strong>Private Kitchen Insights</strong>
-              <p>Share honest dish ratings and taste notes seen exclusively by the restaurant owner.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="hero-banner" id="rateHeroBanner">
-        <div class="hero-content">
-          <p class="hero-eyebrow" id="heroRestaurantSubtitle">DineFlow · Dine-in Feedback</p>
-          <h1 id="rateHeading">Taste, order &amp;<br>help the kitchen <em>shine.</em></h1>
-          <p class="hero-lead" id="heroLeadText">Browse food items with ratings based on previous customers. Tap any dish to rate — written reviews and detailed feedback remain private to the restaurant owner.</p>
-          <div class="hero-actions">
-            <button type="button" class="btn btn-primary" id="openCustomDishBtn">+ Rate an unlisted dish</button>
-            <button type="button" class="btn btn-secondary" id="openMyOrdersBtn">My Orders <span class="inline-count-pill" id="myOrdersBadge" hidden>0</span></button>
-            <button type="button" class="btn btn-secondary" id="openPayModalBtn" hidden>Pay Bill (UPI QR)</button>
-            <button type="button" class="btn btn-secondary" data-jump-view="insights" data-owner-only hidden>View Owner Insights →</button>
-          </div>
-          <div class="role-entry-strip" id="heroRoleEntryStrip">
-            <button type="button" class="role-entry-btn" data-jump-view="customer-auth">
-              <span class="role-entry-kicker">Diner</span>
-              <span class="role-entry-title">Customer Login</span>
-            </button>
-            <button type="button" class="role-entry-btn is-owner" data-jump-view="owner-auth">
-              <span class="role-entry-kicker">Business</span>
-              <span class="role-entry-title">Owner Login / Sign Up</span>
-            </button>
-          </div>
-        </div>
-        <div class="hero-showcase" id="heroShowcase" aria-hidden="true" hidden></div>
-        <div class="hero-stats" id="heroStatsBox" aria-label="Restaurant quick summary" data-owner-only hidden>
-          <div class="hero-stat">
-            <span class="hero-stat-value" id="heroAvgRating">—</span>
-            <span class="hero-stat-label">Avg rating</span>
-          </div>
-          <div class="hero-stat-divider" aria-hidden="true"></div>
-          <div class="hero-stat">
-            <span class="hero-stat-value" id="heroTotalReviews">0</span>
-            <span class="hero-stat-label">Reviews</span>
-          </div>
-          <div class="hero-stat-divider" aria-hidden="true"></div>
-          <div class="hero-stat">
-            <span class="hero-stat-value" id="heroNeedsWork">0</span>
-            <span class="hero-stat-label">Need focus</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Direct UPI QR Payment Bar (shown when restaurant has a UPI ID, or prompt for owner to add one) -->
-      <div class="upi-qr-bar" id="upiQrBar" hidden>
-        <div class="upi-qr-bar-copy">
-          <span class="upi-qr-bar-kicker" id="upiQrBarKicker">Pay Bill Directly</span>
-          <strong class="upi-qr-bar-title" id="upiQrBarTitle">Scan UPI QR to Pay</strong>
-          <span class="upi-qr-bar-sub" id="upiQrBarSub"></span>
-        </div>
-        <button type="button" class="btn btn-sm btn-primary" id="upiQrBarBtn">Show UPI QR</button>
-      </div>
-
-      <!-- Focused Bill Rating Banner (shown when opened via a Bill's Rate Our Food QR) -->
-      <div class="bill-rate-banner" id="billRateBanner" hidden>
-        <div class="bill-rate-banner-copy">
-          <span class="bill-rate-banner-kicker">Rate Your Meal</span>
-          <strong class="bill-rate-banner-title" id="billRateBannerTitle">Your Bill Dishes</strong>
-          <span class="bill-rate-banner-sub" id="billRateBannerSub">Showing only the dishes from your bill — tap any dish to rate.</span>
-        </div>
-        <button type="button" class="btn btn-sm btn-secondary" id="toggleFullMenuBtn">Show Full Menu</button>
-      </div>
-
-      <!-- Controls: Search, Diet, Sort, Categories -->
-      <div class="catalog-controls" id="catalogControls">
-        <div class="search-row">
-          <div class="search-field">
-            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"></circle>
-              <path d="M20 20l-3.5-3.5"></path>
+        <nav class="sidebar-nav" aria-label="Customer navigation">
+          <span class="sidebar-group-label">Discover</span>
+          <button type="button" class="sidebar-link active" data-view="rate">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5"></path>
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
             </svg>
-            <input id="searchInput" type="search" placeholder="Search dishes, ingredients, or category..." aria-label="Search food items">
-          </div>
+            <span>Home</span>
+          </button>
+          <button type="button" class="sidebar-link" data-view="qr">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.5-3.5"></path>
+            </svg>
+            <span>Explore &amp; QR</span>
+          </button>
+          <button type="button" class="sidebar-link" data-quick-reviews="1">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2l2.9 6.2L22 9.2l-5 4.8 1.2 6.8L12 17.5 5.8 20.8 7 14 2 9.2l7.1-1L12 2z"></path>
+            </svg>
+            <span>Reviews</span>
+          </button>
+          <button type="button" class="sidebar-link" data-view="customer-auth">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"></circle>
+              <path d="M4 20a8 8 0 0 1 16 0"></path>
+            </svg>
+            <span>Profile</span>
+          </button>
+        </nav>
 
-          <div class="diet-toggle" role="group" aria-label="Dietary filter">
-            <button type="button" class="diet-btn active" data-diet="all">All</button>
-            <button type="button" class="diet-btn" data-diet="veg">Veg</button>
-            <button type="button" class="diet-btn" data-diet="non-veg">Non-Veg</button>
-          </div>
-
-          <select id="sortSelect" class="sort-select" aria-label="Sort menu items">
-            <option value="default">Sort: Featured</option>
-            <option value="highest">Highest Rated</option>
-            <option value="lowest" data-owner-only hidden>Needs Attention First</option>
-            <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
-          </select>
-        </div>
-
-        <div id="categories" class="category-strip" role="tablist" aria-label="Food categories"></div>
+        <nav class="sidebar-nav sidebar-owner-nav" aria-label="Owner studio navigation" data-owner-only hidden>
+          <span class="sidebar-group-label">Owner Studio</span>
+          <button type="button" class="sidebar-link" data-view="insights">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            </svg>
+            <span>Dashboard</span>
+            <span class="nav-badge" id="sidebarAlertBadge" hidden>0</span>
+          </button>
+          <button type="button" class="sidebar-link" data-view="orders">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"></path>
+              <path d="M9 8h6M9 12h6M9 16h4"></path>
+            </svg>
+            <span>Orders</span>
+            <span class="nav-badge" id="sidebarOrdersBadge" hidden>0</span>
+          </button>
+          <button type="button" class="sidebar-link" data-view="menu">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h10"></path>
+            </svg>
+            <span>Menu</span>
+          </button>
+          <button type="button" class="sidebar-link" data-insights-anchor="analyticsSection">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19V9M10 19V5M16 19v-7M22 19H2"></path>
+            </svg>
+            <span>Analytics</span>
+          </button>
+          <button type="button" class="sidebar-link" data-insights-anchor="feedbackFeedSection">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>Feedback</span>
+          </button>
+          <button type="button" class="sidebar-link" data-view="owner-auth">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1.09H21a2 2 0 1 1 0 4h-.09c-.64.09-1.15.49-1.51 1.09z"></path>
+            </svg>
+            <span>Settings</span>
+          </button>
+        </nav>
       </div>
 
-      <div class="section-header-row">
-        <h2 class="section-title"><span id="menuSectionLabel">Menu Dishes</span> <span class="muted-count" id="menuResultCount"></span></h2>
-        <span class="section-hint" id="menuSectionHint">Ratings from previous customers · Written reviews are owner-only</span>
+      <div class="sidebar-footer">
+        <button type="button" class="sidebar-owner-cta" data-view="owner-auth" data-customer-only>
+          <span class="sidebar-cta-kicker">For Restaurants</span>
+          <span class="sidebar-cta-title">Owner Portal →</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ======================= CONTENT COLUMN ======================= -->
+    <div class="app-content-col">
+
+      <!-- Top Header -->
+      <header class="site-header">
+        <div class="header-inner">
+          <div class="brand-group">
+            <a href="#rate" class="brand header-brand" id="brandHomeLink">
+              <img src="/assets/dineflow-192.png" alt="" class="brand-icon" width="26" height="26" aria-hidden="true">
+              <span class="brand-text">Dine<span>Flow</span></span>
+            </a>
+            <button type="button" class="restaurant-pill" id="activeRestaurantBtn" title="Switch or manage restaurant">
+              <span class="pill-dot" aria-hidden="true"></span>
+              <span id="headerRestaurantName">Select Restaurant</span>
+            </button>
+          </div>
+
+          <!-- Tablet Navigation (860px–1023px) -->
+          <nav class="desktop-nav" aria-label="Primary navigation">
+            <button type="button" class="nav-tab active" data-view="rate">
+              <span>Home</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="insights" data-owner-only hidden>
+              <span>Dashboard</span>
+              <span class="nav-badge" id="desktopAlertBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="orders" data-owner-only hidden>
+              <span>Orders</span>
+              <span class="nav-badge" id="desktopOrdersBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="menu" data-owner-only hidden>
+              <span>Menu</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="qr">
+              <span>Explore</span>
+            </button>
+            <button type="button" class="nav-tab" data-quick-reviews="1" data-customer-only>
+              <span>Reviews</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="customer-auth" data-customer-only>
+              <span>Profile</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="owner-auth">
+              <span>Owner</span>
+            </button>
+          </nav>
+
+          <!-- Auth & Install Controls -->
+          <div class="auth-slot">
+            <button type="button" class="install-btn" id="pwaInstallBtn" hidden aria-label="Install DineFlow app">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"></path>
+                <path d="m7 10 5 5 5-5"></path>
+                <path d="M5 21h14"></path>
+              </svg>
+              <span>Install</span>
+            </button>
+            <button type="button" class="notif-bell-btn" id="notifBellBtn" hidden aria-label="Notifications" title="Alerts & Notifications">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span class="notif-badge" id="notifUnreadBadge" hidden>0</span>
+            </button>
+            <button type="button" class="auth-btn" id="googleSignInBtn">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
+              </svg>
+              <span>Sign in</span>
+            </button>
+            <button type="button" class="auth-user-btn" id="authUserBtn" hidden title="Sign out">
+              <span class="auth-avatar" id="authAvatar">U</span>
+              <span class="auth-name" id="authUserName">Account</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Cloud Sync / Auth Fallback Strip -->
+      <div class="cloud-strip" id="cloudStrip" hidden>
+        <div class="cloud-strip-inner">
+          <span id="cloudStripText"></span>
+          <div class="cloud-strip-actions" id="cloudStripActions"></div>
+        </div>
       </div>
 
-      <div id="menuGrid" class="menu-grid"></div>
-    </section>
-
-    <!-- ======================= VIEW 2: OWNER INSIGHTS ======================= -->
-    <section id="view-insights" class="view" aria-labelledby="insightsHeading">
-      <div class="page-head">
-        <div>
-          <p class="page-eyebrow">Improvement Intelligence · <span id="insightsRestaurantName">DineFlow</span></p>
-          <h2 id="insightsHeading" class="page-title">Where to Improve</h2>
-          <p class="page-subtitle">Automatically ranked from diner ratings, kitchen aspect scores, and recurring complaint tags.</p>
-        </div>
-        <div class="page-head-actions">
-          <button type="button" class="btn btn-secondary" id="exportCsvBtn">Export CSV</button>
-          <button type="button" class="btn btn-secondary" id="printReportBtn">Print Briefing</button>
-          <button type="button" class="btn btn-ghost" id="exportJsonBtn">Backup JSON</button>
+      <!-- Install App Banner (Android Chrome / iOS Safari tip) -->
+      <div class="install-banner" id="pwaInstallBanner" hidden>
+        <div class="install-banner-inner">
+          <img src="/assets/dineflow-192.png" alt="" class="install-banner-icon" width="36" height="36" aria-hidden="true">
+          <div class="install-banner-copy">
+            <strong>Install DineFlow</strong>
+            <span id="pwaInstallBannerText">Add to your phone's home screen for fast, full-screen access.</span>
+          </div>
+          <div class="install-banner-actions">
+            <button type="button" class="btn btn-sm btn-primary" id="pwaBannerInstallBtn">Install</button>
+            <button type="button" class="install-dismiss" id="pwaBannerDismissBtn" aria-label="Dismiss install banner">&times;</button>
+          </div>
         </div>
       </div>
 
-      <!-- Sample data banner (hidden once cleared or non-demo restaurant) -->
-      <div class="notice-banner" id="sampleDataBanner" hidden>
-        <div class="notice-text">
-          <strong>Sample reviews loaded</strong> — Showing realistic demo feedback so you can preview how improvement insights work. Rate any dish on the menu to see these numbers update live.
-        </div>
-        <div class="notice-actions">
-          <button type="button" class="btn btn-sm btn-secondary" id="clearSampleBtn">Clear sample data</button>
-        </div>
-      </div>
+      <main class="app-main">
 
-      <!-- KPI Strip -->
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <span class="kpi-label">Overall Score</span>
-          <div class="kpi-value-row">
-            <span class="kpi-value" id="kpiOverall">—</span>
-            <span class="kpi-unit">/ 5.0</span>
-          </div>
-          <span class="kpi-meta" id="kpiOverallStatus">No reviews yet</span>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Total Dish Reviews</span>
-          <div class="kpi-value-row">
-            <span class="kpi-value" id="kpiTotalReviews">0</span>
-          </div>
-          <span class="kpi-meta" id="kpiDishesCovered">0 of 0 dishes rated</span>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Dishes Needing Focus</span>
-          <div class="kpi-value-row">
-            <span class="kpi-value kpi-warn" id="kpiNeedsAttention">0</span>
-          </div>
-          <span class="kpi-meta">Avg &lt; 3.8★ or 2+ issue tags</span>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Weakest Kitchen Area</span>
-          <div class="kpi-value-row">
-            <span class="kpi-value kpi-text-value" id="kpiWeakestAspect">—</span>
-          </div>
-          <span class="kpi-meta" id="kpiWeakestScore">Collect ratings to detect</span>
-        </div>
-      </div>
+        <!-- ======================= VIEW 1: HOME / RATE FOOD (DINER) ======================= -->
+        <section id="view-rate" class="view active" aria-labelledby="rateHeading">
 
-      <!-- Analytics Duo -->
-      <div class="analytics-grid">
-        <article class="panel">
-          <div class="panel-head">
-            <h3>Kitchen Aspect Scores</h3>
-            <span class="panel-caption">Average across all reviews (out of 5)</span>
-          </div>
-          <div id="aspectBars" class="bar-list"></div>
-          <p class="panel-takeaway" id="aspectTakeaway"></p>
-        </article>
+          <!-- Welcome Discovery Screen (shown when no restaurant is active yet) -->
+          <div class="welcome-shell" id="noRestaurantWelcome" hidden>
+            <div class="welcome-empty-card panel">
+              <div class="welcome-layout">
+                <div class="welcome-copy">
+                  <p class="hero-eyebrow">DineFlow Hospitality</p>
+                  <h2 class="welcome-empty-title">Every table, dish &amp; review, <em>effortless.</em></h2>
+                  <p class="hero-lead">Scan a restaurant's table QR code or enter its Restaurant ID to explore the live menu, order from your seat, pay directly via UPI, and share structured dish feedback.</p>
 
-        <article class="panel">
-          <div class="panel-head">
-            <h3>Top Recurring Feedback</h3>
-            <span class="panel-caption">Tap a tag to filter reviews below</span>
-          </div>
-          <div class="tag-columns">
-            <div>
-              <h4 class="mini-head mini-warn">Issues Flagged</h4>
-              <div id="topIssueTags" class="bar-list"></div>
+                  <form id="welcomeLookupForm" class="welcome-lookup-form" aria-label="Open a restaurant by ID">
+                    <div class="search-field welcome-lookup-field">
+                      <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <path d="m20 20-3.5-3.5"></path>
+                      </svg>
+                      <input id="welcomeRestaurantId" type="text" maxlength="40" placeholder="Restaurant ID (e.g. bistro-01)" aria-label="Restaurant ID">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Open Menu</button>
+                  </form>
+
+                  <div class="hero-actions">
+                    <button type="button" class="btn btn-secondary" data-jump-view="qr">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                        <path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"></path>
+                      </svg>
+                      <span>Scan Table QR</span>
+                    </button>
+                    <button type="button" class="btn btn-ghost" data-jump-view="customer-auth">Customer Login</button>
+                    <button type="button" class="btn btn-ghost" data-jump-view="owner-auth">Owner Portal</button>
+                  </div>
+                </div>
+
+                <div class="welcome-showcase" aria-hidden="true">
+                  <figure class="showcase-tile showcase-main">
+                    <img src="/assets/chicken-biryani.jpg" alt="" width="400" height="300" decoding="async">
+                    <figcaption>Live Table Menu</figcaption>
+                  </figure>
+                  <figure class="showcase-tile showcase-top">
+                    <img src="/assets/butter-chicken.jpg" alt="" width="280" height="210" decoding="async">
+                    <figcaption>Instant UPI Bill</figcaption>
+                  </figure>
+                  <figure class="showcase-tile showcase-bottom">
+                    <img src="/assets/chocolate-brownie.jpg" alt="" width="280" height="210" decoding="async">
+                    <figcaption>Private Ratings</figcaption>
+                  </figure>
+                </div>
+              </div>
+
+              <div class="welcome-steps" aria-label="How DineFlow works">
+                <div class="welcome-step">
+                  <span class="welcome-step-num">01</span>
+                  <div>
+                    <strong>Scan &amp; Order</strong>
+                    <p>Open any table QR to browse dishes with live customer scores and place orders straight from your seat.</p>
+                  </div>
+                </div>
+                <div class="welcome-step">
+                  <span class="welcome-step-num">02</span>
+                  <div>
+                    <strong>Direct UPI Billing</strong>
+                    <p>Receive clean itemized bills with dual QR codes — pay straight to the restaurant's linked bank.</p>
+                  </div>
+                </div>
+                <div class="welcome-step">
+                  <span class="welcome-step-num">03</span>
+                  <div>
+                    <strong>Private Kitchen Insights</strong>
+                    <p>Share honest dish ratings and aspect scores seen exclusively by the restaurant owner.</p>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div>
-              <h4 class="mini-head mini-good">What Diners Love</h4>
-              <div id="topPraiseTags" class="bar-list"></div>
+
+            <!-- Category Preview Grid (links straight to QR/Explore) -->
+            <div class="welcome-cat-section">
+              <div class="section-header-row">
+                <h3 class="section-title">Explore by Category</h3>
+                <span class="section-hint">Scan a venue QR to filter live menu dishes</span>
+              </div>
+              <div class="welcome-cat-grid">
+                <button type="button" class="welcome-cat-tile" data-jump-view="qr">
+                  <span class="welcome-cat-icon cat-starters" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5"/><circle cx="9.5" cy="14.5" r="2.2"/><circle cx="14.5" cy="9.5" r="2.2"/><path d="M16.5 4.5 19.5 7.5"/><path d="M4.5 16.5 7.5 19.5"/></svg>
+                  </span>
+                  <strong>Starters</strong>
+                  <span>Tandoor &amp; crisps</span>
+                </button>
+                <button type="button" class="welcome-cat-tile" data-jump-view="qr">
+                  <span class="welcome-cat-icon cat-biryani" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M6 12v3a5 5 0 0 0 5 5h2a5 5 0 0 0 5-5v-3"/><path d="M3 12h18"/><path d="M9 9c0-1.5 1-2 1-3.5"/><path d="M14 9c0-1.5 1-2 1-3.5"/><path d="M7.5 12a4.5 4.5 0 0 1 9 0"/></svg>
+                  </span>
+                  <strong>Biryani</strong>
+                  <span>Dum &amp; saffron rice</span>
+                </button>
+                <button type="button" class="welcome-cat-tile" data-jump-view="qr">
+                  <span class="welcome-cat-icon cat-main-course" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16h16"/><path d="M5 16a7 7 0 0 1 14 0"/><circle cx="12" cy="7.5" r="1.5"/><path d="M3 19h18"/></svg>
+                  </span>
+                  <strong>Main Course</strong>
+                  <span>Curries &amp; breads</span>
+                </button>
+                <button type="button" class="welcome-cat-tile" data-jump-view="qr">
+                  <span class="welcome-cat-icon cat-desserts" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13h14v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5Z"/><path d="M5 13c1.5 1.5 3.2 1.5 4.7 0 1.5 1.5 3.1 1.5 4.6 0 1.5 1.5 3.2 1.5 4.7 0"/><path d="M7 13a5 5 0 0 1 10 0"/><circle cx="12" cy="6" r="1.8"/></svg>
+                  </span>
+                  <strong>Desserts</strong>
+                  <span>Warm &amp; chilled</span>
+                </button>
+                <button type="button" class="welcome-cat-tile" data-jump-view="qr">
+                  <span class="welcome-cat-icon cat-drinks" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 7h11l-1.3 12.2a2 2 0 0 1-2 1.8H9.8a2 2 0 0 1-2-1.8L6.5 7Z"/><path d="M7 11.5h10"/><path d="M13 7l2-3.5 3-.5"/></svg>
+                  </span>
+                  <strong>Drinks</strong>
+                  <span>Fresh &amp; crafted</span>
+                </button>
+              </div>
             </div>
           </div>
-        </article>
-      </div>
 
-      <!-- Priority Action Plan -->
-      <section class="panel" aria-labelledby="priorityHeading">
-        <div class="panel-head">
-          <div>
-            <h3 id="priorityHeading">Priority Action Plan</h3>
-            <p class="panel-caption">Concrete recommendations sorted by urgency — mark dishes as in progress or resolved as your kitchen improves.</p>
+          <!-- Active Venue Hero Banner -->
+          <div class="hero-banner" id="rateHeroBanner">
+            <div class="hero-content">
+              <p class="hero-eyebrow" id="heroRestaurantSubtitle">DineFlow · Dine-in Feedback</p>
+              <h1 id="rateHeading">Taste, order &amp;<br>help the kitchen <em>shine.</em></h1>
+              <p class="hero-lead" id="heroLeadText">Browse food items with ratings based on previous customers. Tap any dish to rate — written reviews and detailed feedback remain private to the restaurant owner.</p>
+              <div class="hero-actions">
+                <button type="button" class="btn btn-primary" id="openCustomDishBtn">+ Rate an unlisted dish</button>
+                <button type="button" class="btn btn-secondary" id="openMyOrdersBtn">My Orders <span class="inline-count-pill" id="myOrdersBadge" hidden>0</span></button>
+                <button type="button" class="btn btn-secondary" id="openPayModalBtn" hidden>Pay Bill (UPI QR)</button>
+                <button type="button" class="btn btn-secondary" data-jump-view="insights" data-owner-only hidden>View Dashboard →</button>
+              </div>
+              <div class="role-entry-strip" id="heroRoleEntryStrip">
+                <button type="button" class="role-entry-btn" data-jump-view="customer-auth">
+                  <span class="role-entry-kicker">Diner</span>
+                  <span class="role-entry-title">Customer Login</span>
+                </button>
+                <button type="button" class="role-entry-btn is-owner" data-jump-view="owner-auth">
+                  <span class="role-entry-kicker">Business</span>
+                  <span class="role-entry-title">Owner Login / Sign Up</span>
+                </button>
+              </div>
+            </div>
+            <div class="hero-showcase" id="heroShowcase" aria-hidden="true" hidden></div>
+            <div class="hero-stats" id="heroStatsBox" aria-label="Restaurant quick summary" data-owner-only hidden>
+              <div class="hero-stat">
+                <span class="hero-stat-value" id="heroAvgRating">—</span>
+                <span class="hero-stat-label">Avg rating</span>
+              </div>
+              <div class="hero-stat-divider" aria-hidden="true"></div>
+              <div class="hero-stat">
+                <span class="hero-stat-value" id="heroTotalReviews">0</span>
+                <span class="hero-stat-label">Reviews</span>
+              </div>
+              <div class="hero-stat-divider" aria-hidden="true"></div>
+              <div class="hero-stat">
+                <span class="hero-stat-value" id="heroNeedsWork">0</span>
+                <span class="hero-stat-label">Need focus</span>
+              </div>
+            </div>
           </div>
-          <div class="segmented-filter" id="actionFilter">
-            <button type="button" class="seg-btn active" data-action-filter="open">Open</button>
-            <button type="button" class="seg-btn" data-action-filter="resolved">Resolved</button>
-            <button type="button" class="seg-btn" data-action-filter="all">All Dishes</button>
+
+          <!-- Direct UPI QR Payment Bar -->
+          <div class="upi-qr-bar" id="upiQrBar" hidden>
+            <div class="upi-qr-bar-copy">
+              <span class="upi-qr-bar-kicker" id="upiQrBarKicker">Pay Bill Directly</span>
+              <strong class="upi-qr-bar-title" id="upiQrBarTitle">Scan UPI QR to Pay</strong>
+              <span class="upi-qr-bar-sub" id="upiQrBarSub"></span>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" id="upiQrBarBtn">Show UPI QR</button>
           </div>
-        </div>
-        <div id="priorityList" class="priority-list"></div>
-      </section>
 
-      <!-- Dish Performance Table -->
-      <section class="panel" aria-labelledby="tableHeading">
-        <div class="panel-head">
-          <div>
-            <h3 id="tableHeading">Dish Performance Breakdown</h3>
-            <p class="panel-caption">Compare every menu item side by side. Worst-performing dishes appear first.</p>
+          <!-- Focused Bill Rating Banner -->
+          <div class="bill-rate-banner" id="billRateBanner" hidden>
+            <div class="bill-rate-banner-copy">
+              <span class="bill-rate-banner-kicker">Rate Your Meal</span>
+              <strong class="bill-rate-banner-title" id="billRateBannerTitle">Your Bill Dishes</strong>
+              <span class="bill-rate-banner-sub" id="billRateBannerSub">Showing only the dishes from your bill — tap any dish to rate.</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-secondary" id="toggleFullMenuBtn">Show Full Menu</button>
           </div>
-          <select id="perfSortSelect" class="sort-select sort-select-sm" aria-label="Sort performance table">
-            <option value="worst">Worst rated first</option>
-            <option value="best">Best rated first</option>
-            <option value="reviews">Most reviewed</option>
-            <option value="name">Alphabetical</option>
-          </select>
-        </div>
-        <div class="table-wrap">
-          <table class="perf-table">
-            <thead>
-              <tr>
-                <th>Dish</th>
-                <th>Category</th>
-                <th>Avg Rating</th>
-                <th>Reviews</th>
-                <th>Weakest Aspect</th>
-                <th>Top Feedback Tag</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody id="perfTableBody"></tbody>
-          </table>
-        </div>
-      </section>
 
-      <!-- Customer Feedback Feed -->
-      <section class="panel" id="feedbackFeedSection" aria-labelledby="feedHeading">
-        <div class="panel-head">
-          <div>
-            <h3 id="feedHeading">Customer Feedback Feed</h3>
-            <p class="panel-caption">Detailed dish reviews with aspect ratings, tags, and improvement suggestions.</p>
-          </div>
-          <div class="feed-controls">
-            <select id="feedDishFilter" class="sort-select sort-select-sm" aria-label="Filter reviews by dish">
-              <option value="all">All dishes</option>
-            </select>
-            <select id="feedSentimentFilter" class="sort-select sort-select-sm" aria-label="Filter reviews by sentiment">
-              <option value="all">All ratings</option>
-              <option value="needs-work">Needs work (≤ 3★)</option>
-              <option value="praise">Praise (≥ 4★)</option>
-            </select>
-          </div>
-        </div>
-        <div id="activeTagFilterBar" class="active-filter-bar" hidden>
-          <span>Filtered by tag: <strong id="activeTagFilterLabel"></strong></span>
-          <button type="button" class="link-btn" id="clearTagFilterBtn">Clear tag filter</button>
-        </div>
-        <div id="feedbackFeed" class="feedback-feed"></div>
-      </section>
-    </section>
+          <!-- Controls: Search, Diet, Sort, Categories -->
+          <div class="catalog-controls" id="catalogControls">
+            <div class="search-row">
+              <div class="search-field">
+                <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7"></circle>
+                  <path d="M20 20l-3.5-3.5"></path>
+                </svg>
+                <input id="searchInput" type="search" placeholder="Search dishes, ingredients, or category..." aria-label="Search food items">
+              </div>
 
-    <!-- ======================= VIEW 2B: TABLE ORDERS (OWNER) ======================= -->
-    <section id="view-orders" class="view" aria-labelledby="ordersHeading">
-      <div class="page-head">
-        <div>
-          <p class="page-eyebrow">Live Kitchen Feed · <span id="ordersRestaurantName">DineFlow</span></p>
-          <h2 id="ordersHeading" class="page-title">Table Orders</h2>
-          <p class="page-subtitle">Incoming mobile orders from diners at their tables. Update status in real time as dishes are prepared and served.</p>
-        </div>
-        <div class="page-head-actions">
-          <div class="kpi-pill-inline"><strong id="ordersActiveCount">0</strong> active</div>
-        </div>
-      </div>
+              <div class="diet-toggle" role="group" aria-label="Dietary filter">
+                <button type="button" class="diet-btn active" data-diet="all">All</button>
+                <button type="button" class="diet-btn" data-diet="veg">Veg</button>
+                <button type="button" class="diet-btn" data-diet="non-veg">Non-Veg</button>
+              </div>
 
-      <div class="segmented-filter orders-filter-bar" role="tablist" aria-label="Filter orders by status">
-        <button type="button" class="seg-btn active" data-order-filter="active">Active</button>
-        <button type="button" class="seg-btn" data-order-filter="pending">Pending</button>
-        <button type="button" class="seg-btn" data-order-filter="preparing">Preparing</button>
-        <button type="button" class="seg-btn" data-order-filter="ready">Ready</button>
-        <button type="button" class="seg-btn" data-order-filter="done">Completed</button>
-      </div>
-
-      <div id="ordersList" class="orders-grid"></div>
-    </section>
-
-    <!-- ======================= VIEW 3: MENU MANAGER ======================= -->
-    <section id="view-menu" class="view" aria-labelledby="menuMgrHeading">
-      <div class="page-head">
-        <div>
-          <p class="page-eyebrow">Catalog Setup · <span id="menuMgrRestaurantName">DineFlow</span></p>
-          <h2 id="menuMgrHeading" class="page-title">Manage Menu Items</h2>
-          <p class="page-subtitle">Add, update, or remove dishes diners can rate at this restaurant.</p>
-        </div>
-        <div class="page-head-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-jump-view="qr">Edit / Delete Restaurants</button>
-        </div>
-      </div>
-
-      <div class="menu-mgr-layout">
-        <form id="dishForm" class="panel dish-form">
-          <div class="panel-head">
-            <h3 id="dishFormTitle">Add New Dish</h3>
-            <button type="button" class="link-btn" id="cancelEditDishBtn" hidden>Cancel edit</button>
-          </div>
-          <input type="hidden" id="editDishId" value="">
-
-          <label class="field">
-            <span>Dish Name *</span>
-            <input id="dishNameInput" type="text" required maxlength="60" placeholder="e.g. Masala Dosa">
-          </label>
-
-          <div class="field-row">
-            <label class="field">
-              <span>Category *</span>
-              <select id="dishCategoryInput" required>
-                <option value="Starters">Starters</option>
-                <option value="Biryani">Biryani</option>
-                <option value="Main Course">Main Course</option>
-                <option value="Desserts">Desserts</option>
-                <option value="Drinks">Drinks</option>
+              <select id="sortSelect" class="sort-select" aria-label="Sort menu items">
+                <option value="default">Sort: Featured</option>
+                <option value="highest">Highest Rated</option>
+                <option value="lowest" data-owner-only hidden>Needs Attention First</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
               </select>
-            </label>
-            <label class="field">
-              <span>Price (₹) *</span>
-              <input id="dishPriceInput" type="number" min="1" max="50000" required placeholder="199">
-            </label>
-          </div>
 
-          <label class="field">
-            <span>Dietary Type</span>
-            <div class="radio-pills">
-              <label class="radio-pill">
-                <input type="radio" name="dishDiet" value="veg" checked>
-                <span>Veg</span>
-              </label>
-              <label class="radio-pill">
-                <input type="radio" name="dishDiet" value="non-veg">
-                <span>Non-Veg</span>
-              </label>
-            </div>
-          </label>
-
-          <label class="field">
-            <span>Short Description</span>
-            <textarea id="dishDescInput" rows="2" maxlength="160" placeholder="Crisp crepe filled with spiced potato masala, served with sambar & chutney."></textarea>
-          </label>
-
-          <div class="field">
-            <span>Dish Photo (optional)</span>
-            <div class="dish-photo-picker">
-              <div id="dishImagePreviewWrap" class="dish-photo-preview" hidden>
-                <img id="dishImagePreview" src="" alt="Selected dish photo preview">
-                <button type="button" class="btn-photo-remove" id="clearDishImageBtn" aria-label="Remove dish photo">&times; Remove</button>
+              <div class="layout-toggle" role="group" aria-label="Menu view layout">
+                <button type="button" class="layout-btn active" data-menu-layout="showcase" title="Editorial Showcase view" aria-label="Showcase view" aria-pressed="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="8" height="8" rx="1.5"></rect>
+                    <rect x="13" y="3" width="8" height="8" rx="1.5"></rect>
+                    <rect x="3" y="13" width="8" height="8" rx="1.5"></rect>
+                    <rect x="13" y="13" width="8" height="8" rx="1.5"></rect>
+                  </svg>
+                </button>
+                <button type="button" class="layout-btn" data-menu-layout="list" title="Compact Bistro List view" aria-label="Compact list view" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <circle cx="4" cy="6" r="1" fill="currentColor"></circle>
+                    <circle cx="4" cy="12" r="1" fill="currentColor"></circle>
+                    <circle cx="4" cy="18" r="1" fill="currentColor"></circle>
+                  </svg>
+                </button>
               </div>
-              <div class="dish-photo-actions">
-                <label class="btn btn-secondary btn-sm file-pick-btn" for="dishImageFileInput">
-                  <span>Upload / Take Photo</span>
-                  <input id="dishImageFileInput" type="file" accept="image/*" hidden>
-                </label>
-                <span class="dish-photo-hint" id="dishPhotoHint">Auto-compressed for fast mobile loading</span>
-              </div>
-              <input id="dishImageInput" type="url" placeholder="Or paste HTTPS image URL (https://...)">
             </div>
+
+            <div id="categories" class="category-strip" role="tablist" aria-label="Food categories"></div>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-block" id="dishSubmitBtn">Add Dish to Menu</button>
-        </form>
+          <!-- Real Data Discovery Highlights (Popular & Recently Reviewed — auto-hidden when empty or filtering) -->
+          <div id="discoveryHighlights" class="discovery-highlights" hidden></div>
 
-        <section class="panel" aria-labelledby="currentMenuListHeading">
-          <div class="panel-head">
-            <h3 id="currentMenuListHeading">Current Menu (<span id="menuMgrCount">0</span>)</h3>
+          <div class="section-header-row" id="menuSectionHeaderRow">
+            <h2 class="section-title"><span id="menuSectionLabel">Menu Dishes</span> <span class="muted-count" id="menuResultCount"></span></h2>
+            <span class="section-hint" id="menuSectionHint">Ratings from previous customers · Written reviews are owner-only</span>
           </div>
-          <div id="menuMgrList" class="menu-mgr-list"></div>
+
+          <div id="menuGrid" class="menu-grid"></div>
         </section>
-      </div>
-    </section>
 
-    <!-- ======================= VIEW 4: QR & SCAN ======================= -->
-    <section id="view-qr" class="view" aria-labelledby="qrHeading">
-      <div class="page-head">
-        <div>
-          <p class="page-eyebrow">Table Tent &amp; Switching</p>
-          <h2 id="qrHeading" class="page-title">QR Code &amp; Restaurants</h2>
-          <p class="page-subtitle">Manage, edit, or delete your restaurants, and generate a printable table QR code for customers.</p>
-        </div>
-      </div>
-
-      <div class="qr-layout">
-        <!-- Generator -->
-        <article class="panel">
-          <div class="panel-head">
-            <h3>Restaurant Profile &amp; QR Generator</h3>
+        <!-- ======================= VIEW 2: OWNER DASHBOARD & ANALYTICS ======================= -->
+        <section id="view-insights" class="view" aria-labelledby="insightsHeading">
+          <div class="page-head">
+            <div>
+              <p class="page-eyebrow">Improvement Intelligence · <span id="insightsRestaurantName">DineFlow</span></p>
+              <h2 id="insightsHeading" class="page-title">Owner Dashboard &amp; Analytics</h2>
+              <p class="page-subtitle">Real-time ratings, kitchen aspect scores, feedback trends, and prioritized dish improvements.</p>
+            </div>
+            <div class="page-head-actions">
+              <button type="button" class="btn btn-secondary" id="exportCsvBtn">Export CSV</button>
+              <button type="button" class="btn btn-secondary" id="printReportBtn">Print Briefing</button>
+              <button type="button" class="btn btn-ghost" id="exportJsonBtn">Backup JSON</button>
+            </div>
           </div>
 
-          <div class="saved-restaurants-block" id="savedRestaurantsBlock">
-            <span class="mini-label">Your restaurants</span>
-            <div id="savedRestaurantsList" class="saved-rest-chips"></div>
+          <!-- Sample data banner -->
+          <div class="notice-banner" id="sampleDataBanner" hidden>
+            <div class="notice-text">
+              <strong>Sample reviews loaded</strong> — Showing realistic demo feedback so you can preview how improvement insights work. Rate any dish on the menu to see these numbers update live.
+            </div>
+            <div class="notice-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="clearSampleBtn">Clear sample data</button>
+            </div>
           </div>
 
-          <div class="my-rest-section" id="myRestaurantsSection">
-            <span class="mini-label">Manage your restaurants (edit / delete)</span>
-            <div id="myRestaurantsList" class="my-rest-list"></div>
-          </div>
-
-          <div class="approval-gate-box" id="qrOwnerGateNotice" hidden>
-            <strong>Owner approval required</strong>
-            <p>Each account is completely private. Ask the app admin for permission before creating your own restaurant.</p>
-            <button type="button" class="btn btn-sm btn-primary" data-jump-view="owner-auth">Request Owner Access →</button>
-          </div>
-
-          <form id="qrForm" class="stack-form">
-            <label class="field">
-              <span>Restaurant Name *</span>
-              <input id="restaurantName" type="text" required maxlength="60" placeholder="e.g. Your Restaurant Name">
-            </label>
-            <label class="field">
-              <span>Restaurant ID *</span>
-              <input id="restaurantId" type="text" required maxlength="40" placeholder="e.g. my-restaurant-01">
-            </label>
-            <label class="field">
-              <span>Table # for QR (optional)</span>
-              <input id="qrTableInput" type="text" maxlength="12" placeholder="e.g. T4 — auto-fills when diner scans">
-            </label>
-            <div class="upi-edit-box">
-              <div class="upi-edit-head">
-                <strong>UPI Payment QR (Optional)</strong>
-                <span class="mini-label" style="margin:0;">Direct to your bank</span>
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Overall Score</span>
+                <span class="kpi-icon-badge is-amber" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 2l2.9 6.2L22 9.2l-5 4.8 1.2 6.8L12 17.5 5.8 20.8 7 14 2 9.2l7.1-1L12 2z"/></svg>
+                </span>
               </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiOverall">—</span>
+                <span class="kpi-unit">/ 5.0</span>
+              </div>
+              <span class="kpi-meta" id="kpiOverallStatus">No reviews yet</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Total Dish Reviews</span>
+                <span class="kpi-icon-badge is-good" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiTotalReviews">0</span>
+              </div>
+              <span class="kpi-meta" id="kpiDishesCovered">0 of 0 dishes rated</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Dishes Needing Focus</span>
+                <span class="kpi-icon-badge is-warn" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value kpi-warn" id="kpiNeedsAttention">0</span>
+              </div>
+              <span class="kpi-meta">Avg &lt; 3.8★ or 2+ issue tags</span>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Weakest Kitchen Area</span>
+                <span class="kpi-icon-badge" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+                </span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value kpi-text-value" id="kpiWeakestAspect">—</span>
+              </div>
+              <span class="kpi-meta" id="kpiWeakestScore">Collect ratings to detect</span>
+            </div>
+          </div>
+
+          <!-- Analytics Section Anchor -->
+          <div id="analyticsSection" class="analytics-stack">
+            <!-- Charts Duo: Feedback Trend + Rating Distribution -->
+            <div class="analytics-grid charts-duo">
+              <article class="panel chart-panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>Feedback Trend</h3>
+                    <span class="panel-caption">Average rating over time from actual reviews</span>
+                  </div>
+                  <span class="trend-summary-pill" id="trendSummaryPill" hidden></span>
+                </div>
+                <div id="ratingTrendChart" class="trend-chart-wrap"></div>
+              </article>
+
+              <article class="panel chart-panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>Rating Distribution</h3>
+                    <span class="panel-caption">Breakdown of 1★–5★ diner submissions</span>
+                  </div>
+                </div>
+                <div id="starDistChart" class="star-dist-list"></div>
+              </article>
+            </div>
+
+            <!-- Analytics Duo: Aspect Scores + Tag Bars -->
+            <div class="analytics-grid">
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>Kitchen Aspect Scores</h3>
+                    <span class="panel-caption">Taste, temperature, portion, value &amp; plating</span>
+                  </div>
+                </div>
+                <div id="aspectBars" class="bar-list"></div>
+                <p class="panel-takeaway" id="aspectTakeaway"></p>
+              </article>
+
+              <article class="panel">
+                <div class="panel-head">
+                  <div>
+                    <h3>Top Recurring Feedback</h3>
+                    <span class="panel-caption">Tap any tag to filter reviews below</span>
+                  </div>
+                </div>
+                <div class="tag-columns">
+                  <div>
+                    <h4 class="mini-head mini-warn">Issues Flagged</h4>
+                    <div id="topIssueTags" class="bar-list"></div>
+                  </div>
+                  <div>
+                    <h4 class="mini-head mini-good">What Diners Love</h4>
+                    <div id="topPraiseTags" class="bar-list"></div>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <!-- Best & Lowest Performing Dish Spotlight -->
+            <div id="dishSpotlightGrid" class="spotlight-duo" hidden></div>
+          </div>
+
+          <!-- Priority Action Plan -->
+          <section class="panel" aria-labelledby="priorityHeading">
+            <div class="panel-head">
+              <div>
+                <h3 id="priorityHeading">Priority Action Plan</h3>
+                <p class="panel-caption">Concrete recommendations sorted by urgency — mark dishes as in progress or resolved as your kitchen improves.</p>
+              </div>
+              <div class="segmented-filter" id="actionFilter">
+                <button type="button" class="seg-btn active" data-action-filter="open">Open</button>
+                <button type="button" class="seg-btn" data-action-filter="resolved">Resolved</button>
+                <button type="button" class="seg-btn" data-action-filter="all">All Dishes</button>
+              </div>
+            </div>
+            <div id="priorityList" class="priority-list"></div>
+          </section>
+
+          <!-- Dish Performance Table -->
+          <section class="panel" aria-labelledby="tableHeading">
+            <div class="panel-head">
+              <div>
+                <h3 id="tableHeading">Dish Performance Breakdown</h3>
+                <p class="panel-caption">Compare every menu item side by side. Worst-performing dishes appear first.</p>
+              </div>
+              <select id="perfSortSelect" class="sort-select sort-select-sm" aria-label="Sort performance table">
+                <option value="worst">Worst rated first</option>
+                <option value="best">Best rated first</option>
+                <option value="reviews">Most reviewed</option>
+                <option value="name">Alphabetical</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table class="perf-table">
+                <thead>
+                  <tr>
+                    <th>Dish</th>
+                    <th>Category</th>
+                    <th>Avg Rating</th>
+                    <th>Reviews</th>
+                    <th>Weakest Aspect</th>
+                    <th>Top Feedback Tag</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="perfTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Customer Feedback Feed -->
+          <section class="panel" id="feedbackFeedSection" aria-labelledby="feedHeading">
+            <div class="panel-head">
+              <div>
+                <h3 id="feedHeading">Customer Feedback Feed</h3>
+                <p class="panel-caption">Private dish reviews with aspect ratings, tags, and improvement suggestions.</p>
+              </div>
+              <div class="feed-controls">
+                <select id="feedDishFilter" class="sort-select sort-select-sm" aria-label="Filter reviews by dish">
+                  <option value="all">All dishes</option>
+                </select>
+                <select id="feedSentimentFilter" class="sort-select sort-select-sm" aria-label="Filter reviews by sentiment">
+                  <option value="all">All ratings</option>
+                  <option value="needs-work">Needs work (≤ 3★)</option>
+                  <option value="praise">Praise (≥ 4★)</option>
+                </select>
+              </div>
+            </div>
+            <div id="activeTagFilterBar" class="active-filter-bar" hidden>
+              <span>Filtered by tag: <strong id="activeTagFilterLabel"></strong></span>
+              <button type="button" class="link-btn" id="clearTagFilterBtn">Clear tag filter</button>
+            </div>
+            <div id="feedbackFeed" class="feedback-feed"></div>
+          </section>
+        </section>
+
+        <!-- ======================= VIEW 2B: TABLE ORDERS (OWNER) ======================= -->
+        <section id="view-orders" class="view" aria-labelledby="ordersHeading">
+          <div class="page-head">
+            <div>
+              <p class="page-eyebrow">Live Kitchen Feed · <span id="ordersRestaurantName">DineFlow</span></p>
+              <h2 id="ordersHeading" class="page-title">Table Orders</h2>
+              <p class="page-subtitle">Incoming mobile orders from diners at their tables. Update status in real time as dishes are prepared and served.</p>
+            </div>
+            <div class="page-head-actions">
+              <div class="kpi-pill-inline"><strong id="ordersActiveCount">0</strong> active</div>
+            </div>
+          </div>
+
+          <div class="segmented-filter orders-filter-bar" role="tablist" aria-label="Filter orders by status">
+            <button type="button" class="seg-btn active" data-order-filter="active">Active</button>
+            <button type="button" class="seg-btn" data-order-filter="pending">Pending</button>
+            <button type="button" class="seg-btn" data-order-filter="preparing">Preparing</button>
+            <button type="button" class="seg-btn" data-order-filter="ready">Ready</button>
+            <button type="button" class="seg-btn" data-order-filter="done">Completed</button>
+          </div>
+
+          <div id="ordersList" class="orders-grid"></div>
+        </section>
+
+        <!-- ======================= VIEW 3: MENU MANAGER ======================= -->
+        <section id="view-menu" class="view" aria-labelledby="menuMgrHeading">
+          <div class="page-head">
+            <div>
+              <p class="page-eyebrow">Catalog Setup · <span id="menuMgrRestaurantName">DineFlow</span></p>
+              <h2 id="menuMgrHeading" class="page-title">Manage Menu Items</h2>
+              <p class="page-subtitle">Add, update, or remove dishes diners can order and rate at this restaurant.</p>
+            </div>
+            <div class="page-head-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-jump-view="qr">Edit / Delete Restaurants</button>
+            </div>
+          </div>
+
+          <div class="menu-mgr-layout">
+            <form id="dishForm" class="panel dish-form">
+              <div class="panel-head">
+                <h3 id="dishFormTitle">Add New Dish</h3>
+                <button type="button" class="link-btn" id="cancelEditDishBtn" hidden>Cancel edit</button>
+              </div>
+              <input type="hidden" id="editDishId" value="">
+
               <label class="field">
-                <span>Your UPI ID</span>
-                <input id="restaurantUpiId" type="text" maxlength="80" placeholder="e.g. yourname@okaxis or 9876543210@ybl">
+                <span>Dish Name *</span>
+                <input id="dishNameInput" type="text" required maxlength="60" placeholder="e.g. Masala Dosa">
               </label>
-              <label class="field">
-                <span>Payee / Bank Name</span>
-                <input id="restaurantUpiName" type="text" maxlength="60" placeholder="e.g. Your Restaurant Name">
-              </label>
-            </div>
-            <div class="btn-row">
-              <button type="submit" class="btn btn-primary" id="generateQR">Save &amp; Generate QR</button>
-              <button type="button" class="btn btn-secondary" id="newBlankRestaurantBtn">+ New Blank Restaurant</button>
-            </div>
-          </form>
 
-          <div class="qr-card-preview" id="qrPreviewCard">
-            <p class="qr-card-kicker">Scan to Rate Our Food</p>
-            <h4 id="qrPreviewName">DineFlow</h4>
-            <div id="qrcode" class="qr-box"></div>
-            <p class="qr-card-hint">Tell our chef what you loved &amp; what we should improve.</p>
-            <p class="qr-card-link" id="qrLinkDisplay"></p>
-          </div>
-
-          <div class="btn-row qr-actions">
-            <button type="button" class="btn btn-secondary" id="downloadQR">Download QR PNG</button>
-            <button type="button" class="btn btn-ghost" id="copyQrLinkBtn">Copy Share Link</button>
-          </div>
-          <p class="inline-status" id="qrStatusMsg" role="status"></p>
-        </article>
-
-        <!-- Scanner -->
-        <article class="panel">
-          <div class="panel-head">
-            <h3>Scan Restaurant QR</h3>
-          </div>
-          <p class="panel-caption">Point your camera at a DineFlow table QR code to open that restaurant's menu.</p>
-          <div id="reader" class="qr-reader"></div>
-          <div class="btn-row">
-            <button type="button" class="btn btn-primary" id="startScanner">Start Camera Scanner</button>
-            <button type="button" class="btn btn-secondary" id="stopScanner" disabled>Stop Scanner</button>
-          </div>
-          <p class="inline-status" id="scannerStatusMsg" role="status"></p>
-
-          <hr class="subtle-divider">
-
-          <form id="manualCodeForm" class="stack-form">
-            <label class="field">
-              <span>Or enter a Restaurant ID manually</span>
-              <div class="inline-input-row">
-                <input id="manualRestaurantId" type="text" placeholder="e.g. my-restaurant-01">
-                <button type="submit" class="btn btn-secondary">Load</button>
-              </div>
-            </label>
-          </form>
-
-          <div class="data-note">
-            <strong>Private by default:</strong> Every restaurant account is strictly isolated. New downloads never connect to another owner's restaurant — diners scan a table QR code to rate that specific menu, and new owners require admin approval before creating a restaurant.
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <!-- ======================= VIEW 5: OWNER LOGIN / SIGN UP ======================= -->
-    <section id="view-owner-auth" class="view auth-page-view" aria-labelledby="ownerAuthHeading">
-      <div class="auth-page-shell">
-        <div class="auth-role-switch" role="tablist" aria-label="Choose account type">
-          <button type="button" class="auth-switch-btn" data-jump-view="customer-auth">Customer Login</button>
-          <button type="button" class="auth-switch-btn active" data-jump-view="owner-auth">Owner Login / Sign Up</button>
-        </div>
-
-        <article class="panel auth-card is-owner">
-          <div class="auth-card-badge">Restaurant Owner Portal</div>
-          <h2 id="ownerAuthHeading" class="auth-card-title">Owner Login &amp; Sign Up</h2>
-          <p class="auth-card-lead">Every owner account is private and isolated. Sign in with Google, request owner permission from the admin, and once approved manage your own restaurants, photos, QR codes, and private customer reviews.</p>
-
-          <ul class="auth-feature-list">
-            <li>Private isolated account — never connected to other restaurants</li>
-            <li>Create, edit, rename &amp; delete your approved restaurants</li>
-            <li>Add or update food items with photos from your phone</li>
-            <li>Read private customer reviews, tags &amp; star trends</li>
-          </ul>
-
-          <!-- Signed Out -->
-          <div id="ownerAuthSignedOut" class="auth-state-box">
-            <button type="button" class="btn btn-google-lg btn-block" id="ownerGoogleSignInBtn">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
-              </svg>
-              <span>Continue with Google as Owner</span>
-            </button>
-            <p class="auth-note">New owners require admin permission before creating a restaurant.</p>
-          </div>
-
-          <!-- Signed In -->
-          <div id="ownerAuthSignedIn" class="auth-state-box" hidden>
-            <div class="auth-profile-chip">
-              <span class="auth-profile-avatar" id="ownerProfileAvatar">O</span>
-              <div class="auth-profile-meta">
-                <strong id="ownerProfileName">Owner</strong>
-                <span id="ownerProfileEmail"></span>
-              </div>
-              <span class="approval-status-pill" id="ownerAccessBadge">Checking...</span>
-            </div>
-
-            <!-- Unapproved / Pending / Rejected Request Box -->
-            <div id="ownerAccessRequestBox" class="approval-gate-box" hidden>
-              <strong id="ownerReqTitle">Request Owner Permission</strong>
-              <p id="ownerReqDesc">Ask the platform admin to approve your account so you can create and manage your own private restaurant.</p>
-              <form id="ownerRequestForm" class="stack-form">
+              <div class="field-row">
                 <label class="field">
-                  <span>Your Restaurant Name *</span>
-                  <input id="ownerReqRestName" type="text" required maxlength="80" placeholder="e.g. Aroma Bistro">
+                  <span>Category *</span>
+                  <select id="dishCategoryInput" required>
+                    <option value="Starters">Starters</option>
+                    <option value="Biryani">Biryani</option>
+                    <option value="Main Course">Main Course</option>
+                    <option value="Desserts">Desserts</option>
+                    <option value="Drinks">Drinks</option>
+                  </select>
                 </label>
                 <label class="field">
-                  <span>Message for Admin (optional)</span>
-                  <input id="ownerReqNote" type="text" maxlength="250" placeholder="City / phone / short note">
+                  <span>Price (₹) *</span>
+                  <input id="dishPriceInput" type="number" min="1" max="50000" required placeholder="199">
                 </label>
-                <button type="submit" class="btn btn-primary btn-block" id="ownerReqSubmitBtn">Request Owner Permission</button>
+              </div>
+
+              <label class="field">
+                <span>Dietary Type</span>
+                <div class="radio-pills">
+                  <label class="radio-pill">
+                    <input type="radio" name="dishDiet" value="veg" checked>
+                    <span>Veg</span>
+                  </label>
+                  <label class="radio-pill">
+                    <input type="radio" name="dishDiet" value="non-veg">
+                    <span>Non-Veg</span>
+                  </label>
+                </div>
+              </label>
+
+              <label class="field">
+                <span>Short Description</span>
+                <textarea id="dishDescInput" rows="2" maxlength="160" placeholder="Crisp crepe filled with spiced potato masala, served with sambar & chutney."></textarea>
+              </label>
+
+              <div class="field">
+                <span>Dish Photo (optional)</span>
+                <div class="dish-photo-picker">
+                  <div id="dishImagePreviewWrap" class="dish-photo-preview" hidden>
+                    <img id="dishImagePreview" src="" alt="Selected dish photo preview">
+                    <button type="button" class="btn-photo-remove" id="clearDishImageBtn" aria-label="Remove dish photo">&times; Remove</button>
+                  </div>
+                  <div class="dish-photo-actions">
+                    <label class="btn btn-secondary btn-sm file-pick-btn" for="dishImageFileInput">
+                      <span>Upload / Take Photo</span>
+                      <input id="dishImageFileInput" type="file" accept="image/*" hidden>
+                    </label>
+                    <span class="dish-photo-hint" id="dishPhotoHint">Auto-compressed for fast mobile loading</span>
+                  </div>
+                  <input id="dishImageInput" type="url" placeholder="Or paste HTTPS image URL (https://...)">
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block" id="dishSubmitBtn">Add Dish to Menu</button>
+            </form>
+
+            <section class="panel" aria-labelledby="currentMenuListHeading">
+              <div class="panel-head">
+                <h3 id="currentMenuListHeading">Current Menu (<span id="menuMgrCount">0</span>)</h3>
+              </div>
+              <div id="menuMgrList" class="menu-mgr-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ======================= VIEW 4: EXPLORE, QR & RESTAURANTS ======================= -->
+        <section id="view-qr" class="view" aria-labelledby="qrHeading">
+          <div class="page-head">
+            <div>
+              <p class="page-eyebrow">Discover &amp; Table Tent</p>
+              <h2 id="qrHeading" class="page-title">Explore, QR &amp; Restaurants</h2>
+              <p class="page-subtitle">Scan a restaurant QR or enter its ID to explore the menu — or manage your own venues and printable QR codes.</p>
+            </div>
+          </div>
+
+          <div class="qr-layout">
+            <!-- Generator & Saved Venues -->
+            <article class="panel">
+              <div class="panel-head">
+                <h3>Restaurant Profile &amp; QR Generator</h3>
+              </div>
+
+              <div class="saved-restaurants-block" id="savedRestaurantsBlock">
+                <span class="mini-label">Your accessible restaurants</span>
+                <div id="savedRestaurantsList" class="saved-rest-chips"></div>
+              </div>
+
+              <div class="my-rest-section" id="myRestaurantsSection">
+                <span class="mini-label">Manage your restaurants (edit / delete)</span>
+                <div id="myRestaurantsList" class="my-rest-list"></div>
+              </div>
+
+              <div class="approval-gate-box" id="qrOwnerGateNotice" hidden>
+                <strong>Owner approval required</strong>
+                <p>Each account is completely private. Ask the app admin for permission before creating your own restaurant.</p>
+                <button type="button" class="btn btn-sm btn-primary" data-jump-view="owner-auth">Request Owner Access →</button>
+              </div>
+
+              <form id="qrForm" class="stack-form">
+                <label class="field">
+                  <span>Restaurant Name *</span>
+                  <input id="restaurantName" type="text" required maxlength="60" placeholder="e.g. Your Restaurant Name">
+                </label>
+                <label class="field">
+                  <span>Restaurant ID *</span>
+                  <input id="restaurantId" type="text" required maxlength="40" placeholder="e.g. my-restaurant-01">
+                </label>
+                <label class="field">
+                  <span>Table # for QR (optional)</span>
+                  <input id="qrTableInput" type="text" maxlength="12" placeholder="e.g. T4 — auto-fills when diner scans">
+                </label>
+                <div class="upi-edit-box">
+                  <div class="upi-edit-head">
+                    <strong>UPI Payment QR (Optional)</strong>
+                    <span class="mini-label" style="margin:0;">Direct to your bank</span>
+                  </div>
+                  <label class="field">
+                    <span>Your UPI ID</span>
+                    <input id="restaurantUpiId" type="text" maxlength="80" placeholder="e.g. yourname@okaxis or 9876543210@ybl">
+                  </label>
+                  <label class="field">
+                    <span>Payee / Bank Name</span>
+                    <input id="restaurantUpiName" type="text" maxlength="60" placeholder="e.g. Your Restaurant Name">
+                  </label>
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-primary" id="generateQR">Save &amp; Generate QR</button>
+                  <button type="button" class="btn btn-secondary" id="newBlankRestaurantBtn">+ New Blank Restaurant</button>
+                </div>
               </form>
-            </div>
 
-            <!-- Approved / Admin Owned Restaurants -->
-            <div id="ownerApprovedArea" hidden>
-              <div id="ownerPortalRestList" class="auth-rest-list"></div>
-              <div class="auth-action-stack">
-                <button type="button" class="btn btn-primary btn-block" id="ownerGoInsightsBtn" hidden>Open Owner Insights →</button>
-                <button type="button" class="btn btn-secondary btn-block" id="ownerGoMenuBtn" hidden>Manage Menu &amp; Photos</button>
-                <button type="button" class="btn btn-secondary btn-block" data-jump-view="qr">Create / Edit / Delete Restaurants</button>
+              <div class="qr-card-preview" id="qrPreviewCard">
+                <p class="qr-card-kicker">Scan to Rate Our Food</p>
+                <h4 id="qrPreviewName">DineFlow</h4>
+                <div id="qrcode" class="qr-box"></div>
+                <p class="qr-card-hint">Tell our chef what you loved &amp; what we should improve.</p>
+                <p class="qr-card-link" id="qrLinkDisplay"></p>
               </div>
-            </div>
 
-            <!-- Admin-Only Security & Owner Approvals Panel -->
-            <div id="adminApprovalsSection" class="admin-approvals-panel" hidden>
-              <div class="admin-approvals-head">
-                <h4>Admin Security Controls</h4>
-                <span class="nav-badge" id="adminPendingCountBadge" hidden>0</span>
+              <div class="btn-row qr-actions">
+                <button type="button" class="btn btn-secondary" id="downloadQR">Download QR PNG</button>
+                <button type="button" class="btn btn-ghost" id="copyQrLinkBtn">Copy Share Link</button>
               </div>
-              <p class="auth-note" style="text-align:left;margin:0 0 12px;">Only your verified admin account can approve, suspend, or revoke owners, set the owner limit, or pause new requests. All other accounts stay strictly private.</p>
+              <p class="inline-status" id="qrStatusMsg" role="status"></p>
+            </article>
 
-              <div class="admin-sec-controls">
-                <div class="admin-sec-row">
-                  <div class="admin-sec-copy">
-                    <span class="mini-label" style="margin:0;">Approved Owner Seats</span>
-                    <strong id="adminSeatUsageText">0 / 25 active</strong>
+            <!-- Scanner -->
+            <article class="panel">
+              <div class="panel-head">
+                <h3>Scan Restaurant QR</h3>
+              </div>
+              <p class="panel-caption">Point your camera at a DineFlow table QR code to open that restaurant's live menu.</p>
+              <div id="reader" class="qr-reader"></div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="startScanner">Start Camera Scanner</button>
+                <button type="button" class="btn btn-secondary" id="stopScanner" disabled>Stop Scanner</button>
+              </div>
+              <p class="inline-status" id="scannerStatusMsg" role="status"></p>
+
+              <hr class="subtle-divider">
+
+              <form id="manualCodeForm" class="stack-form">
+                <label class="field">
+                  <span>Or enter a Restaurant ID manually</span>
+                  <div class="inline-input-row">
+                    <input id="manualRestaurantId" type="text" placeholder="e.g. my-restaurant-01">
+                    <button type="submit" class="btn btn-secondary">Load</button>
                   </div>
-                  <div class="admin-limit-form">
-                    <input id="adminOwnerLimitInput" class="admin-limit-input" type="number" min="1" max="500" step="1" value="25" aria-label="Max approved owners">
-                    <button type="button" class="btn btn-sm btn-secondary" id="saveAdminLimitBtn">Save</button>
-                  </div>
-                </div>
-                <div class="admin-sec-row">
-                  <div class="admin-sec-copy">
-                    <span class="mini-label" style="margin:0;">New Owner Requests</span>
-                    <strong id="adminRequestsStatusLabel">Open</strong>
-                  </div>
-                  <button type="button" class="btn btn-sm btn-secondary" id="toggleOwnerRequestsBtn">Pause Requests</button>
-                </div>
+                </label>
+              </form>
+
+              <div class="data-note">
+                <strong>Private by default:</strong> Every restaurant account is strictly isolated. New downloads never connect to another owner's restaurant — diners scan a table QR code to rate that specific menu, and new owners require admin approval before creating a restaurant.
               </div>
-
-              <span class="mini-label" style="display:block;margin:12px 0 8px;">Pending Requests</span>
-              <div id="adminPendingRequestsList" class="admin-req-list"></div>
-
-              <div id="adminApprovedOwnersWrap" hidden>
-                <span class="mini-label" style="display:block;margin:14px 0 8px;">Approved Owners</span>
-                <div id="adminApprovedOwnersList" class="admin-req-list"></div>
-              </div>
-
-              <div id="adminSecurityLogsWrap" hidden>
-                <span class="mini-label" style="display:block;margin:14px 0 8px;">Security Activity Log (Immutable)</span>
-                <div id="adminSecurityLogsList" class="admin-log-list"></div>
-              </div>
-            </div>
-
-            <button type="button" class="btn btn-ghost btn-block" id="ownerSignOutBtn">Sign Out</button>
+            </article>
           </div>
-        </article>
-      </div>
-    </section>
+        </section>
 
-    <!-- ======================= VIEW 6: CUSTOMER LOGIN ======================= -->
-    <section id="view-customer-auth" class="view auth-page-view" aria-labelledby="customerAuthHeading">
-      <div class="auth-page-shell">
-        <div class="auth-role-switch" role="tablist" aria-label="Choose account type">
-          <button type="button" class="auth-switch-btn active" data-jump-view="customer-auth">Customer Login</button>
-          <button type="button" class="auth-switch-btn" data-jump-view="owner-auth">Owner Login / Sign Up</button>
+        <!-- ======================= VIEW 5: OWNER LOGIN / SIGN UP ======================= -->
+        <section id="view-owner-auth" class="view auth-page-view" aria-labelledby="ownerAuthHeading">
+          <div class="auth-page-shell">
+            <div class="auth-role-switch" role="tablist" aria-label="Choose account type">
+              <button type="button" class="auth-switch-btn" data-jump-view="customer-auth">Customer Login</button>
+              <button type="button" class="auth-switch-btn active" data-jump-view="owner-auth">Owner Login / Sign Up</button>
+            </div>
+
+            <article class="panel auth-card is-owner">
+              <div class="auth-card-badge">Restaurant Owner Portal</div>
+              <h2 id="ownerAuthHeading" class="auth-card-title">Owner Login &amp; Sign Up</h2>
+              <p class="auth-card-lead">Every owner account is private and isolated. Sign in with Google, request owner permission from the admin, and once approved manage your own restaurants, photos, QR codes, and private customer reviews.</p>
+
+              <ul class="auth-feature-list">
+                <li>Private isolated account — never connected to other restaurants</li>
+                <li>Create, edit, rename &amp; delete your approved restaurants</li>
+                <li>Add or update food items with photos from your phone</li>
+                <li>Read private customer reviews, tags &amp; star trends</li>
+              </ul>
+
+              <!-- Signed Out -->
+              <div id="ownerAuthSignedOut" class="auth-state-box">
+                <button type="button" class="btn btn-google-lg btn-block" id="ownerGoogleSignInBtn">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
+                  </svg>
+                  <span>Continue with Google as Owner</span>
+                </button>
+                <p class="auth-note">New owners require admin permission before creating a restaurant.</p>
+              </div>
+
+              <!-- Signed In -->
+              <div id="ownerAuthSignedIn" class="auth-state-box" hidden>
+                <div class="auth-profile-chip">
+                  <span class="auth-profile-avatar" id="ownerProfileAvatar">O</span>
+                  <div class="auth-profile-meta">
+                    <strong id="ownerProfileName">Owner</strong>
+                    <span id="ownerProfileEmail"></span>
+                  </div>
+                  <span class="approval-status-pill" id="ownerAccessBadge">Checking...</span>
+                </div>
+
+                <!-- Unapproved / Pending / Rejected Request Box -->
+                <div id="ownerAccessRequestBox" class="approval-gate-box" hidden>
+                  <strong id="ownerReqTitle">Request Owner Permission</strong>
+                  <p id="ownerReqDesc">Ask the platform admin to approve your account so you can create and manage your own private restaurant.</p>
+                  <form id="ownerRequestForm" class="stack-form">
+                    <label class="field">
+                      <span>Your Restaurant Name *</span>
+                      <input id="ownerReqRestName" type="text" required maxlength="80" placeholder="e.g. Aroma Bistro">
+                    </label>
+                    <label class="field">
+                      <span>Message for Admin (optional)</span>
+                      <input id="ownerReqNote" type="text" maxlength="250" placeholder="City / phone / short note">
+                    </label>
+                    <button type="submit" class="btn btn-primary btn-block" id="ownerReqSubmitBtn">Request Owner Permission</button>
+                  </form>
+                </div>
+
+                <!-- Approved / Admin Owned Restaurants -->
+                <div id="ownerApprovedArea" hidden>
+                  <div id="ownerPortalRestList" class="auth-rest-list"></div>
+                  <div class="auth-action-stack">
+                    <button type="button" class="btn btn-primary btn-block" id="ownerGoInsightsBtn" hidden>Open Owner Dashboard →</button>
+                    <button type="button" class="btn btn-secondary btn-block" id="ownerGoMenuBtn" hidden>Manage Menu &amp; Photos</button>
+                    <button type="button" class="btn btn-secondary btn-block" data-jump-view="qr">Create / Edit / Delete Restaurants</button>
+                  </div>
+                </div>
+
+                <!-- Admin-Only Security & Owner Approvals Panel -->
+                <div id="adminApprovalsSection" class="admin-approvals-panel" hidden>
+                  <div class="admin-approvals-head">
+                    <h4>Admin Security Controls</h4>
+                    <span class="nav-badge" id="adminPendingCountBadge" hidden>0</span>
+                  </div>
+                  <p class="auth-note" style="text-align:left;margin:0 0 12px;">Only your verified admin account can approve, suspend, or revoke owners, set the owner limit, or pause new requests. All other accounts stay strictly private.</p>
+
+                  <div class="admin-sec-controls">
+                    <div class="admin-sec-row">
+                      <div class="admin-sec-copy">
+                        <span class="mini-label" style="margin:0;">Approved Owner Seats</span>
+                        <strong id="adminSeatUsageText">0 / 25 active</strong>
+                      </div>
+                      <div class="admin-limit-form">
+                        <input id="adminOwnerLimitInput" class="admin-limit-input" type="number" min="1" max="500" step="1" value="25" aria-label="Max approved owners">
+                        <button type="button" class="btn btn-sm btn-secondary" id="saveAdminLimitBtn">Save</button>
+                      </div>
+                    </div>
+                    <div class="admin-sec-row">
+                      <div class="admin-sec-copy">
+                        <span class="mini-label" style="margin:0;">New Owner Requests</span>
+                        <strong id="adminRequestsStatusLabel">Open</strong>
+                      </div>
+                      <button type="button" class="btn btn-sm btn-secondary" id="toggleOwnerRequestsBtn">Pause Requests</button>
+                    </div>
+                  </div>
+
+                  <span class="mini-label" style="display:block;margin:12px 0 8px;">Pending Requests</span>
+                  <div id="adminPendingRequestsList" class="admin-req-list"></div>
+
+                  <div id="adminApprovedOwnersWrap" hidden>
+                    <span class="mini-label" style="display:block;margin:14px 0 8px;">Approved Owners</span>
+                    <div id="adminApprovedOwnersList" class="admin-req-list"></div>
+                  </div>
+
+                  <div id="adminSecurityLogsWrap" hidden>
+                    <span class="mini-label" style="display:block;margin:14px 0 8px;">Security Activity Log (Immutable)</span>
+                    <div id="adminSecurityLogsList" class="admin-log-list"></div>
+                  </div>
+                </div>
+
+                <button type="button" class="btn btn-ghost btn-block" id="ownerSignOutBtn">Sign Out</button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ======================= VIEW 6: CUSTOMER PROFILE / LOGIN ======================= -->
+        <section id="view-customer-auth" class="view auth-page-view" aria-labelledby="customerAuthHeading">
+          <div class="auth-page-shell">
+            <div class="auth-role-switch" role="tablist" aria-label="Choose account type">
+              <button type="button" class="auth-switch-btn active" data-jump-view="customer-auth">Customer Login</button>
+              <button type="button" class="auth-switch-btn" data-jump-view="owner-auth">Owner Login / Sign Up</button>
+            </div>
+
+            <article class="panel auth-card">
+              <div class="auth-card-badge is-customer">Diner Feedback Portal</div>
+              <h2 id="customerAuthHeading" class="auth-card-title">Customer Profile &amp; Sign In</h2>
+              <p class="auth-card-lead" id="customerAuthLead">Scan a restaurant's QR code to view its menu and live star ratings from previous customers — then rate the dishes you tried in seconds.</p>
+
+              <ul class="auth-feature-list">
+                <li>Browse food items with live average star ratings</li>
+                <li>Rate dishes 1–5 stars with quick taste &amp; service tags</li>
+                <li>Written comments stay private to the restaurant owner</li>
+                <li>Suggest an unlisted dish you ate for the owner to review</li>
+              </ul>
+
+              <!-- Signed Out -->
+              <div id="customerAuthSignedOut" class="auth-state-box">
+                <button type="button" class="btn btn-google-lg btn-block" id="customerGoogleSignInBtn">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
+                  </svg>
+                  <span>Continue with Google to Rate</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-block" data-jump-view="rate">Browse Menu &amp; Ratings as Guest →</button>
+                <p class="auth-note">Sign in with Google only when you want to submit a rating that updates the live menu average.</p>
+              </div>
+
+              <!-- Signed In -->
+              <div id="customerAuthSignedIn" class="auth-state-box" hidden>
+                <div class="auth-profile-chip">
+                  <span class="auth-profile-avatar is-customer" id="customerProfileAvatar">C</span>
+                  <div class="auth-profile-meta">
+                    <strong id="customerProfileName">Diner</strong>
+                    <span id="customerProfileEmail"></span>
+                  </div>
+                </div>
+
+                <div class="auth-action-stack">
+                  <button type="button" class="btn btn-primary btn-block" data-jump-view="rate">Browse &amp; Rate Menu →</button>
+                  <button type="button" class="btn btn-secondary btn-block" data-jump-view="owner-auth">Own a Restaurant? Open Owner Portal</button>
+                  <button type="button" class="btn btn-ghost btn-block" id="customerSignOutBtn">Sign Out</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-inner">
+          <p class="footer-brand"><span aria-hidden="true">✦</span> DineFlow</p>
+          <p class="footer-copy">Turning honest plate feedback into better kitchens.</p>
         </div>
+      </footer>
+    </div>
+  </div>
 
-        <article class="panel auth-card">
-          <div class="auth-card-badge is-customer">Diner Feedback Portal</div>
-          <h2 id="customerAuthHeading" class="auth-card-title">Customer Reviews &amp; Ratings</h2>
-          <p class="auth-card-lead" id="customerAuthLead">Scan a restaurant's QR code to view its menu and live star ratings from previous customers — then rate the dishes you tried in seconds.</p>
-
-          <ul class="auth-feature-list">
-            <li>Browse food items with live average star ratings</li>
-            <li>Rate dishes 1–5 stars with quick taste &amp; service tags</li>
-            <li>Written comments stay private to the restaurant owner</li>
-            <li>Suggest an unlisted dish you ate for the owner to review</li>
-          </ul>
-
-          <!-- Signed Out -->
-          <div id="customerAuthSignedOut" class="auth-state-box">
-            <button type="button" class="btn btn-google-lg btn-block" id="customerGoogleSignInBtn">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
-              </svg>
-              <span>Continue with Google to Rate</span>
-            </button>
-            <button type="button" class="btn btn-secondary btn-block" data-jump-view="rate">Browse Menu &amp; Ratings as Guest →</button>
-            <p class="auth-note">Sign in with Google only when you want to submit a rating that updates the live menu average.</p>
-          </div>
-
-          <!-- Signed In -->
-          <div id="customerAuthSignedIn" class="auth-state-box" hidden>
-            <div class="auth-profile-chip">
-              <span class="auth-profile-avatar is-customer" id="customerProfileAvatar">C</span>
-              <div class="auth-profile-meta">
-                <strong id="customerProfileName">Diner</strong>
-                <span id="customerProfileEmail"></span>
-              </div>
-            </div>
-
-            <div class="auth-action-stack">
-              <button type="button" class="btn btn-primary btn-block" data-jump-view="rate">Browse &amp; Rate Menu →</button>
-              <button type="button" class="btn btn-secondary btn-block" data-jump-view="owner-auth">Own a Restaurant? Open Owner Portal</button>
-              <button type="button" class="btn btn-ghost btn-block" id="customerSignOutBtn">Sign Out</button>
-            </div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Floating Cart Bar (shows when customer adds dishes to table order) -->
+  <!-- Floating Cart Bar -->
   <div id="cartBar" class="cart-bar" hidden aria-live="polite">
     <div class="cart-bar-inner">
       <div class="cart-bar-meta">
@@ -852,17 +1126,33 @@
 
   <!-- Mobile Bottom Nav -->
   <nav class="bottom-nav" aria-label="Mobile navigation">
+    <!-- Customer 4-Tab Bar -->
     <button type="button" class="bottom-tab active" data-view="rate">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10.5 12 3l9 7.5"></path>
+        <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+      </svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="bottom-tab" data-view="qr" data-customer-only>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="m20 20-3.5-3.5"></path>
+      </svg>
+      <span>Explore</span>
+    </button>
+    <button type="button" class="bottom-tab" data-quick-reviews="1" data-customer-only>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <path d="M12 2l2.9 6.2L22 9.2l-5 4.8 1.2 6.8L12 17.5 5.8 20.8 7 14 2 9.2l7.1-1L12 2z"></path>
       </svg>
-      <span>Rate</span>
+      <span>Reviews</span>
     </button>
+    <!-- Owner-only tabs -->
     <button type="button" class="bottom-tab" data-view="insights" data-owner-only hidden>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <path d="M4 19V9M10 19V5M16 19v-7M22 19H2"></path>
       </svg>
-      <span>Insights</span>
+      <span>Dashboard</span>
       <span class="bottom-badge" id="mobileAlertBadge" hidden>0</span>
     </button>
     <button type="button" class="bottom-tab" data-view="orders" data-owner-only hidden>
@@ -879,53 +1169,53 @@
       </svg>
       <span>Menu</span>
     </button>
-    <button type="button" class="bottom-tab" data-view="qr">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-        <path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"></path>
-      </svg>
-      <span>QR</span>
-    </button>
     <button type="button" class="bottom-tab" data-view="customer-auth" id="mobileAccountTab">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <circle cx="12" cy="8" r="4"></circle>
         <path d="M4 20a8 8 0 0 1 16 0"></path>
       </svg>
-      <span id="mobileAccountTabLabel">Login</span>
+      <span id="mobileAccountTabLabel">Profile</span>
     </button>
   </nav>
 
-  <!-- ======================= RATING MODAL / BOTTOM SHEET ======================= -->
+  <!-- ======================= IMMERSIVE DISH RATING & REVIEW SHEET ======================= -->
   <div class="modal-backdrop" id="ratingModal" hidden aria-hidden="true">
-    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="ratingModalTitle">
-      <div class="modal-handle" aria-hidden="true"></div>
-      <div class="modal-header">
-        <div class="modal-dish-meta">
-          <img id="ratingModalImg" src="" alt="" class="modal-dish-thumb">
-          <div>
-            <p class="modal-eyebrow" id="ratingModalCategory">Category</p>
-            <h2 id="ratingModalTitle">Dish Name</h2>
-            <p class="modal-price" id="ratingModalPrice">₹0</p>
+    <div class="modal-sheet rating-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="ratingModalTitle">
+      <div class="rating-hero-media">
+        <img id="ratingModalImg" src="" alt="" class="rating-hero-img">
+        <div id="ratingModalFallback" class="rating-hero-fallback" hidden></div>
+        <div class="rating-hero-scrim" aria-hidden="true"></div>
+        <div class="modal-handle rating-handle-overlay" aria-hidden="true"></div>
+        <button type="button" class="icon-close rating-close-btn" id="closeRatingModal" aria-label="Close rating dialog">&times;</button>
+        <div class="rating-hero-content">
+          <div class="rating-hero-badges">
+            <span class="rating-rest-pill" id="ratingModalRestName">DineFlow</span>
+            <span class="rating-avg-pill" id="ratingModalAvgBadge" hidden></span>
+          </div>
+          <h2 id="ratingModalTitle">Dish Name</h2>
+          <div class="rating-hero-sub">
+            <span id="ratingModalCategory">Category</span>
+            <span aria-hidden="true">·</span>
+            <strong class="modal-price" id="ratingModalPrice">₹0</strong>
           </div>
         </div>
-        <button type="button" class="icon-close" id="closeRatingModal" aria-label="Close rating dialog">&times;</button>
       </div>
 
-      <form id="ratingForm" class="modal-body">
+      <form id="ratingForm" class="modal-body rating-modal-body">
         <!-- Overall Stars -->
-        <div class="rating-section">
-          <label class="rating-label">Overall experience <span class="req">*</span></label>
+        <div class="rating-section rating-overall-card">
+          <div class="aspect-header-row">
+            <label class="rating-label">Overall experience <span class="req">*</span></label>
+            <span class="star-caption" id="overallStarCaption">Tap a star to rate this dish</span>
+          </div>
           <div class="big-stars" id="overallStarPicker" role="radiogroup" aria-label="Overall rating from 1 to 5 stars"></div>
-          <p class="star-caption" id="overallStarCaption">Tap a star to rate this dish</p>
         </div>
 
         <!-- Aspect Ratings -->
         <div class="rating-section">
           <div class="aspect-header-row">
             <span class="rating-label">Rate specific areas</span>
-            <span class="optional-tag">Optional — helps owner pinpoint fixes</span>
+            <span class="optional-tag">Taste · Temp · Portion · Value · Plating</span>
           </div>
           <div id="aspectPickers" class="aspect-picker-grid"></div>
         </div>
@@ -943,7 +1233,7 @@
 
         <!-- Note -->
         <label class="field">
-          <span>Suggestion for the chef or owner</span>
+          <span>Write a review for the chef or owner</span>
           <textarea id="reviewComment" rows="3" maxlength="500" placeholder="e.g. Great aroma, just reduce the oil and serve a bit hotter."></textarea>
         </label>
 
@@ -959,11 +1249,31 @@
           </label>
         </div>
 
-        <div class="modal-footer">
+        <!-- Community Rating Summary / Owner Dish Reviews -->
+        <section id="ratingCommunitySection" class="rating-community-box" aria-label="Community ratings"></section>
+
+        <div class="modal-footer rating-modal-footer">
           <button type="button" class="btn btn-secondary" id="cancelRatingBtn">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="submitRatingBtn">Submit Feedback</button>
+          <button type="submit" class="btn btn-primary" id="submitRatingBtn">Submit Review</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ======================= QUICK DISH REVIEWS PICKER MODAL ======================= -->
+  <div class="modal-backdrop" id="reviewsPickerModal" hidden aria-hidden="true">
+    <div class="modal-sheet modal-sheet-sm" role="dialog" aria-modal="true" aria-labelledby="reviewsPickerTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow" id="reviewsPickerRestName">Share Feedback</p>
+          <h2 id="reviewsPickerTitle">Rate a Dish</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeReviewsPickerModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="reviewsPickerBody" class="reviews-picker-list"></div>
+      </div>
     </div>
   </div>
 
@@ -1313,13 +1623,6 @@
 
   <!-- Toast Container -->
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
-
-  <footer class="site-footer">
-    <div class="footer-inner">
-      <p class="footer-brand"><span aria-hidden="true">✦</span> DineFlow</p>
-      <p class="footer-copy">Turning honest plate feedback into better kitchens.</p>
-    </div>
-  </footer>
 
   <script type="module" src="script.js"></script>
 </body>

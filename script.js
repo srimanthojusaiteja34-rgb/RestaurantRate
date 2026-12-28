@@ -625,6 +625,7 @@ import {
   let activeView = "rate";
   let selectedCategory = "All";
   let selectedDiet = "all";
+  let menuLayout = "showcase";
   let actionFilter = "open";
   let activeTagFilter = "";
   let editingDishId = null;
@@ -1024,6 +1025,9 @@ import {
     document.querySelectorAll("[data-owner-only]").forEach(el => {
       el.hidden = !ownerMode;
     });
+    document.querySelectorAll("[data-customer-only]").forEach(el => {
+      el.hidden = ownerMode;
+    });
     if (!ownerMode) {
       const sortEl = document.getElementById("sortSelect");
       if (sortEl && (sortEl.value === "highest" || sortEl.value === "lowest")) {
@@ -1034,7 +1038,7 @@ import {
 
   /* =========================== NAVIGATION =========================== */
 
-  function switchView(viewName) {
+  function switchView(viewName, activeAnchor = "") {
     if ((viewName === "insights" || viewName === "menu" || viewName === "orders") && !isCurrentUserOwner()) {
       showToast("Only the restaurant owner can view ratings, orders, and menu settings.", "info");
       viewName = "owner-auth";
@@ -1043,9 +1047,12 @@ import {
     document.querySelectorAll(".view").forEach(v => {
       v.classList.toggle("active", v.id === `view-${viewName}`);
     });
-    document.querySelectorAll(".nav-tab, .bottom-tab").forEach(btn => {
-      const isMatch = btn.dataset.view === viewName ||
-        (btn.id === "mobileAccountTab" && (viewName === "owner-auth" || viewName === "customer-auth"));
+    document.querySelectorAll(".nav-tab, .bottom-tab, .sidebar-link, .sidebar-owner-cta").forEach(btn => {
+      const hasAnchor = Boolean(btn.dataset.insightsAnchor);
+      const isMatch = activeAnchor
+        ? hasAnchor && btn.dataset.insightsAnchor === activeAnchor
+        : (!hasAnchor && btn.dataset.view === viewName) ||
+          (btn.id === "mobileAccountTab" && (viewName === "owner-auth" || viewName === "customer-auth"));
       btn.classList.toggle("active", isMatch);
     });
     if (viewName === "insights") renderInsights();
@@ -1054,13 +1061,20 @@ import {
     if (viewName === "qr") renderQrView();
     if (viewName === "owner-auth" || viewName === "customer-auth") renderAuthPages();
     renderCartBar();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (activeAnchor) {
+      requestAnimationFrame(() => {
+        const target = document.getElementById(activeAnchor);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   function updateOrderBadges() {
     const ownerMode = isCurrentUserOwner();
     const pendingCount = ownerMode ? ownerOrders.filter(o => o.status === "pending").length : 0;
-    ["desktopOrdersBadge", "mobileOrdersBadge"].forEach(id => {
+    ["desktopOrdersBadge", "mobileOrdersBadge", "sidebarOrdersBadge"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       el.textContent = String(pendingCount);
@@ -1118,7 +1132,7 @@ import {
     const welcomeEl = document.getElementById("noRestaurantWelcome");
     const heroEl = document.getElementById("rateHeroBanner");
     const controlsEl = document.querySelector("#view-rate .catalog-controls");
-    const menuHeadEl = document.querySelector("#view-rate .section-header-row");
+    const menuHeadEl = document.getElementById("menuSectionHeaderRow");
     const menuGridEl = document.getElementById("menuGrid");
     const bannerEl = document.getElementById("billRateBanner");
     if (welcomeEl) welcomeEl.hidden = !isEmpty;
@@ -1129,6 +1143,8 @@ import {
     if (menuGridEl) menuGridEl.hidden = isEmpty;
 
     document.getElementById("headerRestaurantName").textContent = isEmpty ? "Select Restaurant" : rest.name;
+    const sidebarRestNameEl = document.getElementById("sidebarRestaurantName");
+    if (sidebarRestNameEl) sidebarRestNameEl.textContent = isEmpty ? "Select Restaurant" : rest.name;
     document.getElementById("heroRestaurantSubtitle").textContent = ownerMode
       ? `${rest.name} · Owner & Menu View`
       : (isEmpty ? "DineFlow · Dine-in Feedback" : `${rest.name} · Private Dish Feedback`);
@@ -1141,7 +1157,7 @@ import {
     if (lead) {
       lead.textContent = ownerMode
         ? "Manage your menu, live table orders, and private customer reviews and insights."
-        : "Order food straight from your table and see ratings from previous customers. Written feedback remains private to the restaurant owner.";
+        : "Order food straight from your table and see ratings from previous customers. Tap any dish photo or rating bar to share feedback privately.";
     }
     const roleStrip = document.getElementById("heroRoleEntryStrip");
     if (roleStrip) roleStrip.hidden = ownerMode;
@@ -1151,8 +1167,9 @@ import {
     updateUpiBar();
 
     if (!ownerMode) {
-      ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
+      ["desktopAlertBadge", "mobileAlertBadge", "sidebarAlertBadge"].forEach(id => {
         const badge = document.getElementById(id);
+        if (!badge) return;
         badge.textContent = "0";
         badge.hidden = true;
       });
@@ -1164,8 +1181,9 @@ import {
 
     const analysis = analyzeRestaurant(rest);
     const count = analysis.dishesNeedingFocus;
-    ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
+    ["desktopAlertBadge", "mobileAlertBadge", "sidebarAlertBadge"].forEach(id => {
       const badge = document.getElementById(id);
+      if (!badge) return;
       badge.textContent = String(count);
       badge.hidden = count === 0;
     });
@@ -1178,13 +1196,118 @@ import {
 
   /* =========================== RENDER: RATE FOOD (DINER) =========================== */
 
+  function categoryChipSvg(cat) {
+    if (cat === "All") {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`;
+    }
+    return categorySvgIcon(categorySlug(cat));
+  }
+
   function renderCategories() {
     const strip = document.getElementById("categories");
     strip.innerHTML = CATEGORIES.map(cat => `
       <button type="button" class="cat-chip ${selectedCategory === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">
-        ${escapeHtml(cat)}
+        ${categoryChipSvg(cat)}
+        <span>${escapeHtml(cat)}</span>
       </button>
     `).join("");
+  }
+
+  function renderDiscoveryHighlights(rest, ownerMode, statMap, showRails) {
+    const wrap = document.getElementById("discoveryHighlights");
+    if (!wrap) return;
+    if (!showRails || !rest.foods.length) {
+      wrap.hidden = true;
+      wrap.innerHTML = "";
+      return;
+    }
+
+    const rated = rest.foods
+      .map(food => ({ food, rating: getPublicDishRating(food, ownerMode, statMap) }))
+      .filter(entry => entry.rating.count > 0 && entry.rating.avg !== null)
+      .sort((a, b) => (b.rating.avg - a.rating.avg) || (b.rating.count - a.rating.count))
+      .slice(0, 6);
+
+    const recentItems = [];
+    if (ownerMode && rest.reviews.length) {
+      const seen = new Set();
+      const foodMap = new Map(rest.foods.map(f => [f.id, f]));
+      [...rest.reviews].sort((a, b) => b.createdAt - a.createdAt).forEach(r => {
+        if (seen.has(r.dishId)) return;
+        const food = foodMap.get(r.dishId);
+        if (!food) return;
+        seen.add(r.dishId);
+        recentItems.push({ food, stars: r.stars, meta: formatRelativeTime(r.createdAt) });
+      });
+    } else if (sessionSubmittedDishes.size > 0) {
+      const foodMap = new Map(rest.foods.map(f => [f.id, f]));
+      sessionSubmittedDishes.forEach(id => {
+        const food = foodMap.get(id);
+        if (food) recentItems.push({ food, stars: null, meta: "Rated this visit" });
+      });
+    }
+
+    const sections = [];
+    if (rated.length) {
+      sections.push(`
+        <div class="highlight-rail">
+          <div class="highlight-rail-head">
+            <h3>Top-Rated &amp; Trending</h3>
+            <span>Highest-scored dishes from real diners</span>
+          </div>
+          <div class="poster-rail">
+            ${rated.map(({ food, rating }, i) => `
+              <button type="button" class="poster-card" data-open-rate="${escapeHtml(food.id)}" aria-label="Rate ${escapeHtml(food.name)} — rated ${rating.avg.toFixed(1)} out of 5">
+                <div class="poster-media">
+                  ${dishMediaHtml(food, "", "poster-fallback-art")}
+                  <div class="poster-scrim" aria-hidden="true"></div>
+                  <span class="poster-rank">#${i + 1}</span>
+                  <span class="poster-rating">★ ${rating.avg.toFixed(1)}</span>
+                  <span class="diet-badge poster-diet ${food.diet === "non-veg" ? "non-veg" : ""}" aria-hidden="true"></span>
+                  <div class="poster-copy">
+                    <span class="poster-cat">${escapeHtml(food.category)}</span>
+                    <strong>${escapeHtml(food.name)}</strong>
+                    <div class="poster-meta-line">
+                      <span class="poster-price">₹${Number(food.price) || 0}</span>
+                      <span class="poster-votes">${rating.count} rating${rating.count > 1 ? "s" : ""}</span>
+                    </div>
+                  </div>
+                </div>
+              </button>
+            `).join("")}
+          </div>
+        </div>`);
+    }
+
+    if (recentItems.length) {
+      sections.push(`
+        <div class="highlight-rail">
+          <div class="highlight-rail-head">
+            <h3>Recently Reviewed</h3>
+            <span>${ownerMode ? "Latest diner feedback" : "Your ratings this visit"}</span>
+          </div>
+          <div class="highlight-scroll">
+            ${recentItems.slice(0, 6).map(item => `
+              <button type="button" class="highlight-card" data-open-rate="${escapeHtml(item.food.id)}">
+                ${dishMediaHtml(item.food, "highlight-thumb", "highlight-thumb-fallback")}
+                <div class="highlight-meta">
+                  <strong>${escapeHtml(item.food.name)}</strong>
+                  <span>${escapeHtml(item.meta)}</span>
+                </div>
+                ${item.stars ? `<span class="highlight-rating">★ ${item.stars}</span>` : `<span class="highlight-rating">✓</span>`}
+              </button>
+            `).join("")}
+          </div>
+        </div>`);
+    }
+
+    if (!sections.length) {
+      wrap.hidden = true;
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.innerHTML = sections.join("");
+    wrap.hidden = false;
   }
 
   function getPublicDishRating(food, ownerMode, statMap) {
@@ -1240,17 +1363,20 @@ import {
     if (catalogControls) catalogControls.hidden = isEmpty || billFocusActive;
     if (isEmpty) {
       renderHeroShowcase(rest, true, ownerMode);
+      renderDiscoveryHighlights(rest, ownerMode, statMap, false);
       return;
     }
     if (sectionLabel) sectionLabel.textContent = billFocusActive ? "Dishes From Your Bill" : "Menu Dishes";
     if (sectionHint) {
       sectionHint.textContent = billFocusActive
         ? "Tap a dish below to rate · Reviews are owner-only"
-        : "Ratings from previous customers · Written reviews are owner-only";
+        : "Tap any dish photo or rating bar to review · Written feedback is owner-only";
     }
 
     const query = document.getElementById("searchInput").value.trim().toLowerCase();
     const sortBy = document.getElementById("sortSelect").value;
+    const isFiltering = Boolean(query || selectedCategory !== "All" || selectedDiet !== "all" || sortBy !== "default");
+    renderDiscoveryHighlights(rest, ownerMode, statMap, !billFocusActive && !isFiltering);
 
     let items;
     if (billFocusActive) {
@@ -1288,6 +1414,18 @@ import {
     const grid = document.getElementById("menuGrid");
 
     if (!items.length) {
+      if (!rest.foods.length && !activeCloudSynced && unsubPublicMenu) {
+        grid.innerHTML = [0, 1, 2].map(() => `
+          <div class="skeleton-card" aria-hidden="true">
+            <div class="skeleton-media skeleton-shimmer"></div>
+            <div class="skeleton-body">
+              <div class="skeleton-line med skeleton-shimmer"></div>
+              <div class="skeleton-line short skeleton-shimmer"></div>
+              <div class="skeleton-line full skeleton-shimmer"></div>
+            </div>
+          </div>`).join("");
+        return;
+      }
       if (billFocusActive && !rest.foods.length) {
         grid.innerHTML = `
           <div class="empty-state">
@@ -1317,22 +1455,21 @@ import {
 
     renderHeroShowcase(rest, Boolean(rest.isEmpty || !rest.id), ownerMode);
 
-    grid.innerHTML = items.map((food, idx) => {
+    const buildDishMeta = food => {
       const pubRating = getPublicDishRating(food, ownerMode, statMap);
       const hasRatings = pubRating.count > 0 && pubRating.avg !== null;
       const avgLabel = hasRatings ? pubRating.avg.toFixed(1) : "New";
       const overlayWarn = hasRatings && pubRating.avg < 3.4 ? "status-warn" : "";
       const overlayHtml = `
-            <span class="rating-overlay ${overlayWarn}" aria-label="${hasRatings ? `Rated ${avgLabel} out of 5 from ${pubRating.count} customer ratings` : "No ratings yet"}">
-              <span class="star-icon" aria-hidden="true">★</span>
-              <span>${escapeHtml(avgLabel)}</span>
-              ${hasRatings ? `<span class="rating-overlay-count">(${pubRating.count})</span>` : ""}
-            </span>`;
+        <span class="rating-overlay ${overlayWarn}" aria-label="${hasRatings ? `Rated ${avgLabel} out of 5 from ${pubRating.count} customer ratings` : "No ratings yet"}">
+          <span class="star-icon" aria-hidden="true">★</span>
+          <span>${escapeHtml(avgLabel)}</span>
+          ${hasRatings ? `<span class="rating-overlay-count">(${pubRating.count})</span>` : ""}
+        </span>`;
 
       let signalHtml = "";
       let subtitleSuffix = "";
-      let prefillStars = 0;
-      let ctaLabel = sessionSubmittedDishes.has(food.id) ? "Rate again" : "Rate dish";
+      const ctaLabel = sessionSubmittedDishes.has(food.id) ? "Rate again" : "Rate dish";
 
       if (ownerMode) {
         const stat = statMap.get(food.id);
@@ -1353,62 +1490,243 @@ import {
           }
         }
         signalHtml = `
-            <div class="food-signal ${signalClass}">
-              <span>${escapeHtml(signalText)}</span>
-              ${signalCount ? `<span class="food-signal-count">${escapeHtml(signalCount)}</span>` : ""}
-            </div>`;
+          <button type="button" class="food-signal ${signalClass}" data-open-rate="${escapeHtml(food.id)}">
+            <span>${escapeHtml(signalText)}</span>
+            ${signalCount ? `<span class="food-signal-count">${escapeHtml(signalCount)}</span>` : ""}
+          </button>`;
       } else {
         signalHtml = hasRatings
           ? `
-            <div class="food-rating-summary">
+            <button type="button" class="food-rating-summary" data-open-rate="${escapeHtml(food.id)}" aria-label="Rate ${escapeHtml(food.name)} — currently ${escapeHtml(avgLabel)} out of 5">
               <span class="food-rating-score"><span class="star-icon" aria-hidden="true">★</span>${escapeHtml(avgLabel)} <span style="font-weight:500;color:var(--text-muted)">/ 5</span></span>
-              <span class="food-rating-count">${pubRating.count} customer rating${pubRating.count > 1 ? "s" : ""}</span>
-            </div>`
+              <span class="food-rating-count">${pubRating.count} rating${pubRating.count > 1 ? "s" : ""} · Rate ›</span>
+            </button>`
           : `
-            <div class="food-rating-summary is-unrated">
+            <button type="button" class="food-rating-summary is-unrated" data-open-rate="${escapeHtml(food.id)}" aria-label="Be the first to rate ${escapeHtml(food.name)}">
               <span>No ratings yet</span>
-              <span class="food-rating-count">Be the first to rate</span>
-            </div>`;
+              <span class="food-rating-count">Rate dish ›</span>
+            </button>`;
         if (sessionSubmittedDishes.has(food.id)) {
           subtitleSuffix = " · Sent privately ✓";
         }
       }
 
-      const enterAttr = idx < 9 ? ` style="--i:${idx}"` : "";
-      const enterClass = idx < 9 ? " is-entering" : "";
+      return { pubRating, hasRatings, avgLabel, overlayHtml, signalHtml, subtitleSuffix, ctaLabel };
+    };
 
+    const renderSpotlightCard = (food, isFeatured = true) => {
+      const m = buildDishMeta(food);
+      const kicker = isFeatured
+        ? (m.hasRatings ? "Chef's Top Pick" : "Featured Dish")
+        : food.category;
       return `
-        <article class="food-card${enterClass}"${enterAttr} data-dish-id="${escapeHtml(food.id)}">
-          <div class="food-media">
+        <article class="dish-spotlight-hero${isFeatured ? "" : " is-course-single"}" data-dish-id="${escapeHtml(food.id)}">
+          <div class="spotlight-hero-media" data-open-rate="${escapeHtml(food.id)}" role="button" tabindex="0" aria-label="Open rating sheet for ${escapeHtml(food.name)}">
+            ${dishMediaHtml(food, "", "food-fallback-art")}
+            <div class="spotlight-hero-scrim" aria-hidden="true"></div>
+            <span class="diet-badge ${food.diet === "non-veg" ? "non-veg" : ""}" title="${food.diet === "non-veg" ? "Non-Vegetarian" : "Vegetarian"}"></span>
+            <span class="spotlight-kicker-pill">${escapeHtml(kicker)}</span>
+            ${m.overlayHtml}
+          </div>
+          <div class="spotlight-hero-body">
+            <div class="spotlight-hero-meta-top">
+              <span class="spotlight-hero-cat">${escapeHtml(food.category)}${escapeHtml(m.subtitleSuffix)}</span>
+              <strong class="spotlight-hero-price">₹${Number(food.price) || 0}</strong>
+            </div>
+            <h3>${escapeHtml(food.name)}</h3>
+            <p class="spotlight-hero-desc">${escapeHtml(food.description || "Signature kitchen favorite — tap to inspect ratings or share how it tasted.")}</p>
+            ${m.signalHtml}
+            <div class="spotlight-hero-actions">
+              <div class="card-order-row spotlight-order-row" data-order-row="${escapeHtml(food.id)}">
+                ${renderCardOrderRowInner(food.id, food.name)}
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm spotlight-rate-btn" data-open-rate="${escapeHtml(food.id)}">★ ${escapeHtml(m.ctaLabel)}</button>
+            </div>
+          </div>
+        </article>`;
+    };
+
+    const renderCinemaCard = (food, idx, extraClass = "") => {
+      const m = buildDishMeta(food);
+      const enterAttr = idx < 10 ? ` style="--i:${idx}"` : "";
+      const enterClass = idx < 10 ? " is-entering" : "";
+      return `
+        <article class="food-card is-cinema${enterClass}${extraClass}"${enterAttr} data-dish-id="${escapeHtml(food.id)}">
+          <div class="food-media" data-open-rate="${escapeHtml(food.id)}" role="button" tabindex="0" aria-label="Open rating sheet for ${escapeHtml(food.name)}">
             ${dishMediaHtml(food, "", "food-fallback-art")}
             <span class="diet-badge ${food.diet === "non-veg" ? "non-veg" : ""}" title="${food.diet === "non-veg" ? "Non-Vegetarian" : "Vegetarian"}"></span>
-            ${overlayHtml}
+            ${m.overlayHtml}
+            <span class="food-price-float">₹${Number(food.price) || 0}</span>
           </div>
           <div class="food-body">
             <div class="food-top-row">
               <div>
                 <h3>${escapeHtml(food.name)}</h3>
-                <p class="food-cat-label">${escapeHtml(food.category)}${escapeHtml(subtitleSuffix)}</p>
+                <p class="food-cat-label">${escapeHtml(food.category)}${escapeHtml(m.subtitleSuffix)}</p>
               </div>
-              <span class="food-price">₹${Number(food.price) || 0}</span>
             </div>
             <p class="food-desc">${escapeHtml(food.description || "Share how this dish tasted so the kitchen can keep improving.")}</p>
-            ${signalHtml}
+            ${m.signalHtml}
             ${billFocusActive ? `
             <div class="card-rate-row">
               <div class="inline-stars" aria-label="Quick star rating for ${escapeHtml(food.name)}">
                 ${[1, 2, 3, 4, 5].map(n => `
-                  <button type="button" class="inline-star-btn ${n <= prefillStars ? "filled" : ""}" data-quick-rate="${escapeHtml(food.id)}" data-stars="${n}" aria-label="Rate ${escapeHtml(food.name)} ${n} out of 5">★</button>
+                  <button type="button" class="inline-star-btn" data-quick-rate="${escapeHtml(food.id)}" data-stars="${n}" aria-label="Rate ${escapeHtml(food.name)} ${n} out of 5">★</button>
                 `).join("")}
               </div>
-              <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${escapeHtml(ctaLabel)}</button>
+              <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${escapeHtml(m.ctaLabel)}</button>
             </div>` : ""}
             <div class="card-order-row" data-order-row="${escapeHtml(food.id)}">
               ${renderCardOrderRowInner(food.id, food.name)}
             </div>
           </div>
         </article>`;
-    }).join("");
+    };
+
+    const renderBistroRow = (food, idx) => {
+      const m = buildDishMeta(food);
+      const enterAttr = idx < 12 ? ` style="--i:${idx}"` : "";
+      const enterClass = idx < 12 ? " is-entering" : "";
+      const ratingBadge = m.hasRatings
+        ? `<button type="button" class="bistro-rating-pill" data-open-rate="${escapeHtml(food.id)}">★ ${escapeHtml(m.avgLabel)} <span>(${m.pubRating.count})</span></button>`
+        : `<button type="button" class="bistro-rating-pill is-unrated" data-open-rate="${escapeHtml(food.id)}">Rate ›</button>`;
+      return `
+        <article class="bistro-row${enterClass}"${enterAttr} data-dish-id="${escapeHtml(food.id)}">
+          <div class="bistro-media" data-open-rate="${escapeHtml(food.id)}" role="button" tabindex="0" aria-label="Open rating sheet for ${escapeHtml(food.name)}">
+            ${dishMediaHtml(food, "bistro-thumb", "bistro-thumb-fallback")}
+            <span class="diet-badge bistro-diet ${food.diet === "non-veg" ? "non-veg" : ""}" aria-hidden="true"></span>
+          </div>
+          <div class="bistro-content">
+            <div class="bistro-title-line">
+              <h3>${escapeHtml(food.name)}</h3>
+              ${ratingBadge}
+            </div>
+            <p class="bistro-desc">${escapeHtml(food.description || "Prepared fresh to order — tap to share your thoughts.")}</p>
+            <div class="bistro-bottom-line">
+              <strong class="food-price">₹${Number(food.price) || 0}</strong>
+              <div class="bistro-order-slot" data-order-row="${escapeHtml(food.id)}">
+                ${renderCardOrderRowInner(food.id, food.name)}
+              </div>
+            </div>
+          </div>
+        </article>`;
+    };
+
+    const groupByCourse = list => {
+      const courseOrder = ["Starters", "Biryani", "Main Course", "Desserts", "Drinks"];
+      const map = new Map();
+      list.forEach(food => {
+        const key = food.category || "Chef Specials";
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(food);
+      });
+      const orderedKeys = [
+        ...courseOrder.filter(k => map.has(k)),
+        ...Array.from(map.keys()).filter(k => !courseOrder.includes(k)).sort((a, b) => a.localeCompare(b))
+      ];
+      return orderedKeys.map(cat => ({ cat, foods: map.get(cat) }));
+    };
+
+    const useEditorialCourseFlow = !billFocusActive && !isFiltering && items.length >= 2;
+    let html = "";
+    let seqIdx = 0;
+
+    if (useEditorialCourseFlow && menuLayout === "showcase") {
+      grid.className = "menu-discovery-flow";
+
+      // Pick single hero featured dish (highest-rated with photo, or first photo dish)
+      const withPhoto = items.filter(f => Boolean(safeImageUrl(f.image)));
+      const spotlightDish = withPhoto.length
+        ? [...withPhoto].sort((a, b) => {
+            const ra = getPublicDishRating(a, ownerMode, statMap);
+            const rb = getPublicDishRating(b, ownerMode, statMap);
+            if ((rb.avg ?? -1) !== (ra.avg ?? -1)) return (rb.avg ?? -1) - (ra.avg ?? -1);
+            return rb.count - ra.count;
+          })[0]
+        : (items.length >= 4 ? items[0] : null);
+
+      if (spotlightDish && items.length >= 4) {
+        html += renderSpotlightCard(spotlightDish, true);
+      }
+
+      const remaining = (spotlightDish && items.length >= 4)
+        ? items.filter(f => f.id !== spotlightDish.id)
+        : items;
+
+      const courses = groupByCourse(remaining);
+      html += courses.map(({ cat, foods }) => {
+        const photoDishes = foods.filter(f => Boolean(safeImageUrl(f.image)));
+        const textDishes = foods.filter(f => !safeImageUrl(f.image));
+        const slug = categorySlug(cat);
+        let courseBody = "";
+
+        if (photoDishes.length === 1) {
+          courseBody += renderSpotlightCard(photoDishes[0], false);
+        } else if (photoDishes.length > 1) {
+          const gridMod = photoDishes.length === 2
+            ? "course-grid-2"
+            : photoDishes.length === 3
+              ? "course-grid-3"
+              : "course-grid-bento";
+          courseBody += `<div class="course-grid ${gridMod}">` +
+            photoDishes.map((f, i) => {
+              const isLead = photoDishes.length >= 4 && (i === 0 || (photoDishes.length === 4 && i === 3));
+              return renderCinemaCard(f, seqIdx++, isLead ? " is-bento-lead" : "");
+            }).join("") + `</div>`;
+        }
+
+        if (textDishes.length) {
+          courseBody += `<div class="bistro-grid${photoDishes.length ? " has-top-gap" : ""}">` +
+            textDishes.map(f => renderBistroRow(f, seqIdx++)).join("") +
+            `</div>`;
+        }
+
+        return `
+          <section class="course-section" aria-label="${escapeHtml(cat)}">
+            <div class="course-head">
+              <div class="course-head-left">
+                <span class="course-icon-badge cat-${slug}" aria-hidden="true">${categorySvgIcon(slug)}</span>
+                <div>
+                  <h3>${escapeHtml(cat)}</h3>
+                  <span class="course-count">${foods.length} dish${foods.length === 1 ? "" : "es"}</span>
+                </div>
+              </div>
+              <button type="button" class="course-filter-btn" data-cat="${escapeHtml(cat)}">View only →</button>
+            </div>
+            ${courseBody}
+          </section>`;
+      }).join("");
+    } else if (useEditorialCourseFlow && menuLayout === "list") {
+      grid.className = "menu-discovery-flow";
+      const courses = groupByCourse(items);
+      html = courses.map(({ cat, foods }) => {
+        const slug = categorySlug(cat);
+        return `
+          <section class="course-section" aria-label="${escapeHtml(cat)}">
+            <div class="course-head">
+              <div class="course-head-left">
+                <span class="course-icon-badge cat-${slug}" aria-hidden="true">${categorySvgIcon(slug)}</span>
+                <div>
+                  <h3>${escapeHtml(cat)}</h3>
+                  <span class="course-count">${foods.length} dish${foods.length === 1 ? "" : "es"}</span>
+                </div>
+              </div>
+              <button type="button" class="course-filter-btn" data-cat="${escapeHtml(cat)}">View only →</button>
+            </div>
+            <div class="bistro-grid">
+              ${foods.map(f => renderBistroRow(f, seqIdx++)).join("")}
+            </div>
+          </section>`;
+      }).join("");
+    } else if (menuLayout === "list" && !billFocusActive) {
+      grid.className = "bistro-grid";
+      html = items.map(f => renderBistroRow(f, seqIdx++)).join("");
+    } else {
+      grid.className = "menu-grid";
+      html = items.map((f, i) => renderCinemaCard(f, i)).join("");
+    }
+
+    grid.innerHTML = html;
     renderCartBar();
   }
 
@@ -1428,14 +1746,72 @@ import {
     document.getElementById("ratingModalCategory").textContent = `${food.category} · ${food.diet === "non-veg" ? "Non-Veg" : "Veg"}`;
     document.getElementById("ratingModalPrice").textContent = food.price ? `₹${food.price}` : "Price unlisted";
 
+    const restPill = document.getElementById("ratingModalRestName");
+    if (restPill) restPill.textContent = rest.name || "DineFlow";
+
+    const ownerMode = isCurrentUserOwner();
+    const analysis = ownerMode ? analyzeRestaurant(rest) : null;
+    const statMap = ownerMode ? new Map(analysis.dishStats.map(d => [d.food.id, d])) : new Map();
+    const pubRating = getPublicDishRating(food, ownerMode, statMap);
+    const avgBadge = document.getElementById("ratingModalAvgBadge");
+    if (avgBadge) {
+      if (pubRating.count > 0 && pubRating.avg !== null) {
+        avgBadge.textContent = `★ ${pubRating.avg.toFixed(1)} (${pubRating.count})`;
+        avgBadge.hidden = false;
+      } else {
+        avgBadge.hidden = true;
+      }
+    }
+
     const imgEl = document.getElementById("ratingModalImg");
+    const fallbackEl = document.getElementById("ratingModalFallback");
     const src = safeImageUrl(food.image);
     if (src) {
       imgEl.src = src;
       imgEl.alt = food.name;
       imgEl.style.display = "block";
+      if (fallbackEl) fallbackEl.hidden = true;
     } else {
       imgEl.style.display = "none";
+      if (fallbackEl) {
+        fallbackEl.className = `rating-hero-fallback cat-${categorySlug(food.category)}`;
+        fallbackEl.innerHTML = categorySvgIcon(categorySlug(food.category));
+        fallbackEl.hidden = false;
+      }
+    }
+
+    const communityBox = document.getElementById("ratingCommunitySection");
+    if (communityBox) {
+      if (ownerMode) {
+        const dishRevs = (rest.reviews || [])
+          .filter(r => r.dishId === food.id)
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .slice(0, 4);
+        if (dishRevs.length) {
+          communityBox.innerHTML = `
+            <div class="community-head">
+              <strong>Recent Reviews (Owner View)</strong>
+              <span>${pubRating.count} total · ★ ${pubRating.avg.toFixed(1)}</span>
+            </div>
+            ${dishRevs.map(r => `
+              <div class="community-rev-item">
+                <strong>${escapeHtml(r.reviewerName || "Anonymous")} · ★ ${r.stars}/5</strong>
+                ${r.comment ? `<p>“${escapeHtml(r.comment)}”</p>` : `<p class="community-note">${(r.tags || []).length ? escapeHtml(r.tags.join(", ")) : "Rating submitted without comment."}</p>`}
+              </div>
+            `).join("")}`;
+        } else {
+          communityBox.innerHTML = `
+            <div class="community-head"><strong>Recent Reviews</strong><span>0 total</span></div>
+            <p class="community-note">No diner feedback submitted for this dish yet.</p>`;
+        }
+      } else {
+        communityBox.innerHTML = `
+          <div class="community-head">
+            <strong>Community Ratings</strong>
+            <span>${pubRating.count > 0 ? `★ ${pubRating.avg.toFixed(1)} · ${pubRating.count} rating${pubRating.count > 1 ? "s" : ""}` : "Be the first"}</span>
+          </div>
+          <p class="community-note">Individual written reviews stay private to the restaurant owner so diners can share candid kitchen feedback. Public scores reflect aggregated 1–5★ ratings.</p>`;
+      }
     }
 
     document.getElementById("reviewComment").value = "";
@@ -1447,6 +1823,62 @@ import {
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
+  }
+
+  function openReviewsPickerModal() {
+    const rest = getActiveRestaurant();
+    if (rest.isEmpty || !rest.id || !rest.foods.length) {
+      showToast("Scan a table QR or enter a Restaurant ID to rate dishes.", "info");
+      switchView("qr");
+      return;
+    }
+    const restNameEl = document.getElementById("reviewsPickerRestName");
+    if (restNameEl) restNameEl.textContent = rest.name || "Share Feedback";
+
+    const ownerMode = isCurrentUserOwner();
+    const analysis = ownerMode ? analyzeRestaurant(rest) : null;
+    const statMap = ownerMode ? new Map(analysis.dishStats.map(d => [d.food.id, d])) : new Map();
+
+    const orderedFoods = [...rest.foods].sort((a, b) => {
+      const sa = sessionSubmittedDishes.has(a.id) ? 1 : 0;
+      const sb = sessionSubmittedDishes.has(b.id) ? 1 : 0;
+      if (sb !== sa) return sb - sa;
+      const ra = getPublicDishRating(a, ownerMode, statMap).count;
+      const rb = getPublicDishRating(b, ownerMode, statMap).count;
+      return rb - ra;
+    });
+
+    const body = document.getElementById("reviewsPickerBody");
+    if (body) {
+      body.innerHTML = orderedFoods.map(food => {
+        const pub = getPublicDishRating(food, ownerMode, statMap);
+        const ratedFlag = sessionSubmittedDishes.has(food.id) ? " · Rated this visit ✓" : "";
+        return `
+          <button type="button" class="picker-dish-row" data-pick-rate="${escapeHtml(food.id)}">
+            ${dishMediaHtml(food, "mgr-thumb", "mgr-thumb-fallback")}
+            <div class="picker-dish-meta">
+              <strong>${escapeHtml(food.name)}</strong>
+              <span>${escapeHtml(food.category)} · ₹${Number(food.price) || 0}${ratedFlag}</span>
+            </div>
+            <span class="highlight-rating">${pub.count > 0 ? `★ ${pub.avg.toFixed(1)}` : "Rate ›"}</span>
+          </button>`;
+      }).join("");
+    }
+
+    const modal = document.getElementById("reviewsPickerModal");
+    if (modal) {
+      modal.hidden = false;
+      modal.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+    }
+  }
+
+  function closeReviewsPickerModal() {
+    const modal = document.getElementById("reviewsPickerModal");
+    if (!modal) return;
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
   }
 
   function closeRatingModal() {
@@ -1821,6 +2253,9 @@ import {
     renderTagBarList("topIssueTags", analysis.topIssues, "warn", "No issue tags reported yet.");
     renderTagBarList("topPraiseTags", analysis.topPraises, "good", "No praise tags yet.");
 
+    // Interactive charts & dish spotlight (real backend data only)
+    renderOwnerCharts(rest, analysis);
+
     // Priority action plan
     renderPriorityList(analysis);
 
@@ -1830,6 +2265,174 @@ import {
     // Feedback feed
     populateFeedDishFilter(rest);
     renderFeedbackFeed(rest);
+  }
+
+  function renderOwnerCharts(rest, analysis) {
+    const reviews = Array.isArray(rest.reviews) ? rest.reviews : [];
+
+    // 1. Feedback Trend SVG Area + Line Chart
+    const trendWrap = document.getElementById("ratingTrendChart");
+    const trendPill = document.getElementById("trendSummaryPill");
+    if (trendWrap) {
+      if (!reviews.length) {
+        if (trendPill) trendPill.hidden = true;
+        trendWrap.innerHTML = `<div class="chart-empty"><strong>No trend data yet</strong><span>Review averages over time will appear here as diners submit ratings.</span></div>`;
+      } else {
+        const buckets = new Map();
+        [...reviews].sort((a, b) => a.createdAt - b.createdAt).forEach(r => {
+          const d = new Date(Number(r.createdAt) || Date.now());
+          const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          const label = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+          if (!buckets.has(dayKey)) buckets.set(dayKey, { key: dayKey, label, sum: 0, count: 0 });
+          const b = buckets.get(dayKey);
+          b.sum += Number(r.stars) || 0;
+          b.count += 1;
+        });
+
+        const points = Array.from(buckets.values()).slice(-10).map(b => ({
+          label: b.label,
+          avg: b.sum / b.count,
+          count: b.count
+        }));
+
+        if (trendPill) {
+          if (points.length >= 2) {
+            const delta = points[points.length - 1].avg - points[0].avg;
+            const sign = delta > 0 ? "+" : "";
+            trendPill.textContent = `${sign}${delta.toFixed(1)}★ vs ${points[0].label}`;
+          } else {
+            trendPill.textContent = `${points[0].count} review${points[0].count === 1 ? "" : "s"} on ${points[0].label}`;
+          }
+          trendPill.hidden = false;
+        }
+
+        const w = 520;
+        const h = 180;
+        const padL = 28;
+        const padR = 16;
+        const padT = 16;
+        const padB = 30;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+        const yFor = val => padT + ((5 - Math.max(1, Math.min(5, val))) / 4) * plotH;
+        const xFor = i => points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
+
+        const gridSvg = [1, 2, 3, 4, 5].map(val => {
+          const y = yFor(val);
+          return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" class="trend-grid-line"/>
+            <text x="${padL - 8}" y="${y + 4}" text-anchor="end" class="trend-axis-label">${val}★</text>`;
+        }).join("");
+
+        const coords = points.map((p, i) => ({ x: xFor(i), y: yFor(p.avg), ...p }));
+        const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+        const areaPath = coords.length > 1
+          ? `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L${coords[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`
+          : "";
+
+        const labelStep = coords.length > 6 ? 2 : 1;
+        const labelsSvg = coords.map((c, i) => (i % labelStep === 0 || i === coords.length - 1)
+          ? `<text x="${c.x.toFixed(1)}" y="${h - 8}" text-anchor="middle" class="trend-axis-label">${escapeHtml(c.label)}</text>`
+          : "").join("");
+
+        const dotsSvg = coords.map(c =>
+          `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" class="trend-dot"><title>${escapeHtml(c.label)}: ${c.avg.toFixed(1)}★ (${c.count} review${c.count === 1 ? "" : "s"})</title></circle>`
+        ).join("");
+
+        trendWrap.innerHTML = `
+          <svg viewBox="0 0 ${w} ${h}" class="trend-svg" role="img" aria-label="Average customer rating trend over time">
+            <defs>
+              <linearGradient id="dfAmberArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#FFB547" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#FFB547" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            ${gridSvg}
+            ${areaPath ? `<path d="${areaPath}" fill="url(#dfAmberArea)"/>` : ""}
+            ${coords.length > 1 ? `<path d="${linePath}" class="trend-line"/>` : ""}
+            ${dotsSvg}
+            ${labelsSvg}
+          </svg>
+          <div class="trend-legend">
+            <span>Showing ${points.length} active day${points.length === 1 ? "" : "s"}</span>
+            <span>Hover dots for exact day averages</span>
+          </div>`;
+      }
+    }
+
+    // 2. Rating Distribution Histogram (5★ to 1★)
+    const distWrap = document.getElementById("starDistChart");
+    if (distWrap) {
+      if (!reviews.length) {
+        distWrap.innerHTML = `<div class="chart-empty"><strong>No ratings yet</strong><span>Star distribution updates automatically with each review.</span></div>`;
+      } else {
+        const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+        reviews.forEach(r => {
+          const s = Math.round(Number(r.stars));
+          if (counts[s] !== undefined) counts[s] += 1;
+        });
+        const total = reviews.length;
+        distWrap.innerHTML = [5, 4, 3, 2, 1].map(star => {
+          const c = counts[star];
+          const pct = total ? Math.round((c / total) * 100) : 0;
+          const tone = star >= 4 ? "good" : star === 3 ? "amber" : "warn";
+          return `
+            <div class="star-dist-row">
+              <span class="star-dist-label">${star}★</span>
+              <div class="bar-track"><div class="bar-fill ${tone}" style="width:${pct}%"></div></div>
+              <span class="star-dist-meta">${c} (${pct}%)</span>
+            </div>`;
+        }).join("");
+      }
+    }
+
+    // 3. Best-Performing & Lowest-Performing Dish Spotlight
+    const spotWrap = document.getElementById("dishSpotlightGrid");
+    if (spotWrap) {
+      const rated = (analysis.dishStats || []).filter(d => d.count > 0 && d.avg !== null);
+      if (rated.length < 2) {
+        spotWrap.hidden = true;
+        spotWrap.innerHTML = "";
+      } else {
+        const best = [...rated].sort((a, b) => (b.avg - a.avg) || (b.count - a.count)).slice(0, 2);
+        const lowest = [...rated].sort((a, b) => (a.avg - b.avg) || (b.count - a.count)).slice(0, 2);
+        spotWrap.innerHTML = `
+          <article class="spotlight-card is-best">
+            <div class="spotlight-head">
+              <h4>Best-Performing Dishes</h4>
+              <span class="panel-caption">Highest customer averages</span>
+            </div>
+            <div class="spotlight-list">
+              ${best.map(d => `
+                <button type="button" class="spotlight-row" data-jump-reviews="${escapeHtml(d.food.id)}" style="width:100%;text-align:left;">
+                  ${dishMediaHtml(d.food, "mgr-thumb", "mgr-thumb-fallback")}
+                  <div class="spotlight-row-meta">
+                    <strong>${escapeHtml(d.food.name)}</strong>
+                    <span>${d.count} review${d.count === 1 ? "" : "s"} · ${escapeHtml(d.food.category)}</span>
+                  </div>
+                  <span class="spotlight-score">★ ${d.avg.toFixed(1)}</span>
+                </button>`).join("")}
+            </div>
+          </article>
+          <article class="spotlight-card is-lowest">
+            <div class="spotlight-head">
+              <h4>Lowest-Performing Dishes</h4>
+              <span class="panel-caption">Best opportunity to improve</span>
+            </div>
+            <div class="spotlight-list">
+              ${lowest.map(d => `
+                <button type="button" class="spotlight-row" data-jump-reviews="${escapeHtml(d.food.id)}" style="width:100%;text-align:left;">
+                  ${dishMediaHtml(d.food, "mgr-thumb", "mgr-thumb-fallback")}
+                  <div class="spotlight-row-meta">
+                    <strong>${escapeHtml(d.food.name)}</strong>
+                    <span>${d.count} review${d.count === 1 ? "" : "s"} · ${escapeHtml(d.food.category)}</span>
+                  </div>
+                  <span class="spotlight-score">★ ${d.avg.toFixed(1)}</span>
+                </button>`).join("")}
+            </div>
+          </article>`;
+        spotWrap.hidden = false;
+      }
+    }
   }
 
   function renderTagBarList(elId, entries, tone, emptyMsg) {
@@ -2369,14 +2972,14 @@ import {
   function updateDishCartUI(dishId) {
     const rest = getActiveRestaurant();
     const food = (rest.foods || []).find(f => f.id === dishId);
-    const row = Array.from(document.querySelectorAll("[data-order-row]")).find(el => el.dataset.orderRow === dishId);
-    if (row) {
+    document.querySelectorAll("[data-order-row]").forEach(row => {
+      if (row.dataset.orderRow !== dishId) return;
       row.innerHTML = renderCardOrderRowInner(dishId, food?.name || "dish");
       const stepper = row.querySelector(".qty-stepper");
       if (stepper) {
         requestAnimationFrame(() => stepper.classList.add("is-popped"));
       }
-    }
+    });
     renderCartBar(true);
   }
 
@@ -3887,8 +4490,29 @@ import {
   function bindEvents() {
     // View navigation
     document.addEventListener("click", event => {
+      const anchorBtn = event.target.closest("[data-insights-anchor]");
+      if (anchorBtn) {
+        switchView("insights", anchorBtn.dataset.insightsAnchor);
+        return;
+      }
+
+      const quickReviewsBtn = event.target.closest("[data-quick-reviews]");
+      if (quickReviewsBtn) {
+        openReviewsPickerModal();
+        return;
+      }
+
+      const pickRateBtn = event.target.closest("[data-pick-rate]");
+      if (pickRateBtn) {
+        const targetId = pickRateBtn.dataset.pickRate;
+        closeReviewsPickerModal();
+        openRatingModal(targetId, 0);
+        return;
+      }
+
       const viewBtn = event.target.closest("[data-view], [data-jump-view]");
       if (viewBtn) {
+        if (viewBtn.tagName === "A") event.preventDefault();
         const target = viewBtn.dataset.view || viewBtn.dataset.jumpView;
         if (target) switchView(target);
         return;
@@ -3906,6 +4530,18 @@ import {
       if (dietBtn) {
         selectedDiet = dietBtn.dataset.diet;
         document.querySelectorAll("[data-diet]").forEach(b => b.classList.toggle("active", b === dietBtn));
+        renderMenu();
+        return;
+      }
+
+      const layoutBtn = event.target.closest("[data-menu-layout]");
+      if (layoutBtn) {
+        menuLayout = layoutBtn.dataset.menuLayout === "list" ? "list" : "showcase";
+        document.querySelectorAll("[data-menu-layout]").forEach(b => {
+          const isActive = b.dataset.menuLayout === menuLayout;
+          b.classList.toggle("active", isActive);
+          b.setAttribute("aria-pressed", String(isActive));
+        });
         renderMenu();
         return;
       }
@@ -4120,6 +4756,8 @@ import {
       switchView("rate");
     });
     document.getElementById("activeRestaurantBtn").addEventListener("click", () => switchView("qr"));
+    const sidebarRestBtn = document.getElementById("sidebarRestaurantBtn");
+    if (sidebarRestBtn) sidebarRestBtn.addEventListener("click", () => switchView("qr"));
 
     // Search & sort
     document.getElementById("searchInput").addEventListener("input", renderMenu);
@@ -4162,6 +4800,15 @@ import {
       if (e.target.id === "ratingModal") closeRatingModal();
     });
 
+    const closePickerBtn = document.getElementById("closeReviewsPickerModal");
+    if (closePickerBtn) closePickerBtn.addEventListener("click", closeReviewsPickerModal);
+    const pickerModal = document.getElementById("reviewsPickerModal");
+    if (pickerModal) {
+      pickerModal.addEventListener("click", e => {
+        if (e.target.id === "reviewsPickerModal") closeReviewsPickerModal();
+      });
+    }
+
     document.getElementById("openCustomDishBtn").addEventListener("click", openCustomDishModal);
     document.getElementById("closeCustomDishModal").addEventListener("click", closeCustomDishModal);
     document.getElementById("cancelCustomDishBtn").addEventListener("click", closeCustomDishModal);
@@ -4171,8 +4818,20 @@ import {
     });
 
     document.addEventListener("keydown", e => {
+      if (
+        (e.key === "Enter" || e.key === " ") &&
+        e.target.dataset?.openRate &&
+        (e.target.classList?.contains("food-media") ||
+          e.target.classList?.contains("spotlight-hero-media") ||
+          e.target.classList?.contains("bistro-media"))
+      ) {
+        e.preventDefault();
+        openRatingModal(e.target.dataset.openRate, 0);
+        return;
+      }
       if (e.key === "Escape") {
         if (!document.getElementById("ratingModal").hidden) closeRatingModal();
+        if (pickerModal && !pickerModal.hidden) closeReviewsPickerModal();
         if (!document.getElementById("customDishModal").hidden) closeCustomDishModal();
         if (!document.getElementById("editRestaurantModal").hidden) closeEditRestaurantModal();
         if (!document.getElementById("deleteRestaurantModal").hidden) closeDeleteRestaurantModal();
@@ -4710,6 +5369,28 @@ import {
       switchView("rate");
     });
 
+    const welcomeLookupForm = document.getElementById("welcomeLookupForm");
+    if (welcomeLookupForm) {
+      welcomeLookupForm.addEventListener("submit", e => {
+        e.preventDefault();
+        const input = document.getElementById("welcomeRestaurantId");
+        const val = (input?.value || "").trim();
+        if (!val) {
+          showToast("Enter a Restaurant ID or scan a table QR code.", "info");
+          input?.focus();
+          return;
+        }
+        const raw = slugify(val);
+        if (!raw) return;
+        switchOrCreateRestaurant(raw, "", true);
+        attachActiveCloudListener();
+        renderCloudStrip();
+        if (input) input.value = "";
+        showToast(`Opening menu for "${raw}"...`, "success");
+        switchView("rate");
+      });
+    }
+
     // Google Sign-In / Sign-Out controls & Dual Login Portal buttons
     document.getElementById("googleSignInBtn").addEventListener("click", () => {
       switchView("customer-auth");
@@ -5080,7 +5761,7 @@ import {
       ownerIn.hidden = true;
       custOut.hidden = false;
       custIn.hidden = true;
-      if (mobileTabLabel) mobileTabLabel.textContent = "Login";
+      if (mobileTabLabel) mobileTabLabel.textContent = "Profile";
       return;
     }
 
@@ -5092,7 +5773,7 @@ import {
     ownerIn.hidden = false;
     custOut.hidden = true;
     custIn.hidden = false;
-    if (mobileTabLabel) mobileTabLabel.textContent = "Account";
+    if (mobileTabLabel) mobileTabLabel.textContent = "Profile";
 
     document.getElementById("ownerProfileName").textContent = displayName;
     document.getElementById("ownerProfileEmail").textContent = email;
