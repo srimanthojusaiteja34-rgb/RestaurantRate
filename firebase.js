@@ -25,7 +25,8 @@ import {
   query,
   where,
   onSnapshot,
-  serverTimestamp
+  serverTimestamp,
+  deleteField
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 // Mirrors ./firebase-applet-config.json
@@ -1215,6 +1216,36 @@ export async function updateOrderStatus(orderId, status) {
   }
 }
 
+export async function markOrderPayment(orderId, paymentStatus, paymentMethod = null) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  if (paymentStatus !== "paid" && paymentStatus !== "unpaid") {
+    throw new Error("Invalid payment status");
+  }
+  if (paymentStatus === "paid" && paymentMethod !== "upi" && paymentMethod !== "cash") {
+    throw new Error("Payment method must be UPI or Cash");
+  }
+  try {
+    if (paymentStatus === "paid") {
+      await updateDoc(doc(db, "orders", orderId), {
+        paymentStatus: "paid",
+        paymentMethod,
+        paidAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      await updateDoc(doc(db, "orders", orderId), {
+        paymentStatus: "unpaid",
+        paymentMethod: deleteField(),
+        paidAt: deleteField(),
+        updatedAt: serverTimestamp()
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
 export async function deleteOrderDoc(orderId) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
@@ -1266,6 +1297,9 @@ export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError) {
           return {
             ...data,
             id: d.id,
+            paymentStatus: data.paymentStatus || "unpaid",
+            paymentMethod: data.paymentMethod || "",
+            paidAt: data.paidAt ? toMillis(data.paidAt) : 0,
             createdAt: toMillis(data.createdAt),
             updatedAt: toMillis(data.updatedAt)
           };
@@ -1297,6 +1331,9 @@ export function subscribeCustomerOrders(restaurantId, user, onUpdate, onError) {
           return {
             ...data,
             id: d.id,
+            paymentStatus: data.paymentStatus || "unpaid",
+            paymentMethod: data.paymentMethod || "",
+            paidAt: data.paidAt ? toMillis(data.paidAt) : 0,
             createdAt: toMillis(data.createdAt),
             updatedAt: toMillis(data.updatedAt)
           };

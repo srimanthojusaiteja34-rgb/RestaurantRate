@@ -91,6 +91,9 @@ rules_version = '2';
 //     - totalQty: int (optional, 1..9900 when hasSubItems == true)
 //     - total: number (required, 0..500000000)
 //     - status: string (required, enum: pending|preparing|ready|served|cancelled; must be 'pending' on create)
+//     - paymentStatus: string (optional, enum: unpaid|paid; omitted or 'unpaid' on create; owner-only update)
+//     - paymentMethod: string (optional, enum: upi|cash; required when paymentStatus == 'paid', omitted otherwise)
+//     - paidAt: timestamp (optional; == request.time when marked paid, omitted otherwise)
 //     - createdAt: timestamp (required, immutable, == request.time on create)
 //     - updatedAt: timestamp (required, == request.time on create/update)
 //
@@ -347,7 +350,7 @@ service cloud.firestore {
         && isValidTags(data.tags)
         && data.comment is string && data.comment.size() <= 500
         && data.reviewerName is string && data.reviewerName.size() <= 40 && !data.reviewerName.matches("(?s).*@.*") && !data.reviewerName.matches("(?s).*[\\r\\n].*")
-        && data.table is string && data.table.size() <= 12
+        && data.table is string && data.table.size() <= 12 && !data.table.matches("(?s).*[\\r\\n].*")
         && data.isPublic is bool
         && data.countedInDishAggregate is bool
         && data.createdAt is timestamp;
@@ -774,6 +777,19 @@ service cloud.firestore {
         && data.diet in ['veg', 'non-veg'];
     }
 
+    function isValidOrderPaymentFields(data) {
+      return (
+          (!('paymentStatus' in data) || data.paymentStatus == 'unpaid')
+          && !('paymentMethod' in data)
+          && !('paidAt' in data)
+        )
+        || (
+          ('paymentStatus' in data) && data.paymentStatus == 'paid'
+          && ('paymentMethod' in data) && data.paymentMethod in ['upi', 'cash']
+          && ('paidAt' in data) && data.paidAt is timestamp
+        );
+    }
+
     function isValidOrder(data, orderId) {
       return hasRequiredFields([
           'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
@@ -784,7 +800,8 @@ service cloud.firestore {
           'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
           'customerName', 'table', 'note', 'items',
           'hasSubItems', 'itemCount', 'totalQty', 'total',
-          'status', 'createdAt', 'updatedAt'
+          'status', 'paymentStatus', 'paymentMethod', 'paidAt',
+          'createdAt', 'updatedAt'
         ])
         && data.id == orderId
         && isValidDocId(data.id)
@@ -812,6 +829,7 @@ service cloud.firestore {
         )
         && data.total is number && data.total >= 0 && data.total <= 500000000
         && data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
+        && isValidOrderPaymentFields(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -830,6 +848,9 @@ service cloud.firestore {
         && isValidOrder(request.resource.data, orderId)
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.status == 'pending'
+        && request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
+        && !('paymentMethod' in request.resource.data)
+        && !('paidAt' in request.resource.data)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && isParentOwnedBy(request.resource.data.restaurantId, request.resource.data.restaurantOwnerId)
@@ -839,17 +860,43 @@ service cloud.firestore {
         );
 
       allow update: if isAuthenticated()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
         && request.resource.data.updatedAt == request.time
         && (
           (
             isApprovedOwner()
             && resource.data.restaurantOwnerId == request.auth.uid
-            && request.resource.data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
+            && (
+              (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+                && request.resource.data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
+              )
+              || (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paymentStatus', 'paymentMethod', 'paidAt', 'updatedAt'])
+                && (
+                  (
+                    resource.data.status != 'cancelled'
+                    && request.resource.data.get('paymentStatus', '') == 'paid'
+                    && ('paymentMethod' in request.resource.data)
+                    && request.resource.data.paymentMethod in ['upi', 'cash']
+                    && ('paidAt' in request.resource.data)
+                    && request.resource.data.paidAt == request.time
+                  )
+                  || (
+                    request.resource.data.get('paymentStatus', '') == 'unpaid'
+                    && !('paymentMethod' in request.resource.data)
+                    && !('paidAt' in request.resource.data)
+                  )
+                )
+              )
+            )
           )
           || (
-            resource.data.customerId == request.auth.uid
+            ('email_verified' in request.auth.token)
+            && request.auth.token.email_verified == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && resource.data.customerId == request.auth.uid
             && resource.data.status == 'pending'
+            && resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
             && request.resource.data.status == 'cancelled'
           )
         );
@@ -876,7 +923,7 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.restaurantId == request.resource.data.restaurantId
           && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.restaurantOwnerId == request.resource.data.restaurantOwnerId
           && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == 'pending'
-          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.hasSubItems == true;
+          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.get('hasSubItems', false) == true;
 
         allow update: if false;
 

@@ -411,6 +411,8 @@
         <button type="button" class="seg-btn" data-order-filter="preparing">Preparing</button>
         <button type="button" class="seg-btn" data-order-filter="ready">Ready</button>
         <button type="button" class="seg-btn" data-order-filter="done">Completed</button>
+        <button type="button" class="seg-btn" data-order-filter="unpaid">Unpaid</button>
+        <button type="button" class="seg-btn" data-order-filter="paid">Paid</button>
       </div>
 
       <div id="ordersList" class="orders-grid"></div>
@@ -1176,8 +1178,13 @@
             <p class="bill-brand">DineFlow</p>
             <h3 id="billRestName">Restaurant</h3>
             <p class="bill-meta" id="billMetaLine"></p>
-            <span class="order-status-pill is-pending" id="billStatusPill">Pending</span>
+            <div class="bill-status-badges">
+              <span class="order-status-pill is-pending" id="billStatusPill">Pending</span>
+              <span class="pay-status-pill is-unpaid" id="billPaymentBadge">Payment Pending</span>
+            </div>
           </div>
+
+          <p class="bill-paid-stamp" id="billPaidStamp" hidden>PAYMENT DONE</p>
 
           <div class="bill-divider"></div>
 
@@ -1220,6 +1227,23 @@
         </div>
 
         <a id="billPayDeepLink" class="upi-deep-link bill-no-print" href="#" hidden>Pay in UPI App (GPay / PhonePe / Paytm)</a>
+
+        <div class="bill-pay-mark-box bill-no-print" id="billPayMarkBox" hidden>
+          <div id="billPayUnpaidControls">
+            <div class="bill-pay-mark-head" style="margin-bottom:8px;">
+              <strong>Mark Payment Done</strong>
+              <span class="mini-label" style="margin:0;">Owner confirms receipt</span>
+            </div>
+            <div class="bill-pay-mark-btns">
+              <button type="button" class="btn btn-sm btn-pay-done" id="billMarkPaidUpiBtn">✓ Paid (UPI / QR)</button>
+              <button type="button" class="btn btn-sm btn-pay-done" id="billMarkPaidCashBtn">✓ Paid (Cash)</button>
+            </div>
+          </div>
+          <div class="bill-pay-done-row" id="billPayPaidControls" hidden>
+            <span id="billPayPaidText">✓ Payment Done</span>
+            <button type="button" class="btn-danger-ghost" id="billMarkUnpaidBtn">Mark Unpaid</button>
+          </div>
+        </div>
 
         <div class="btn-row bill-actions bill-no-print">
           <button type="button" class="btn btn-primary" id="printBillBtn">Print / Save PDF</button>

@@ -20,6 +20,7 @@ import {
   deleteReviewDoc,
   createOrder,
   updateOrderStatus,
+  markOrderPayment,
   deleteOrderDoc,
   subscribeOwnerOrders,
   subscribeCustomerOrders,
@@ -2886,12 +2887,29 @@ import {
     }
   }
 
+  function isOrderPaid(order) {
+    return Boolean(order && order.paymentStatus === "paid");
+  }
+
+  function formatPaymentMethodLabel(method) {
+    if (method === "upi") return "UPI QR";
+    if (method === "cash") return "Cash";
+    return "Paid";
+  }
+
+  function formatPaymentBadgeText(order) {
+    if (isOrderPaid(order)) {
+      return `✓ Payment Done · ${formatPaymentMethodLabel(order.paymentMethod)}`;
+    }
+    return "Payment Pending";
+  }
+
   function getSuggestedPayAmount() {
     const rest = getActiveRestaurant();
     const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
-    const activeNonCancelled = customerOrders.filter(o => o.status !== "cancelled");
-    if (activeNonCancelled.length > 0) {
-      return activeNonCancelled.reduce((sum, o) => {
+    const activeUnpaid = customerOrders.filter(o => o.status !== "cancelled" && !isOrderPaid(o));
+    if (activeUnpaid.length > 0) {
+      return activeUnpaid.reduce((sum, o) => {
         const items = Array.isArray(o.items) ? o.items : [];
         return sum + items.reduce((s, it) => {
           const dish = foodMap.get(it.dishId);
@@ -3178,6 +3196,44 @@ import {
     statusPill.className = `order-status-pill is-${order.status || "pending"}`;
     statusPill.textContent = orderStatusLabel(order.status);
 
+    const paid = isOrderPaid(order);
+    const payMethodLabel = formatPaymentMethodLabel(order.paymentMethod);
+    const payBadge = document.getElementById("billPaymentBadge");
+    if (payBadge) {
+      if (order.status === "cancelled" && !paid) {
+        payBadge.hidden = true;
+      } else {
+        payBadge.hidden = false;
+        payBadge.className = `pay-status-pill ${paid ? "is-paid" : "is-unpaid"}`;
+        payBadge.textContent = formatPaymentBadgeText(order);
+      }
+    }
+    const paidStamp = document.getElementById("billPaidStamp");
+    if (paidStamp) {
+      paidStamp.hidden = !paid;
+      if (paid) {
+        const paidTime = order.paidAt ? ` · ${formatBillDateTime(order.paidAt)}` : "";
+        paidStamp.textContent = `✓ PAYMENT DONE (${payMethodLabel.toUpperCase()})${paidTime}`;
+      }
+    }
+    const markBox = document.getElementById("billPayMarkBox");
+    const unpaidControls = document.getElementById("billPayUnpaidControls");
+    const paidControls = document.getElementById("billPayPaidControls");
+    const paidText = document.getElementById("billPayPaidText");
+    if (markBox && unpaidControls && paidControls) {
+      if (order.status === "cancelled" && !paid) {
+        markBox.hidden = true;
+      } else {
+        markBox.hidden = false;
+        unpaidControls.hidden = paid;
+        paidControls.hidden = !paid;
+        if (paid && paidText) {
+          const paidTime = order.paidAt ? ` · ${formatBillDateTime(order.paidAt)}` : "";
+          paidText.textContent = `✓ Payment Done via ${payMethodLabel}${paidTime}`;
+        }
+      }
+    }
+
     const tbody = document.getElementById("billItemsBody");
     if (!bill.lines.length) {
       tbody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:#6b7280;padding:12px;">Loading bill items…</td></tr>`;
@@ -3237,7 +3293,22 @@ import {
     const payQrBox = document.getElementById("billPayQrBox");
     const payCaption = document.getElementById("billPayQrCaption");
     const deepLink = document.getElementById("billPayDeepLink");
-    if (upi.upiId) {
+    if (paid) {
+      if (upi.upiId) {
+        const clampedAmt = Math.min(1000000, Math.max(0, bill.verifiedTotal));
+        const upiUri = buildUpiUri({
+          upiId: upi.upiId,
+          payeeName: upi.payeeName,
+          amount: clampedAmt > 0 && !bill.hasUnverified ? clampedAmt : 0,
+          note: `Bill ${shortBillNo} Table ${order.table || ""}`.trim()
+        });
+        renderUpiQrInto(payQrBox, upiUri, 114);
+      } else {
+        payQrBox.innerHTML = `<span style="padding:6px;text-align:center;color:#166534;font-weight:700;">Paid via ${escapeHtml(payMethodLabel)}</span>`;
+      }
+      payCaption.textContent = `Payment Done (${payMethodLabel})`;
+      deepLink.hidden = true;
+    } else if (upi.upiId) {
       const clampedAmt = Math.min(1000000, Math.max(0, bill.verifiedTotal));
       const upiUri = buildUpiUri({
         upiId: upi.upiId,
@@ -3293,8 +3364,12 @@ import {
     const linesText = bill.lines
       .map(l => `• ${l.qty}× ${l.name} — ${l.amount !== null ? `₹${l.amount}` : "?"}`)
       .join("\n");
-    const upiLine = upi.upiId ? `\nPay via UPI: ${upi.upiId}` : "";
-    const shareText = `${upi.restName} — Bill #${shortBillNo}${order.table ? ` (Table ${order.table})` : ""}\n${linesText}\nTotal: ₹${bill.verifiedTotal}${bill.hasUnverified ? "+" : ""}${upiLine}\nRate your food: ${ratingUrl}`;
+    const paid = isOrderPaid(order);
+    const payLine = paid
+      ? `\nPayment: PAID (${formatPaymentMethodLabel(order.paymentMethod)})`
+      : `\nPayment: Pending`;
+    const upiLine = !paid && upi.upiId ? `\nPay via UPI: ${upi.upiId}` : "";
+    const shareText = `${upi.restName} — Bill #${shortBillNo}${order.table ? ` (Table ${order.table})` : ""}\n${linesText}\nTotal: ₹${bill.verifiedTotal}${bill.hasUnverified ? "+" : ""}${payLine}${upiLine}\nRate your food: ${ratingUrl}`;
 
     try {
       if (navigator.share) {
@@ -3319,7 +3394,7 @@ import {
     if (payRow) {
       const upi = getActiveUpiDetails();
       const suggested = getSuggestedPayAmount();
-      if (upi.upiId && customerOrders.some(o => o.status !== "cancelled")) {
+      if (upi.upiId && customerOrders.some(o => o.status !== "cancelled" && !isOrderPaid(o))) {
         payRow.hidden = false;
         document.getElementById("myOrdersPayLabel").textContent = suggested > 0 ? `Pay ₹${Math.round(suggested * 100) / 100} via UPI` : "Pay Bill via UPI";
         document.getElementById("myOrdersPaySub").textContent = `${upi.payeeName} · ${upi.upiId}`;
@@ -3354,6 +3429,10 @@ import {
         const unit = dish ? (Number(dish.price) || 0) : (Number(it.price) || 0);
         return s + unit * (Number(it.qty) || 1);
       }, 0);
+      const paid = isOrderPaid(o);
+      const payBadgeHtml = o.status === "cancelled" && !paid
+        ? ""
+        : `<span class="pay-status-pill ${paid ? "is-paid" : "is-unpaid"}">${escapeHtml(formatPaymentBadgeText(o))}</span>`;
       return `
         <article class="order-card is-${escapeHtml(o.status || "pending")}">
           <div class="order-card-head">
@@ -3361,14 +3440,17 @@ import {
               <span class="order-table-badge">Table ${escapeHtml(o.table)}</span>
               <div class="order-card-sub">${escapeHtml(formatRelativeTime(o.createdAt))}</div>
             </div>
-            <span class="order-status-pill is-${escapeHtml(o.status || "pending")}">${escapeHtml(orderStatusLabel(o.status))}</span>
+            <div class="order-head-badges">
+              <span class="order-status-pill is-${escapeHtml(o.status || "pending")}">${escapeHtml(orderStatusLabel(o.status))}</span>
+              ${payBadgeHtml}
+            </div>
           </div>
           <ul class="order-items-ul">${renderedItems}</ul>
           ${hasUnverified ? `<div class="order-note-box">Some items are no longer on the current menu — confirm total with staff.</div>` : ""}
           ${o.note ? `<div class="order-note-box">Note: ${escapeHtml(o.note)}</div>` : ""}
           <div class="order-card-foot">
             <span class="order-card-total">Total: ₹${computedTotal}</span>
-            ${o.status === "pending" ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}
+            ${o.status === "pending" && !paid ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}
           </div>
         </article>`;
     }).join("");
@@ -3389,6 +3471,10 @@ import {
       list = activeOrders;
     } else if (orderFilter === "done") {
       list = list.filter(o => o.status === "served" || o.status === "cancelled");
+    } else if (orderFilter === "unpaid") {
+      list = list.filter(o => o.status !== "cancelled" && !isOrderPaid(o));
+    } else if (orderFilter === "paid") {
+      list = list.filter(o => isOrderPaid(o));
     } else {
       list = list.filter(o => o.status === orderFilter);
     }
@@ -3419,8 +3505,19 @@ import {
         hasUnverified = true;
         return `<li><span><strong>${qty}×</strong> ${escapeHtml(it.name)} <em style="color:var(--warn);font-size:11px;">(unverified — check price)</em></span><span>?</span></li>`;
       }).join("");
+      const paid = isOrderPaid(o);
+      const payBadgeHtml = o.status === "cancelled" && !paid
+        ? ""
+        : `<span class="pay-status-pill ${paid ? "is-paid" : "is-unpaid"}">${escapeHtml(formatPaymentBadgeText(o))}</span>`;
       const customerLabel = o.customerName ? ` · ${escapeHtml(o.customerName)}` : "";
       let actions = `<button type="button" class="btn btn-sm btn-secondary" data-view-bill="${escapeHtml(o.id)}">Bill</button>`;
+      if (o.status !== "cancelled" && !paid) {
+        actions += `
+          <button type="button" class="btn btn-sm btn-pay-done" data-mark-pay="${escapeHtml(o.id)}" data-pay-method="upi">✓ Paid UPI</button>
+          <button type="button" class="btn btn-sm btn-pay-done" data-mark-pay="${escapeHtml(o.id)}" data-pay-method="cash">✓ Paid Cash</button>`;
+      } else if (paid) {
+        actions += `<button type="button" class="btn-danger-ghost" data-mark-unpaid="${escapeHtml(o.id)}">Mark Unpaid</button>`;
+      }
       if (o.status === "pending") {
         actions += `
           <button type="button" class="btn btn-sm btn-primary" data-order-status="${escapeHtml(o.id)}" data-next-status="preparing">Accept &amp; Prepare</button>
@@ -3442,7 +3539,10 @@ import {
               <span class="order-table-badge">Table ${escapeHtml(o.table)}</span>
               <div class="order-card-sub">${escapeHtml(formatRelativeTime(o.createdAt))}${customerLabel}</div>
             </div>
-            <span class="order-status-pill is-${escapeHtml(o.status || "pending")}">${escapeHtml(orderStatusLabel(o.status))}</span>
+            <div class="order-head-badges">
+              <span class="order-status-pill is-${escapeHtml(o.status || "pending")}">${escapeHtml(orderStatusLabel(o.status))}</span>
+              ${payBadgeHtml}
+            </div>
           </div>
           <ul class="order-items-ul">${itemsHtml}</ul>
           ${hasUnverified ? `<div class="order-note-box">Unverified/removed dish detected — confirm item &amp; price before preparing.</div>` : ""}
@@ -4132,6 +4232,37 @@ import {
     });
     document.getElementById("printBillBtn").addEventListener("click", printCurrentBill);
     document.getElementById("shareBillBtn").addEventListener("click", shareCurrentBill);
+    const handleBillPaymentAction = async (btn, status, method = null) => {
+      if (!activeBillOrder) return;
+      const oid = activeBillOrder.id;
+      if (!isCurrentUserOwner(activeBillOrder.restaurantId)) return;
+      btn.disabled = true;
+      try {
+        await markOrderPayment(oid, status, method);
+        if (status === "paid") {
+          showToast(`Payment marked done (${formatPaymentMethodLabel(method)})!`, "success");
+        } else {
+          showToast("Payment reset to pending.");
+        }
+      } catch (err) {
+        console.error(err);
+        showToast("Could not update payment status.", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    };
+    const billPaidUpiBtn = document.getElementById("billMarkPaidUpiBtn");
+    if (billPaidUpiBtn) {
+      billPaidUpiBtn.addEventListener("click", () => handleBillPaymentAction(billPaidUpiBtn, "paid", "upi"));
+    }
+    const billPaidCashBtn = document.getElementById("billMarkPaidCashBtn");
+    if (billPaidCashBtn) {
+      billPaidCashBtn.addEventListener("click", () => handleBillPaymentAction(billPaidCashBtn, "paid", "cash"));
+    }
+    const billUnpaidBtn = document.getElementById("billMarkUnpaidBtn");
+    if (billUnpaidBtn) {
+      billUnpaidBtn.addEventListener("click", () => handleBillPaymentAction(billUnpaidBtn, "unpaid", null));
+    }
 
     // Pay via UPI QR bar & modal
     document.getElementById("openPayModalBtn").addEventListener("click", () => {
@@ -4296,6 +4427,41 @@ import {
         }
         return;
       }
+      const markPayBtn = e.target.closest("[data-mark-pay]");
+      if (markPayBtn) {
+        const oid = markPayBtn.dataset.markPay;
+        const method = markPayBtn.dataset.payMethod;
+        const found = ownerOrders.find(o => o.id === oid);
+        if (!found || !isCurrentUserOwner(found.restaurantId)) return;
+        markPayBtn.disabled = true;
+        try {
+          await markOrderPayment(oid, "paid", method);
+          showToast(`Payment marked done (${formatPaymentMethodLabel(method)})!`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not mark payment done.", "error");
+        } finally {
+          markPayBtn.disabled = false;
+        }
+        return;
+      }
+      const markUnpaidBtn = e.target.closest("[data-mark-unpaid]");
+      if (markUnpaidBtn) {
+        const oid = markUnpaidBtn.dataset.markUnpaid;
+        const found = ownerOrders.find(o => o.id === oid);
+        if (!found || !isCurrentUserOwner(found.restaurantId)) return;
+        markUnpaidBtn.disabled = true;
+        try {
+          await markOrderPayment(oid, "unpaid", null);
+          showToast("Payment reset to pending.");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not update payment status.", "error");
+        } finally {
+          markUnpaidBtn.disabled = false;
+        }
+        return;
+      }
       const addBtn = e.target.closest("[data-cart-add]");
       if (addBtn) {
         addToCart(addBtn.dataset.cartAdd);
@@ -4342,7 +4508,7 @@ import {
           showToast("Order cancelled.");
         } catch (err) {
           console.error(err);
-          showToast("Could not cancel order — it may already be preparing.", "error");
+          showToast("Could not cancel order — it may already be preparing or paid.", "error");
         } finally {
           cancelOrderBtn.disabled = false;
         }
@@ -5414,6 +5580,13 @@ import {
           ownerOrders = list;
           updateOrderBadges();
           if (activeView === "orders") renderOrdersView();
+          if (activeBillOrder) {
+            const billModalEl = document.getElementById("billModal");
+            if (billModalEl && !billModalEl.hidden) {
+              const updatedOrder = list.find(o => o.id === activeBillOrder.id);
+              if (updatedOrder) openBillModal(updatedOrder);
+            }
+          }
         },
         err => {
           console.warn("Owner orders listener warning:", err?.code || err);
