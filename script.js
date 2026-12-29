@@ -1392,7 +1392,7 @@ import {
         }
       }
     }
-    if (catalogControls) catalogControls.hidden = billFocusActive;
+    if (catalogControls) catalogControls.hidden = Boolean(rest.isEmpty) || billFocusActive;
     if (sectionLabel) sectionLabel.textContent = billFocusActive ? "Dishes From Your Bill" : "Menu Dishes";
     if (sectionHint) {
       sectionHint.textContent = billFocusActive

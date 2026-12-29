@@ -3,6 +3,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 
 const PORT = Number(process.env.PORT) || 8080;
 const ROOT = __dirname;
@@ -30,6 +31,39 @@ const MIME_TYPES = {
   ".webp": "image/webp",
   ".ico": "image/x-icon"
 };
+
+const COMPRESSIBLE_EXTS = new Set([".html", ".css", ".js", ".mjs", ".json", ".svg"]);
+const fileCache = new Map();
+
+function loadCachedAsset(filePath, callback) {
+  const cached = fileCache.get(filePath);
+  if (cached) {
+    callback(null, cached);
+    return;
+  }
+  fs.readFile(filePath, (err, raw) => {
+    if (err) {
+      callback(err);
+      return;
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    const shouldGzip = COMPRESSIBLE_EXTS.has(ext) && raw.length >= 1024;
+    if (!shouldGzip) {
+      const entry = { raw, gzip: null };
+      fileCache.set(filePath, entry);
+      callback(null, entry);
+      return;
+    }
+    zlib.gzip(raw, { level: 6 }, (gzErr, gzBuf) => {
+      const entry = {
+        raw,
+        gzip: !gzErr && gzBuf && gzBuf.length < raw.length ? gzBuf : null
+      };
+      fileCache.set(filePath, entry);
+      callback(null, entry);
+    });
+  });
+}
 
 const CSP_POLICY = [
   "default-src 'self'",
@@ -61,13 +95,15 @@ const BASE_SECURITY_HEADERS = {
 };
 
 function send(res, status, contentType, body, extraHeaders = {}) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body), "utf8");
   res.writeHead(status, {
     ...BASE_SECURITY_HEADERS,
     "Content-Type": contentType,
+    "Content-Length": String(buf.length),
     "Cache-Control": "no-cache",
     ...extraHeaders
   });
-  res.end(body);
+  res.end(buf);
 }
 
 const server = http.createServer((req, res) => {
@@ -117,7 +153,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  fs.readFile(filePath, (err, data) => {
+  loadCachedAsset(filePath, (err, entry) => {
     if (err) {
       send(
         res,
@@ -140,20 +176,33 @@ const server = http.createServer((req, res) => {
       extraHeaders["Cache-Control"] = "no-cache, no-store, must-revalidate";
     } else if (isAllowedAsset) {
       extraHeaders["Cache-Control"] = "public, max-age=86400";
+    } else if (pathname === "/style.css" || pathname === "/script.js" || pathname === "/firebase.js") {
+      extraHeaders["Cache-Control"] = rawUrl.includes("?v=") ? "public, max-age=86400" : "no-cache, must-revalidate";
     } else {
-      extraHeaders["Cache-Control"] = "no-cache";
+      extraHeaders["Cache-Control"] = "no-cache, must-revalidate";
+    }
+
+    const acceptEncoding = String(req.headers["accept-encoding"] || "");
+    const useGzip = Boolean(entry.gzip && /\bgzip\b/i.test(acceptEncoding));
+    const payload = useGzip ? entry.gzip : entry.raw;
+    if (entry.gzip) {
+      extraHeaders["Vary"] = "Accept-Encoding";
+    }
+    if (useGzip) {
+      extraHeaders["Content-Encoding"] = "gzip";
     }
 
     if (reqMethod === "HEAD") {
       res.writeHead(200, {
         ...BASE_SECURITY_HEADERS,
         "Content-Type": mime,
+        "Content-Length": String(payload.length),
         ...extraHeaders
       });
       res.end();
       return;
     }
-    send(res, 200, mime, data, extraHeaders);
+    send(res, 200, mime, payload, extraHeaders);
   });
 });
 

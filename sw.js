@@ -1,16 +1,18 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v28)
-   Network-first for HTML/CSS/JS so updates never serve mismatched files.
+   DineFlow — Progressive Web App Service Worker (v29)
+   Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v28";
+const CACHE_NAME = "dineflow-pwa-v29";
 const OFFLINE_URL = "/offline.html";
 
+// Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
+// Food photos cache automatically via stale-while-revalidate as users browse.
 const PRECACHE_URLS = [
   "/",
   "/index.html",
-  "/style.css",
-  "/script.js",
+  "/style.css?v=29",
+  "/script.js?v=29",
   "/firebase.js",
   "/manifest.json?v=4",
   "/offline.html",
@@ -19,19 +21,7 @@ const PRECACHE_URLS = [
   "/assets/dineflow-cloche-maskable-192.png",
   "/assets/dineflow-cloche-maskable-512.png",
   "/assets/dineflow-cloche-apple-touch.png",
-  "/assets/dineflow-cloche-full.png",
-  "/assets/paneer-tikka.jpg",
-  "/assets/butter-chicken.jpg",
-  "/assets/chicken-biryani.jpg",
-  "/assets/chocolate-brownie.jpg",
-  "/assets/chicken-65.jpg",
-  "/assets/fresh-juice.jpg",
-  "/assets/veg-fried-rice.jpg",
-  "/assets/gulab-jamun.jpg",
-  "/assets/crispy-corn.jpg",
-  "/assets/tandoori-chicken.jpg",
-  "/assets/hara-bhara-kabab.jpg",
-  "/assets/garlic-pepper-prawns.jpg"
+  "/assets/dineflow-cloche-full.png"
 ];
 
 // Never cache Firebase Auth, Firestore live sync, or external API calls
@@ -45,18 +35,22 @@ function shouldBypassCache(url) {
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async cache => {
-      await Promise.allSettled(
-        PRECACHE_URLS.map(async assetUrl => {
-          try {
-            const response = await fetch(assetUrl, { cache: "reload" });
-            if (response && response.ok) {
-              await cache.put(assetUrl, response);
+      // Fetch in small batches of 3 so precaching never starves critical page resources on mobile
+      for (let i = 0; i < PRECACHE_URLS.length; i += 3) {
+        const batch = PRECACHE_URLS.slice(i, i + 3);
+        await Promise.allSettled(
+          batch.map(async assetUrl => {
+            try {
+              const response = await fetch(assetUrl, { cache: "no-cache" });
+              if (response && response.ok) {
+                await cache.put(assetUrl, response);
+              }
+            } catch (_) {
+              // Skip individual optional precache misses
             }
-          } catch (_) {
-            // Skip individual optional precache misses
-          }
-        })
-      );
+          })
+        );
+      }
     }).then(() => self.skipWaiting())
   );
 });
@@ -101,6 +95,18 @@ self.addEventListener("notificationclick", event => {
     })
   );
 });
+
+async function matchCachedOrFallback(request) {
+  const exact = await caches.match(request);
+  if (exact) return exact;
+  const loose = await caches.match(request, { ignoreSearch: true });
+  if (loose) return loose;
+  return new Response("", {
+    status: 504,
+    statusText: "Gateway Timeout",
+    headers: { "Content-Type": "text/plain; charset=utf-8" }
+  });
+}
 
 self.addEventListener("fetch", event => {
   const request = event.request;
@@ -147,7 +153,7 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Code files (JS/CSS/manifest): network-first so index.html and script.js NEVER go out of sync
+  // Code files (JS/CSS/manifest): network-first so index.html and assets stay in sync
   const isCodeAsset =
     url.pathname.endsWith(".js") ||
     url.pathname.endsWith(".css") ||
@@ -164,14 +170,14 @@ self.addEventListener("fetch", event => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match(request))
+        .catch(() => matchCachedOrFallback(request))
     );
     return;
   }
 
   // Static images (/assets/*): stale-while-revalidate for fast repeat loads
   event.respondWith(
-    caches.match(request).then(cached => {
+    caches.match(request, { ignoreSearch: true }).then(cached => {
       const fetchPromise = fetch(request)
         .then(networkResponse => {
           if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
@@ -180,7 +186,7 @@ self.addEventListener("fetch", event => {
           }
           return networkResponse;
         })
-        .catch(() => cached);
+        .catch(() => cached || new Response("", { status: 504 }));
       return cached || fetchPromise;
     })
   );
