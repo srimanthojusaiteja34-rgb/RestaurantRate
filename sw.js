@@ -1,9 +1,9 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v29)
+   DineFlow — Progressive Web App Service Worker (v30)
    Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v29";
+const CACHE_NAME = "dineflow-pwa-v30";
 const OFFLINE_URL = "/offline.html";
 
 // Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
@@ -24,10 +24,11 @@ const PRECACHE_URLS = [
   "/assets/dineflow-cloche-full.png"
 ];
 
-// Never cache Firebase Auth, Firestore live sync, or external API calls
+// Never cache Firebase Auth, Firestore live sync, APK downloads, assetlinks, or external API calls
 function shouldBypassCache(url) {
   const host = url.hostname;
   if (url.origin !== self.location.origin) return true;
+  if (url.pathname.startsWith("/download/") || url.pathname.startsWith("/.well-known/")) return true;
   if (host.includes("googleapis.com") || host.includes("firebase")) return true;
   return false;
 }

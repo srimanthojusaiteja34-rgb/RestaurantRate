@@ -29,8 +29,22 @@ const MIME_TYPES = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".webp": "image/webp",
-  ".ico": "image/x-icon"
+  ".ico": "image/x-icon",
+  ".apk": "application/vnd.android.package-archive"
 };
+
+const ASSET_LINKS_JSON = JSON.stringify([
+  {
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: {
+      namespace: "android_app",
+      package_name: "app.dineflow.restaurant",
+      sha256_cert_fingerprints: [
+        "97:4A:C0:95:18:89:95:2A:B1:93:A8:58:01:CA:2A:6F:AA:99:DC:29:15:E2:B1:9F:02:3E:6C:83:94:22:6F:9F"
+      ]
+    }
+  }
+], null, 2);
 
 const COMPRESSIBLE_EXTS = new Set([".html", ".css", ".js", ".mjs", ".json", ".svg"]);
 const fileCache = new Map();
@@ -132,6 +146,27 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === "/.well-known/assetlinks.json") {
+    const buf = Buffer.from(ASSET_LINKS_JSON, "utf8");
+    const extra = {
+      "Cross-Origin-Resource-Policy": "cross-origin",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "public, max-age=3600"
+    };
+    if (reqMethod === "HEAD") {
+      res.writeHead(200, {
+        ...BASE_SECURITY_HEADERS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Length": String(buf.length),
+        ...extra
+      });
+      res.end();
+      return;
+    }
+    send(res, 200, "application/json; charset=utf-8", buf, extra);
+    return;
+  }
+
   if (pathname === "/favicon.ico") {
     pathname = "/assets/dineflow-cloche-192.png";
   }
@@ -141,8 +176,9 @@ const server = http.createServer((req, res) => {
   const isAllowedAsset =
     pathname.startsWith("/assets/") &&
     /^\/assets\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|svg)$/i.test(pathname);
+  const isApkDownload = pathname === "/download/DineFlow.apk";
 
-  if (!PUBLIC_FILES.has(pathname) && !isAllowedAsset) {
+  if (!PUBLIC_FILES.has(pathname) && !isAllowedAsset && !isApkDownload) {
     send(res, 404, "text/plain; charset=utf-8", "Not Found", { "Cache-Control": "no-store" });
     return;
   }
@@ -174,6 +210,10 @@ const server = http.createServer((req, res) => {
     } else if (pathname === "/sw.js") {
       extraHeaders["Service-Worker-Allowed"] = "/";
       extraHeaders["Cache-Control"] = "no-cache, no-store, must-revalidate";
+    } else if (isApkDownload) {
+      mime = "application/vnd.android.package-archive";
+      extraHeaders["Content-Disposition"] = 'attachment; filename="DineFlow.apk"';
+      extraHeaders["Cache-Control"] = "no-cache, must-revalidate";
     } else if (isAllowedAsset) {
       extraHeaders["Cache-Control"] = "public, max-age=86400";
     } else if (pathname === "/style.css" || pathname === "/script.js" || pathname === "/firebase.js") {
