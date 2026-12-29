@@ -1116,6 +1116,9 @@ import {
     document.querySelectorAll("[data-owner-only]").forEach(el => {
       el.hidden = !ownerMode;
     });
+    document.querySelectorAll("[data-customer-only]").forEach(el => {
+      el.hidden = ownerMode;
+    });
     if (!ownerMode) {
       const sortEl = document.getElementById("sortSelect");
       if (sortEl && (sortEl.value === "highest" || sortEl.value === "lowest")) {
@@ -1136,7 +1139,8 @@ import {
     "payModal",
     "billModal",
     "notifModal",
-    "reportModal"
+    "reportModal",
+    "navDrawer"
   ];
   let openModalStack = [];
   let navSuppressPush = false;
@@ -1210,8 +1214,37 @@ import {
       case "billModal": closeBillModal(closeOpts); break;
       case "notifModal": closeNotifModal(closeOpts); break;
       case "reportModal": closeReportModal(closeOpts); break;
+      case "navDrawer": closeNavDrawer(closeOpts); break;
       default: break;
     }
+  }
+
+  function openNavDrawer() {
+    const drawer = document.getElementById("navDrawer");
+    if (!drawer) return;
+    drawer.hidden = false;
+    drawer.setAttribute("aria-hidden", "false");
+    requestAnimationFrame(() => drawer.classList.add("is-open"));
+    const menuBtn = document.getElementById("mobileMenuBtn");
+    const moreBtn = document.getElementById("mobileMoreTab");
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", "true");
+    if (moreBtn) moreBtn.setAttribute("aria-expanded", "true");
+    pushModalHistory("navDrawer");
+    syncBodyModalLock();
+  }
+
+  function closeNavDrawer(opts = null) {
+    const drawer = document.getElementById("navDrawer");
+    if (!drawer || drawer.hidden) return;
+    drawer.classList.remove("is-open");
+    drawer.hidden = true;
+    drawer.setAttribute("aria-hidden", "true");
+    const menuBtn = document.getElementById("mobileMenuBtn");
+    const moreBtn = document.getElementById("mobileMoreTab");
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+    if (moreBtn) moreBtn.setAttribute("aria-expanded", "false");
+    popModalHistoryIfTop("navDrawer", opts);
+    syncBodyModalLock();
   }
 
   function closeTopmostModal() {
@@ -1260,9 +1293,11 @@ import {
     document.querySelectorAll(".view").forEach(v => {
       v.classList.toggle("active", v.id === `view-${viewName}`);
     });
-    document.querySelectorAll(".nav-tab, .bottom-tab").forEach(btn => {
+    const drawerOnlyForOwner = new Set(["discover", "map", "favorites", "qr", "owner-auth", "customer-auth"]);
+    document.querySelectorAll(".nav-tab, .bottom-tab, .nav-drawer-item").forEach(btn => {
       const isMatch = btn.dataset.view === viewName ||
-        (btn.id === "mobileAccountTab" && (viewName === "owner-auth" || viewName === "customer-auth"));
+        (btn.id === "mobileAccountTab" && (viewName === "owner-auth" || viewName === "customer-auth")) ||
+        (btn.id === "mobileMoreTab" && drawerOnlyForOwner.has(viewName));
       btn.classList.toggle("active", isMatch);
     });
     if (viewName === "insights") renderInsights();
@@ -1297,7 +1332,7 @@ import {
   function updateOrderBadges() {
     const ownerMode = isCurrentUserOwner();
     const pendingCount = ownerMode ? ownerOrders.filter(o => o.status === "pending").length : 0;
-    ["desktopOrdersBadge", "mobileOrdersBadge"].forEach(id => {
+    ["desktopOrdersBadge", "mobileOrdersBadge", "drawerOrdersBadge"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       el.textContent = String(pendingCount);
@@ -1336,6 +1371,12 @@ import {
     if (menuGridEl) menuGridEl.hidden = isEmpty;
 
     document.getElementById("headerRestaurantName").textContent = isEmpty ? "Select Restaurant" : rest.name;
+    const drawerRestEl = document.getElementById("drawerRestaurantName");
+    if (drawerRestEl) drawerRestEl.textContent = isEmpty ? "Select Restaurant" : rest.name;
+    const drawerRoleEl = document.getElementById("navDrawerRoleLabel");
+    if (drawerRoleEl) {
+      drawerRoleEl.textContent = ownerMode ? "Owner Mode" : (currentUser ? "Customer Account" : "Guest View");
+    }
     document.getElementById("heroRestaurantSubtitle").textContent = ownerMode
       ? `${rest.name} · Owner & Menu View`
       : (isEmpty ? "DineFlow · Dine-in Feedback" : `${rest.name} · Private Dish Feedback`);
@@ -1358,8 +1399,9 @@ import {
     updateUpiBar();
 
     if (!ownerMode) {
-      ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
+      ["desktopAlertBadge", "mobileAlertBadge", "drawerAlertBadge"].forEach(id => {
         const badge = document.getElementById(id);
+        if (!badge) return;
         badge.textContent = "0";
         badge.hidden = true;
       });
@@ -1371,8 +1413,9 @@ import {
 
     const analysis = analyzeRestaurant(rest);
     const count = analysis.dishesNeedingFocus;
-    ["desktopAlertBadge", "mobileAlertBadge"].forEach(id => {
+    ["desktopAlertBadge", "mobileAlertBadge", "drawerAlertBadge"].forEach(id => {
       const badge = document.getElementById(id);
+      if (!badge) return;
       badge.textContent = String(count);
       badge.hidden = count === 0;
     });
@@ -4455,7 +4498,13 @@ import {
       const viewBtn = event.target.closest("[data-view], [data-jump-view]");
       if (viewBtn) {
         const target = viewBtn.dataset.view || viewBtn.dataset.jumpView;
-        if (target) switchView(target);
+        const fromDrawer = Boolean(viewBtn.closest("#navDrawer"));
+        if (fromDrawer) {
+          closeNavDrawer({ skipHistoryPop: true });
+          if (target) switchView(target, { replace: true });
+        } else if (target) {
+          switchView(target);
+        }
         return;
       }
 
@@ -4740,6 +4789,27 @@ import {
         closeTopmostModal();
       }
     });
+
+    // Slide-out navigation drawer triggers
+    const mobileMenuBtn = document.getElementById("mobileMenuBtn");
+    const mobileMoreTab = document.getElementById("mobileMoreTab");
+    const closeNavDrawerBtn = document.getElementById("closeNavDrawerBtn");
+    const navDrawerEl = document.getElementById("navDrawer");
+    const drawerSwitchRestBtn = document.getElementById("drawerSwitchRestBtn");
+    if (mobileMenuBtn) mobileMenuBtn.addEventListener("click", openNavDrawer);
+    if (mobileMoreTab) mobileMoreTab.addEventListener("click", openNavDrawer);
+    if (closeNavDrawerBtn) closeNavDrawerBtn.addEventListener("click", () => closeNavDrawer());
+    if (navDrawerEl) {
+      navDrawerEl.addEventListener("click", e => {
+        if (e.target.id === "navDrawer") closeNavDrawer();
+      });
+    }
+    if (drawerSwitchRestBtn) {
+      drawerSwitchRestBtn.addEventListener("click", () => {
+        closeNavDrawer({ skipHistoryPop: true });
+        switchView("qr", { replace: true });
+      });
+    }
 
     // Auto-generated Bill modal
     document.getElementById("closeBillModal").addEventListener("click", closeBillModal);
@@ -6752,11 +6822,12 @@ import {
 
   function updateFavBadges() {
     const total = userFavorites.length;
-    const dBadge = document.getElementById("desktopFavBadge");
-    if (dBadge) {
-      dBadge.textContent = String(total);
-      dBadge.hidden = total === 0;
-    }
+    ["desktopFavBadge", "mobileFavBadge", "drawerFavBadge"].forEach(id => {
+      const badge = document.getElementById(id);
+      if (!badge) return;
+      badge.textContent = String(total);
+      badge.hidden = total === 0;
+    });
     const restCount = userFavorites.filter(f => f.list === "favorites").length;
     const wishCount = userFavorites.filter(f => f.list === "wishlist").length;
     const mustCount = userFavorites.filter(f => f.list === "must-try").length;

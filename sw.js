@@ -1,9 +1,9 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v34)
+   DineFlow — Progressive Web App Service Worker (v35)
    Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v34";
+const CACHE_NAME = "dineflow-pwa-v35";
 const OFFLINE_URL = "/offline.html";
 
 // Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
@@ -11,8 +11,8 @@ const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
-  "/style.css?v=33",
-  "/script.js?v=34",
+  "/style.css?v=35",
+  "/script.js?v=35",
   "/maps-shim.js",
   "/firebase.js",
   "/manifest.json?v=4",
