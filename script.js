@@ -3001,8 +3001,68 @@ import {
     } catch (_) {}
   }
 
+  function getSeenNotifStorageKey() {
+    return currentUser ? `dineflow_seenNotifs_${currentUser.uid}` : "";
+  }
+
+  let seenNotifState = { reviews: [], orders: [], access: [], tags: [] };
+  let notifSessionStartMs = Date.now();
+  let reviewsBaselineMs = 0;
+  let ordersBaselineMs = 0;
+  let accessBaselineMs = 0;
+
+  function loadSeenNotifState() {
+    const key = getSeenNotifStorageKey();
+    if (!key) {
+      seenNotifState = { reviews: [], orders: [], access: [], tags: [] };
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : null;
+      seenNotifState = {
+        reviews: Array.isArray(parsed?.reviews) ? parsed.reviews.slice(-300) : [],
+        orders: Array.isArray(parsed?.orders) ? parsed.orders.slice(-300) : [],
+        access: Array.isArray(parsed?.access) ? parsed.access.slice(-300) : [],
+        tags: Array.isArray(parsed?.tags) ? parsed.tags.slice(-300) : []
+      };
+    } catch (_) {
+      seenNotifState = { reviews: [], orders: [], access: [], tags: [] };
+    }
+  }
+
+  function saveSeenNotifState() {
+    const key = getSeenNotifStorageKey();
+    if (!key) return;
+    try {
+      seenNotifState.reviews = seenNotifState.reviews.slice(-300);
+      seenNotifState.orders = seenNotifState.orders.slice(-300);
+      seenNotifState.access = seenNotifState.access.slice(-300);
+      seenNotifState.tags = seenNotifState.tags.slice(-300);
+      localStorage.setItem(key, JSON.stringify(seenNotifState));
+    } catch (_) {}
+  }
+
+  function hasSeenNotifKey(bucket, key) {
+    if (!key) return false;
+    return Array.isArray(seenNotifState[bucket]) && seenNotifState[bucket].includes(key);
+  }
+
+  function markSeenNotifKeys(bucket, keys) {
+    if (!Array.isArray(seenNotifState[bucket])) seenNotifState[bucket] = [];
+    let changed = false;
+    keys.forEach(k => {
+      if (k && !seenNotifState[bucket].includes(k)) {
+        seenNotifState[bucket].push(k);
+        changed = true;
+      }
+    });
+    if (changed) saveSeenNotifState();
+  }
+
   function loadNotifications() {
     const key = getNotifStorageKey();
+    loadSeenNotifState();
     if (!key) {
       notifications = [];
       return;
@@ -3010,7 +3070,19 @@ import {
     try {
       const raw = localStorage.getItem(key);
       const parsed = raw ? JSON.parse(raw) : [];
-      notifications = Array.isArray(parsed) ? parsed.slice(0, NOTIF_MAX_ITEMS) : [];
+      const list = Array.isArray(parsed) ? parsed : [];
+      const seenTags = new Set();
+      const deduped = [];
+      for (const item of list) {
+        if (!item) continue;
+        const t = item.tag || "";
+        if (t && seenTags.has(t)) continue;
+        if (t) seenTags.add(t);
+        deduped.push(item);
+        if (deduped.length >= NOTIF_MAX_ITEMS) break;
+      }
+      notifications = deduped;
+      if (seenTags.size) markSeenNotifKeys("tags", Array.from(seenTags));
     } catch (_) {
       notifications = [];
     }
@@ -3081,7 +3153,7 @@ import {
       icon: "/assets/dineflow-cloche-192.png",
       badge: "/assets/dineflow-cloche-192.png",
       tag: tag || `foodrate-${view || "alert"}-${Date.now()}`,
-      renotify: true,
+      renotify: false,
       vibrate: notifPrefs.vibrate ? [120, 60, 120] : undefined,
       data: { view: view || "rate" }
     };
@@ -3100,10 +3172,14 @@ import {
   }
 
   function pushNotification({ type, title, body, view, tag }) {
+    if (tag && (hasSeenNotifKey("tags", tag) || notifications.some(n => n.tag && n.tag === tag))) {
+      return false;
+    }
     const safeType = type === "order" || type === "access" ? type : "review";
     const safeView = ["insights", "orders", "owner-auth", "rate"].includes(view) ? view : "rate";
     const entry = {
       id: `${safeType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      tag: tag || "",
       type: safeType,
       title: String(title || "DineFlow Alert").slice(0, 90),
       body: String(body || "").slice(0, 200),
@@ -3113,12 +3189,14 @@ import {
     };
     notifications.unshift(entry);
     if (notifications.length > NOTIF_MAX_ITEMS) notifications = notifications.slice(0, NOTIF_MAX_ITEMS);
+    if (tag) markSeenNotifKeys("tags", [tag]);
     saveNotifications();
     updateNotifBell();
     playNotifChime();
     vibratePhone();
     triggerSystemNotification({ title: entry.title, body: entry.body, view: safeView, tag });
     if (!document.getElementById("notifModal").hidden) renderNotifList();
+    return true;
   }
 
   function renderNotifSettings() {
@@ -4790,7 +4868,7 @@ import {
         title: "Test Alert — DineFlow",
         body: "Live sound, vibration & Android status-bar notifications are working!",
         view: isCurrentUserOwner() ? "orders" : "owner-auth",
-        tag: "foodrate-test-alert"
+        tag: `foodrate-test-alert-${Date.now()}`
       });
       if ("Notification" in window && Notification.permission !== "granted") {
         showToast("Tap 'Enable Alerts' above for Android status-bar popups.", "info");
@@ -6003,6 +6081,8 @@ import {
     activeCloudSynced = true;
     reviewsNotifInitialized = false;
     knownReviewIds = new Set();
+    reviewsBaselineMs = notifSessionStartMs - 15000;
+    ordersBaselineMs = notifSessionStartMs - 15000;
     const isOwner = cloudRest.ownerId === currentUser.uid;
 
     if (isOwner) {
@@ -6014,7 +6094,11 @@ import {
         list => {
           const pendingNow = list.filter(o => o.status === "pending");
           if (ordersInitialized) {
-            const newOrders = pendingNow.filter(o => !knownPendingIds.has(o.id));
+            const newOrders = pendingNow.filter(o =>
+              !knownPendingIds.has(o.id)
+              && !hasSeenNotifKey("orders", o.id)
+              && (o.createdAt || 0) >= ordersBaselineMs
+            );
             newOrders.forEach(newOrder => {
               const items = Array.isArray(newOrder.items) ? newOrder.items : [];
               const itemCount = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
@@ -6029,17 +6113,21 @@ import {
               const who = newOrder.customerName ? ` (${newOrder.customerName})` : "";
               const totalText = hasUnverified ? `₹${Math.round(verifiedTotal)}+ (verify)` : `₹${Math.round(verifiedTotal)}`;
               const body = `${itemCount} item${itemCount === 1 ? "" : "s"} · ${totalText}${who}`;
-              pushNotification({
+              const pushed = pushNotification({
                 type: "order",
                 title: `New Order · Table ${newOrder.table}`,
                 body,
                 view: "orders",
                 tag: `foodrate-order-${newOrder.id}`
               });
-              showToast(`New order from Table ${newOrder.table}!`, "success", "View Orders", () => switchView("orders"));
+              if (pushed) {
+                showToast(`New order from Table ${newOrder.table}!`, "success", "View Orders", () => switchView("orders"));
+              }
             });
           }
-          knownPendingIds = new Set(pendingNow.map(o => o.id));
+          const allOrderIds = pendingNow.map(o => o.id);
+          knownPendingIds = new Set(allOrderIds);
+          markSeenNotifKeys("orders", allOrderIds);
           ordersInitialized = true;
           ownerOrders = list;
           updateOrderBadges();
@@ -6082,6 +6170,7 @@ import {
         rest.statuses = {};
         dishes.forEach(d => { rest.statuses[d.id] = d.status || "open"; });
         state.restaurants[restId] = rest;
+        saveState();
         renderHeaderAndBadges();
         renderMenu();
         renderCloudStrip();
@@ -6096,25 +6185,34 @@ import {
           const sorted = reviews.sort((a, b) => b.createdAt - a.createdAt);
           if (reviewsNotifInitialized) {
             const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
-            const newReviews = sorted.filter(r => !knownReviewIds.has(r.id));
+            const newReviews = sorted.filter(r =>
+              !knownReviewIds.has(r.id)
+              && !hasSeenNotifKey("reviews", r.id)
+              && (r.createdAt || 0) >= reviewsBaselineMs
+            );
             newReviews.slice(0, 5).forEach(r => {
               const dishName = foodMap.get(r.dishId)?.name || "Dish";
               const who = r.reviewerName || "Diner";
               const tablePart = r.table ? ` · Table ${r.table}` : "";
               const commentPart = r.comment ? ` — "${r.comment.slice(0, 70)}"` : "";
-              pushNotification({
+              const pushed = pushNotification({
                 type: "review",
                 title: `New ${r.stars}★ Rating · ${dishName}`,
                 body: `${who}${tablePart}${commentPart}`,
                 view: "insights",
                 tag: `foodrate-review-${r.id}`
               });
-              showToast(`New ${r.stars}★ rating on ${dishName}!`, "success", "View Insights", () => switchView("insights"));
+              if (pushed) {
+                showToast(`New ${r.stars}★ rating on ${dishName}!`, "success", "View Insights", () => switchView("insights"));
+              }
             });
           }
-          knownReviewIds = new Set(sorted.map(r => r.id));
+          const allReviewIds = sorted.map(r => r.id);
+          knownReviewIds = new Set(allReviewIds);
+          markSeenNotifKeys("reviews", allReviewIds);
           reviewsNotifInitialized = true;
           rest.reviews = sorted;
+          saveState();
         } else {
           rest.reviews = [];
         }
@@ -6288,29 +6386,36 @@ import {
           }
         );
 
+        accessBaselineMs = notifSessionStartMs - 15000;
         unsubAdminApprovals = subscribeAdminOwnerRequests(
           currentUser,
           ({ requests, approved }) => {
             const pendingReqs = requests.filter(r => r.status === "pending");
+            const allReqKeys = pendingReqs.map(r => `${r.userId}:${r.updatedAt || r.createdAt || ""}`);
             if (adminReqNotifInitialized) {
               const newlyPending = pendingReqs.filter(r => {
                 const key = `${r.userId}:${r.updatedAt || r.createdAt || ""}`;
-                return !knownPendingReqKeys.has(key);
+                return !knownPendingReqKeys.has(key)
+                  && !hasSeenNotifKey("access", key)
+                  && (r.updatedAt || r.createdAt || 0) >= accessBaselineMs;
               });
               newlyPending.slice(0, 5).forEach(r => {
                 const who = r.displayName || r.email || "User";
                 const restLabel = r.restaurantName ? ` for "${r.restaurantName}"` : "";
-                pushNotification({
+                const pushed = pushNotification({
                   type: "access",
                   title: "New Owner Access Request",
                   body: `${who} (${r.email || "email"}) requested access${restLabel}.`,
                   view: "owner-auth",
-                  tag: `foodrate-access-${r.userId}`
+                  tag: `foodrate-access-${r.userId}-${r.updatedAt || r.createdAt || ""}`
                 });
-                showToast(`New owner request from ${who}!`, "success", "Review", () => switchView("owner-auth"));
+                if (pushed) {
+                  showToast(`New owner request from ${who}!`, "success", "Review", () => switchView("owner-auth"));
+                }
               });
             }
-            knownPendingReqKeys = new Set(pendingReqs.map(r => `${r.userId}:${r.updatedAt || r.createdAt || ""}`));
+            knownPendingReqKeys = new Set(allReqKeys);
+            markSeenNotifKeys("access", allReqKeys);
             adminReqNotifInitialized = true;
             adminRequests = requests;
             adminApproved = approved;
