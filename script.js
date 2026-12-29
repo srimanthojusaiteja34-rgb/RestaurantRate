@@ -1082,9 +1082,132 @@ import {
     }
   }
 
-  /* =========================== NAVIGATION =========================== */
+  /* =========================== NAVIGATION & ANDROID BACK =========================== */
 
-  function switchView(viewName) {
+  const ALL_MODAL_IDS = [
+    "ratingModal",
+    "customDishModal",
+    "editRestaurantModal",
+    "deleteRestaurantModal",
+    "orderModal",
+    "myOrdersModal",
+    "payModal",
+    "billModal",
+    "notifModal"
+  ];
+  let openModalStack = [];
+  let navSuppressPush = false;
+
+  function isModalVisible(modalId) {
+    const el = document.getElementById(modalId);
+    return Boolean(el && !el.hidden);
+  }
+
+  function getOpenModalIds() {
+    const visible = ALL_MODAL_IDS.filter(isModalVisible);
+    const ordered = openModalStack.filter(id => visible.includes(id));
+    visible.forEach(id => {
+      if (!ordered.includes(id)) ordered.push(id);
+    });
+    return ordered;
+  }
+
+  function syncBodyModalLock() {
+    const hasAny = ALL_MODAL_IDS.some(isModalVisible);
+    document.body.classList.toggle("modal-open", hasAny);
+    document.body.style.overflow = hasAny ? "hidden" : "";
+  }
+
+  function buildNavUrl(viewName) {
+    const search = window.location.search || "";
+    const hash = viewName ? `#${encodeURIComponent(viewName)}` : "";
+    return `${window.location.pathname}${search}${hash}`;
+  }
+
+  function pushModalHistory(modalId) {
+    openModalStack = openModalStack.filter(id => id !== modalId);
+    openModalStack.push(modalId);
+    if (navSuppressPush) return;
+    try {
+      const curState = window.history.state;
+      // Live updates (e.g. billModal refreshing on snapshot) must never push duplicates
+      if (curState && curState.dfNav && curState.modal === modalId) return;
+      const nextState = { dfNav: true, view: activeView, modal: modalId };
+      // If chaining from a just-closed modal, replace its entry instead of stacking a ghost entry
+      if (curState && curState.dfNav && curState.modal && !isModalVisible(curState.modal)) {
+        window.history.replaceState(nextState, "", buildNavUrl(activeView));
+      } else {
+        window.history.pushState(nextState, "", buildNavUrl(activeView));
+      }
+    } catch (_) {}
+  }
+
+  function popModalHistoryIfTop(modalId, opts = null) {
+    openModalStack = openModalStack.filter(id => id !== modalId);
+    const skipPop = Boolean(opts && opts.skipHistoryPop === true);
+    if (navSuppressPush || skipPop) return;
+    try {
+      const curState = window.history.state;
+      if (curState && curState.dfNav && curState.modal === modalId) {
+        window.history.back();
+      }
+    } catch (_) {}
+  }
+
+  function closeModalById(modalId, opts = null) {
+    const closeOpts = opts || { skipHistoryPop: true };
+    switch (modalId) {
+      case "ratingModal": closeRatingModal(closeOpts); break;
+      case "customDishModal": closeCustomDishModal(closeOpts); break;
+      case "editRestaurantModal": closeEditRestaurantModal(closeOpts); break;
+      case "deleteRestaurantModal": closeDeleteRestaurantModal(closeOpts); break;
+      case "orderModal": closeOrderModal(closeOpts); break;
+      case "myOrdersModal": closeMyOrdersModal(closeOpts); break;
+      case "payModal": closePayModal(closeOpts); break;
+      case "billModal": closeBillModal(closeOpts); break;
+      case "notifModal": closeNotifModal(closeOpts); break;
+      default: break;
+    }
+  }
+
+  function closeTopmostModal() {
+    const openIds = getOpenModalIds();
+    if (!openIds.length) return false;
+    const topId = openIds[openIds.length - 1];
+    closeModalById(topId, { skipHistoryPop: false });
+    return true;
+  }
+
+  function handlePopState(event) {
+    const nextState = event && event.state && event.state.dfNav ? event.state : null;
+    const targetModal = nextState ? nextState.modal || null : null;
+    const hashView = (window.location.hash || "").replace(/^#/, "").trim();
+    const validViews = new Set(["rate", "insights", "orders", "menu", "qr", "owner-auth", "customer-auth"]);
+    const targetView = nextState && validViews.has(nextState.view)
+      ? nextState.view
+      : (validViews.has(hashView) ? hashView : "rate");
+
+    navSuppressPush = true;
+    try {
+      // Dismiss any open modal not matching the popped history state
+      const openIds = getOpenModalIds();
+      openIds.forEach(id => {
+        if (id !== targetModal) {
+          closeModalById(id, { skipHistoryPop: true });
+        }
+      });
+      if (targetView !== activeView) {
+        switchView(targetView, { fromPopState: true });
+      }
+      syncBodyModalLock();
+    } finally {
+      navSuppressPush = false;
+    }
+  }
+
+  function switchView(viewName, opts = {}) {
+    const fromPopState = Boolean(opts && opts.fromPopState);
+    const replace = Boolean(opts && opts.replace);
     if ((viewName === "insights" || viewName === "menu" || viewName === "orders") && !isCurrentUserOwner()) {
       showToast("Only the restaurant owner can view ratings, orders, and menu settings.", "info");
       viewName = "owner-auth";
@@ -1104,7 +1227,20 @@ import {
     if (viewName === "qr") renderQrView();
     if (viewName === "owner-auth" || viewName === "customer-auth") renderAuthPages();
     renderCartBar();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "auto" });
+
+    if (!fromPopState && !navSuppressPush) {
+      try {
+        const curState = window.history.state;
+        const alreadyThere = curState && curState.dfNav && curState.view === viewName && !curState.modal;
+        const nextState = { dfNav: true, view: viewName, modal: null };
+        if (replace || (curState && curState.dfNav && curState.modal && !isModalVisible(curState.modal))) {
+          window.history.replaceState(nextState, "", buildNavUrl(viewName));
+        } else if (!alreadyThere) {
+          window.history.pushState(nextState, "", buildNavUrl(viewName));
+        }
+      } catch (_) {}
+    }
   }
 
   function updateOrderBadges() {
@@ -1136,12 +1272,14 @@ import {
     const welcomeEl = document.getElementById("noRestaurantWelcome");
     const heroEl = document.getElementById("rateHeroBanner");
     const controlsEl = document.querySelector("#view-rate .catalog-controls");
+    const featuredEl = document.getElementById("featuredDishSlot");
     const menuHeadEl = document.querySelector("#view-rate .section-header-row");
     const menuGridEl = document.getElementById("menuGrid");
     const bannerEl = document.getElementById("billRateBanner");
     if (welcomeEl) welcomeEl.hidden = !isEmpty;
     if (heroEl) heroEl.hidden = isEmpty;
     if (controlsEl) controlsEl.hidden = isEmpty || (billRateDishIds.size > 0 && !showFullMenuOverride);
+    if (featuredEl && isEmpty) featuredEl.hidden = true;
     if (bannerEl && isEmpty) bannerEl.hidden = true;
     if (menuHeadEl) menuHeadEl.hidden = isEmpty;
     if (menuGridEl) menuGridEl.hidden = isEmpty;
@@ -1299,6 +1437,69 @@ import {
 
     document.getElementById("menuResultCount").textContent = `(${items.length})`;
     const grid = document.getElementById("menuGrid");
+    grid.classList.toggle("is-bill-focus", billFocusActive);
+
+    const featuredSlot = document.getElementById("featuredDishSlot");
+    if (featuredSlot) {
+      if (billFocusActive || !items.length || rest.isEmpty) {
+        featuredSlot.hidden = true;
+        featuredSlot.innerHTML = "";
+      } else {
+        const candidates = [...items].sort((a, b) => {
+          const ra = getPublicDishRating(a, ownerMode, statMap);
+          const rb = getPublicDishRating(b, ownerMode, statMap);
+          const aHas = ra.count > 0 && ra.avg !== null ? 1 : 0;
+          const bHas = rb.count > 0 && rb.avg !== null ? 1 : 0;
+          if (bHas !== aHas) return bHas - aHas;
+          if ((rb.avg ?? -1) !== (ra.avg ?? -1)) return (rb.avg ?? -1) - (ra.avg ?? -1);
+          if (rb.count !== ra.count) return rb.count - ra.count;
+          const aImg = safeImageUrl(a.image) ? 1 : 0;
+          const bImg = safeImageUrl(b.image) ? 1 : 0;
+          return bImg - aImg;
+        });
+        const feat = candidates[0];
+        const fPub = getPublicDishRating(feat, ownerMode, statMap);
+        const fHasRatings = fPub.count > 0 && fPub.avg !== null;
+        const fAvgLabel = fHasRatings ? fPub.avg.toFixed(1) : "New";
+        const fOverlayWarn = fHasRatings && fPub.avg < 3.4 ? "status-warn" : "";
+        const fEyebrow = fHasRatings ? "★ Top Rated Dish" : "★ Featured Dish";
+        const fDesc = feat.description || "Signature kitchen dish ready to order directly from your table.";
+        featuredSlot.hidden = false;
+        featuredSlot.innerHTML = `
+          <article class="featured-dish-card" data-featured-dish="${escapeHtml(feat.id)}">
+            <div class="featured-dish-media">
+              ${dishMediaHtml(feat, "", "food-fallback-art")}
+            </div>
+            <div class="featured-dish-scrim" aria-hidden="true"></div>
+            <div class="featured-dish-content">
+              <div class="featured-dish-top">
+                <span class="featured-eyebrow">${escapeHtml(fEyebrow)}</span>
+                <span class="rating-overlay ${fOverlayWarn}" aria-label="${fHasRatings ? `Rated ${fAvgLabel} out of 5 from ${fPub.count} customer ratings` : "No ratings yet"}">
+                  <span class="star-icon" aria-hidden="true">★</span>
+                  <span>${escapeHtml(fAvgLabel)}</span>
+                  ${fHasRatings ? `<span class="rating-overlay-count">(${fPub.count})</span>` : ""}
+                </span>
+              </div>
+              <div class="featured-dish-bottom">
+                <div class="featured-dish-copy">
+                  <div class="featured-dish-meta">
+                    <span class="diet-badge ${feat.diet === "non-veg" ? "non-veg" : ""}" title="${feat.diet === "non-veg" ? "Non-Vegetarian" : "Vegetarian"}"></span>
+                    <span>${escapeHtml(feat.category)} · ${feat.diet === "non-veg" ? "Non-Veg" : "Veg"}</span>
+                  </div>
+                  <h3 class="featured-dish-title">${escapeHtml(feat.name)}</h3>
+                  <p class="featured-dish-desc">${escapeHtml(fDesc)}</p>
+                </div>
+                <div class="featured-dish-action">
+                  <span class="featured-dish-price">₹${Number(feat.price) || 0}</span>
+                  <div class="card-order-row featured-order-row" data-order-row="${escapeHtml(feat.id)}">
+                    ${renderCardOrderRowInner(feat.id, feat.name)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>`;
+      }
+    }
 
     if (!items.length) {
       if (billFocusActive && !rest.foods.length) {
@@ -1463,15 +1664,17 @@ import {
     const modal = document.getElementById("ratingModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
+    syncBodyModalLock();
+    pushModalHistory("ratingModal");
   }
 
-  function closeRatingModal() {
+  function closeRatingModal(opts) {
     const modal = document.getElementById("ratingModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
     modalDishId = null;
+    syncBodyModalLock();
+    popModalHistoryIfTop("ratingModal", opts);
   }
 
   function renderModalControls() {
@@ -1683,15 +1886,17 @@ import {
     const modal = document.getElementById("customDishModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
+    syncBodyModalLock();
+    pushModalHistory("customDishModal");
     document.getElementById("customDishName").focus();
   }
 
-  function closeCustomDishModal() {
+  function closeCustomDishModal(opts) {
     const modal = document.getElementById("customDishModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
+    syncBodyModalLock();
+    popModalHistoryIfTop("customDishModal", opts);
   }
 
   async function handleCustomDishSubmit(event) {
@@ -2389,10 +2594,11 @@ import {
   function updateDishCartUI(dishId) {
     const rest = getActiveRestaurant();
     const food = (rest.foods || []).find(f => f.id === dishId);
-    const row = Array.from(document.querySelectorAll("[data-order-row]")).find(el => el.dataset.orderRow === dishId);
-    if (row) {
-      row.innerHTML = renderCardOrderRowInner(dishId, food?.name || "dish");
-    }
+    document.querySelectorAll("[data-order-row]").forEach(el => {
+      if (el.dataset.orderRow === dishId) {
+        el.innerHTML = renderCardOrderRowInner(dishId, food?.name || "dish");
+      }
+    });
     renderCartBar();
   }
 
@@ -2515,14 +2721,16 @@ import {
     const modal = document.getElementById("orderModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
+    syncBodyModalLock();
+    pushModalHistory("orderModal");
   }
 
-  function closeOrderModal() {
+  function closeOrderModal(opts) {
     const modal = document.getElementById("orderModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
+    syncBodyModalLock();
+    popModalHistoryIfTop("orderModal", opts);
   }
 
   async function handleOrderSubmit(e) {
@@ -2620,14 +2828,16 @@ import {
     const modal = document.getElementById("myOrdersModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
+    syncBodyModalLock();
+    pushModalHistory("myOrdersModal");
   }
 
-  function closeMyOrdersModal() {
+  function closeMyOrdersModal(opts) {
     const modal = document.getElementById("myOrdersModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
+    syncBodyModalLock();
+    popModalHistoryIfTop("myOrdersModal", opts);
   }
 
   /* ==================== NOTIFICATIONS & MOBILE ALERTS ==================== */
@@ -2843,14 +3053,16 @@ import {
     const modal = document.getElementById("notifModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
+    syncBodyModalLock();
+    pushModalHistory("notifModal");
   }
 
-  function closeNotifModal() {
+  function closeNotifModal(opts) {
     const modal = document.getElementById("notifModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
+    syncBodyModalLock();
+    popModalHistoryIfTop("notifModal", opts);
   }
 
   async function requestNotifPermission() {
@@ -3081,14 +3293,16 @@ import {
     const modal = document.getElementById("payModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
+    syncBodyModalLock();
+    pushModalHistory("payModal");
   }
 
-  function closePayModal() {
+  function closePayModal(opts) {
     const modal = document.getElementById("payModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
+    syncBodyModalLock();
+    popModalHistoryIfTop("payModal", opts);
   }
 
   function renderEditUpiPreview() {
@@ -3400,15 +3614,17 @@ import {
     const modal = document.getElementById("billModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
+    syncBodyModalLock();
+    pushModalHistory("billModal");
   }
 
-  function closeBillModal() {
+  function closeBillModal(opts) {
     activeBillOrder = null;
     const modal = document.getElementById("billModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
+    syncBodyModalLock();
+    popModalHistoryIfTop("billModal", opts);
   }
 
   function printCurrentBill() {
@@ -3660,15 +3876,17 @@ import {
     const modal = document.getElementById("editRestaurantModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
+    syncBodyModalLock();
+    pushModalHistory("editRestaurantModal");
   }
 
-  function closeEditRestaurantModal() {
+  function closeEditRestaurantModal(opts) {
     editingRestaurantId = null;
     const modal = document.getElementById("editRestaurantModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
+    syncBodyModalLock();
+    popModalHistoryIfTop("editRestaurantModal", opts);
   }
 
   function openDeleteRestaurantModal(restId) {
@@ -3685,10 +3903,11 @@ import {
     const modal = document.getElementById("deleteRestaurantModal");
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
-    document.body.classList.add("modal-open");
+    syncBodyModalLock();
+    pushModalHistory("deleteRestaurantModal");
   }
 
-  function closeDeleteRestaurantModal() {
+  function closeDeleteRestaurantModal(opts) {
     pendingDeleteRestId = null;
     const btn = document.getElementById("confirmDeleteRestBtn");
     if (btn) {
@@ -3698,7 +3917,8 @@ import {
     const modal = document.getElementById("deleteRestaurantModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("modal-open");
+    syncBodyModalLock();
+    popModalHistoryIfTop("deleteRestaurantModal", opts);
   }
 
   function renderMyRestaurantsList(activeId) {
@@ -4279,15 +4499,7 @@ import {
 
     document.addEventListener("keydown", e => {
       if (e.key === "Escape") {
-        if (!document.getElementById("ratingModal").hidden) closeRatingModal();
-        if (!document.getElementById("customDishModal").hidden) closeCustomDishModal();
-        if (!document.getElementById("editRestaurantModal").hidden) closeEditRestaurantModal();
-        if (!document.getElementById("deleteRestaurantModal").hidden) closeDeleteRestaurantModal();
-        if (!document.getElementById("orderModal").hidden) closeOrderModal();
-        if (!document.getElementById("myOrdersModal").hidden) closeMyOrdersModal();
-        if (!document.getElementById("notifModal").hidden) closeNotifModal();
-        if (!document.getElementById("payModal").hidden) closePayModal();
-        if (!document.getElementById("billModal").hidden) closeBillModal();
+        closeTopmostModal();
       }
     });
 
@@ -4365,7 +4577,7 @@ import {
     }
     document.getElementById("myOrdersPayBtn").addEventListener("click", () => {
       const amt = getSuggestedPayAmount();
-      closeMyOrdersModal();
+      closeMyOrdersModal({ skipHistoryPop: true });
       openPayModal(amt > 0 ? amt : null);
     });
     document.getElementById("closePayModal").addEventListener("click", closePayModal);
@@ -4385,7 +4597,7 @@ import {
     });
     document.getElementById("ownerSetupUpiBtn").addEventListener("click", () => {
       const restId = getActiveRestaurant().id;
-      closePayModal();
+      closePayModal({ skipHistoryPop: true });
       if (restId) openEditRestaurantModal(restId);
     });
     ["editRestUpiId", "editRestUpiName", "editRestNameInput"].forEach(id => {
@@ -4446,7 +4658,7 @@ import {
       target.read = true;
       saveNotifications();
       updateNotifBell();
-      closeNotifModal();
+      closeNotifModal({ skipHistoryPop: true });
       handleNotifViewJump(target.view);
     });
 
@@ -6113,12 +6325,17 @@ import {
     renderHeaderAndBadges();
     renderCategories();
     renderMenu();
+    try {
+      window.history.replaceState({ dfNav: true, view: activeView, modal: null }, "", buildNavUrl(activeView));
+    } catch (_) {}
+    window.addEventListener("popstate", handlePopState);
+
     const pageParam = (params.get("page") || params.get("mode") || "").toLowerCase();
     const notifViewParam = (params.get("notifView") || "").toLowerCase();
     if (pageParam === "owner" || pageParam === "owner-login" || pageParam === "owner-auth") {
-      switchView("owner-auth");
+      switchView("owner-auth", { replace: true });
     } else if (pageParam === "customer" || pageParam === "customer-login" || pageParam === "customer-auth") {
-      switchView("customer-auth");
+      switchView("customer-auth", { replace: true });
     } else if (["insights", "orders", "owner-auth", "rate"].includes(notifViewParam)) {
       handleNotifViewJump(notifViewParam);
     }
