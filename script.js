@@ -6290,6 +6290,16 @@ import {
   /* =========================== INIT =========================== */
 
   function init() {
+    window.addEventListener("error", evt => {
+      if (evt && evt.error) {
+        console.error("DineFlow runtime error:", evt.error);
+      }
+    });
+    window.addEventListener("unhandledrejection", evt => {
+      const reason = evt && evt.reason;
+      const msg = reason && (reason.message || String(reason));
+      console.warn("DineFlow unhandled promise rejection:", msg || reason);
+    });
     initSplashScreen();
     const params = new URLSearchParams(window.location.search);
     const paramRestId = params.get("restaurant");
