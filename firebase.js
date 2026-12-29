@@ -2306,9 +2306,9 @@ export async function saveDishNutrition(dish, restaurant, nutritionData) {
     ? nutritionData.ingredients.slice(0, 30)
         .filter(i => i && String(i.name || "").trim())
         .map(i => ({
-          name: String(i.name).trim().slice(0, 60),
+          name: String(i.name).trim().replace(/[\r\n]+/g, " ").slice(0, 60),
           quantity: Math.max(0, Math.min(5000, Math.round((Number(i.quantity) || 0) * 10) / 10)),
-          unit: String(i.unit || "g").trim().slice(0, 12) || "g"
+          unit: String(i.unit || "g").trim().replace(/[\r\n]+/g, " ").slice(0, 12) || "g"
         }))
     : [];
   const cleanAllergens = Array.isArray(nutritionData?.allergens)

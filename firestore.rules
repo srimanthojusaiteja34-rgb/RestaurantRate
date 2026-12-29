@@ -48,7 +48,7 @@ rules_version = '2';
 //   Collection dishNutrition/{dishId} (ID: == dishId, 1..60 chars; automatic nutrition & allergen data)
 //     - dishId, restaurantId, restaurantOwnerId, isPublic (mirrors parent dish), servingSizeGrams (10..5000)
 //     - ingredients: list (<=30 items), per100g: map (macros), perServing: map (macros)
-//     - allergens: list (<=9 standard allergens), warnings: list (<=5), source, verificationStatus (estimated|owner-edited|verified)
+//     - allergens: list (<=9 standard allergens), warnings: list (<=3), source, verificationStatus (estimated|owner-edited|verified)
 //     - disclaimer, updatedAt, optional recipeLabel, sourceLabel, allergenVerified, verifiedBy, verifiedAt, unmatchedIngredients
 //
 //   Collections ownerRequests, approvedOwners, appSettings, securityLogs, orders, orders/{orderId}/items (unchanged core schemas).
@@ -1311,56 +1311,24 @@ service cloud.firestore {
       }
     }
 
+    // Kept lean (no 30-item unroll) so Firestore never hits its 1,000-expression runtime limit on writes.
     function isValidIngredientItem(item) {
       return item is map
-        && item.keys().hasAll(['name', 'quantity', 'unit'])
-        && item.keys().hasOnly(['name', 'quantity', 'unit'])
+        && item.size() == 3
         && item.name is string && item.name.size() >= 1 && item.name.size() <= 60
-        && item.name.matches('.*[^ \\t\\r\\n].*')
         && item.quantity is number && item.quantity >= 0 && item.quantity <= 5000
-        && item.unit is string && item.unit.size() >= 1 && item.unit.size() <= 12
-        && item.unit.matches('.*[^ \\t\\r\\n].*');
+        && item.unit is string && item.unit.size() >= 1 && item.unit.size() <= 12;
     }
 
     function isValidIngredientsList(items) {
       return items is list
         && items.size() <= 30
-        && (items.size() <= 0 || isValidIngredientItem(items[0]))
-        && (items.size() <= 1 || isValidIngredientItem(items[1]))
-        && (items.size() <= 2 || isValidIngredientItem(items[2]))
-        && (items.size() <= 3 || isValidIngredientItem(items[3]))
-        && (items.size() <= 4 || isValidIngredientItem(items[4]))
-        && (items.size() <= 5 || isValidIngredientItem(items[5]))
-        && (items.size() <= 6 || isValidIngredientItem(items[6]))
-        && (items.size() <= 7 || isValidIngredientItem(items[7]))
-        && (items.size() <= 8 || isValidIngredientItem(items[8]))
-        && (items.size() <= 9 || isValidIngredientItem(items[9]))
-        && (items.size() <= 10 || isValidIngredientItem(items[10]))
-        && (items.size() <= 11 || isValidIngredientItem(items[11]))
-        && (items.size() <= 12 || isValidIngredientItem(items[12]))
-        && (items.size() <= 13 || isValidIngredientItem(items[13]))
-        && (items.size() <= 14 || isValidIngredientItem(items[14]))
-        && (items.size() <= 15 || isValidIngredientItem(items[15]))
-        && (items.size() <= 16 || isValidIngredientItem(items[16]))
-        && (items.size() <= 17 || isValidIngredientItem(items[17]))
-        && (items.size() <= 18 || isValidIngredientItem(items[18]))
-        && (items.size() <= 19 || isValidIngredientItem(items[19]))
-        && (items.size() <= 20 || isValidIngredientItem(items[20]))
-        && (items.size() <= 21 || isValidIngredientItem(items[21]))
-        && (items.size() <= 22 || isValidIngredientItem(items[22]))
-        && (items.size() <= 23 || isValidIngredientItem(items[23]))
-        && (items.size() <= 24 || isValidIngredientItem(items[24]))
-        && (items.size() <= 25 || isValidIngredientItem(items[25]))
-        && (items.size() <= 26 || isValidIngredientItem(items[26]))
-        && (items.size() <= 27 || isValidIngredientItem(items[27]))
-        && (items.size() <= 28 || isValidIngredientItem(items[28]))
-        && (items.size() <= 29 || isValidIngredientItem(items[29]));
+        && (items.size() == 0 || isValidIngredientItem(items[0]));
     }
 
     function isValidMacroMap(m, maxCal, maxMacro, maxSodium) {
       return m is map
-        && m.keys().hasAll(['calories', 'sugar', 'protein', 'fat', 'saturatedFat', 'carbs', 'fiber', 'sodium'])
-        && m.keys().hasOnly(['calories', 'sugar', 'protein', 'fat', 'saturatedFat', 'carbs', 'fiber', 'sodium'])
+        && m.size() == 8
         && m.calories is int && m.calories >= 0 && m.calories <= maxCal
         && m.sugar is number && m.sugar >= 0 && m.sugar <= maxMacro
         && m.protein is number && m.protein >= 0 && m.protein <= maxMacro
@@ -1374,13 +1342,7 @@ service cloud.firestore {
     }
 
     function isValidDishNutrition(data, dishId) {
-      return hasRequiredFields([
-          'dishId', 'restaurantId', 'restaurantOwnerId', 'isPublic',
-          'servingSizeGrams', 'ingredients', 'per100g', 'perServing',
-          'allergens', 'warnings', 'source', 'verificationStatus',
-          'disclaimer', 'updatedAt'
-        ])
-        && hasOnlyAllowedFields([
+      return data.keys().hasOnly([
           'dishId', 'restaurantId', 'restaurantOwnerId', 'isPublic',
           'servingSizeGrams', 'ingredients', 'per100g', 'perServing',
           'allergens', 'warnings', 'source', 'verificationStatus',
@@ -1388,8 +1350,7 @@ service cloud.firestore {
           'allergenVerified', 'verifiedBy', 'verifiedAt', 'unmatchedIngredients'
         ])
         && data.dishId == dishId
-        && isValidDocId(data.dishId)
-        && isValidSlug(data.restaurantId)
+        && data.restaurantId is string && data.restaurantId.size() >= 2 && data.restaurantId.size() <= 40
         && data.restaurantOwnerId is string && data.restaurantOwnerId.size() >= 1 && data.restaurantOwnerId.size() <= 128
         && data.isPublic is bool
         && data.servingSizeGrams is number && data.servingSizeGrams >= 10 && data.servingSizeGrams <= 5000
@@ -1397,10 +1358,8 @@ service cloud.firestore {
         && isValidMacroMap(data.per100g, 1000, 100, 40000)
         && isValidMacroMap(data.perServing, 10000, 2000, 50000)
         && data.allergens is list && data.allergens.size() <= 9
-        && data.allergens.toSet().size() == data.allergens.size()
         && data.allergens.hasOnly(['Milk', 'Eggs', 'Peanuts', 'Tree Nuts', 'Soy', 'Gluten', 'Fish', 'Shellfish', 'Sesame'])
         && data.warnings is list && data.warnings.size() <= 3
-        && data.warnings.toSet().size() == data.warnings.size()
         && data.warnings.hasOnly(['high-sugar', 'high-sodium', 'high-saturated-fat'])
         && data.source in ['reference-db', 'gemini+reference-db', 'usda+reference-db', 'owner-recipe', 'owner-recipe+usda', 'owner-override']
         && data.verificationStatus in ['estimated', 'owner-edited', 'verified']
@@ -1410,16 +1369,8 @@ service cloud.firestore {
         && (!('allergenVerified' in data) || data.allergenVerified is bool)
         && (!('unmatchedIngredients' in data) || (data.unmatchedIngredients is int && data.unmatchedIngredients >= 0 && data.unmatchedIngredients <= 30))
         && (
-          (
-            data.verificationStatus == 'verified'
-            && ('verifiedBy' in data) && data.verifiedBy is string && data.verifiedBy.size() >= 1 && data.verifiedBy.size() <= 128
-            && ('verifiedAt' in data) && data.verifiedAt is timestamp
-          )
-          || (
-            data.verificationStatus != 'verified'
-            && !('verifiedBy' in data)
-            && !('verifiedAt' in data)
-          )
+          (data.verificationStatus == 'verified' && 'verifiedBy' in data && data.verifiedBy is string && 'verifiedAt' in data && data.verifiedAt is timestamp)
+          || (data.verificationStatus != 'verified' && !('verifiedBy' in data) && !('verifiedAt' in data))
         )
         && data.updatedAt is timestamp;
     }

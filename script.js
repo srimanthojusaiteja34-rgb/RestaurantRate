@@ -4691,7 +4691,11 @@ import {
       }
       return saved;
     } catch (err) {
-      const msg = err?.message || "Could not analyze nutrition right now.";
+      let msg = err?.message || "Could not analyze nutrition right now.";
+      try {
+        const parsedErr = JSON.parse(msg);
+        if (parsedErr && parsedErr.error) msg = String(parsedErr.error);
+      } catch (_) {}
       nutritionFailedIds.set(dish.id, msg);
       if (showToasts) {
         showToast(`Nutrition failed for "${dish.name}" — tap Nutrition to retry.`, "error");

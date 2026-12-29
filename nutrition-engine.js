@@ -230,6 +230,92 @@ const INGREDIENT_ALIASES = [
 // Generic dish recipe templates (quantities per serving, summed to approximate servingSizeGrams).
 const RECIPE_TEMPLATES = [
   {
+    match: /\b(chicken\s+manchurian|gobi\s+manchurian|veg\s+manchurian|manchurian)\b/i,
+    label: "Manchurian (generic Indo-Chinese starter)",
+    servingGrams: 220,
+    ingredients: [
+      { key: "chicken", qty: 110, unit: "g" },
+      { key: "cornflour", qty: 24, unit: "g" },
+      { key: "onion", qty: 25, unit: "g" },
+      { key: "capsicum", qty: 20, unit: "g" },
+      { key: "oil", qty: 18, unit: "ml" },
+      { key: "soy sauce", qty: 10, unit: "ml" },
+      { key: "chili sauce", qty: 8, unit: "g" },
+      { key: "garlic", qty: 4, unit: "g" },
+      { key: "salt", qty: 1, unit: "g" }
+    ]
+  },
+  {
+    match: /\b(chike?n\s+fry|chicken\s+fry|fried\s+chicken)\b/i,
+    label: "Chicken Fry (generic spiced starter)",
+    servingGrams: 200,
+    ingredients: [
+      { key: "chicken thigh", qty: 135, unit: "g" },
+      { key: "oil", qty: 20, unit: "ml" },
+      { key: "onion", qty: 18, unit: "g" },
+      { key: "ginger", qty: 6, unit: "g" },
+      { key: "garlic", qty: 6, unit: "g" },
+      { key: "cornflour", qty: 8, unit: "g" },
+      { key: "spices", qty: 5.5, unit: "g" },
+      { key: "salt", qty: 1.5, unit: "g" }
+    ]
+  },
+  {
+    match: /\b(gajar\s+ka\s+halwa|carrot\s+halwa|halwa)\b/i,
+    label: "Gajar Ka Halwa (generic Indian dessert)",
+    servingGrams: 130,
+    ingredients: [
+      { key: "carrot", qty: 60, unit: "g" },
+      { key: "milk", qty: 35, unit: "ml" },
+      { key: "sugar", qty: 20, unit: "g" },
+      { key: "ghee", qty: 10, unit: "g" },
+      { key: "cashew", qty: 4, unit: "g" },
+      { key: "cardamom", qty: 1, unit: "g" }
+    ]
+  },
+  {
+    match: /\b(tiramisu)\b/i,
+    label: "Classic Tiramisu (generic dessert slice)",
+    servingGrams: 120,
+    ingredients: [
+      { key: "cream", qty: 42, unit: "g" },
+      { key: "cheese", qty: 28, unit: "g" },
+      { key: "bread", qty: 22, unit: "g" },
+      { key: "sugar", qty: 16, unit: "g" },
+      { key: "coffee", qty: 8, unit: "g" },
+      { key: "cocoa", qty: 4, unit: "g" }
+    ]
+  },
+  {
+    match: /\b(dal\s+rice|dal\s+chawal|khichdi)\b/i,
+    label: "Dal Rice (generic comfort bowl)",
+    servingGrams: 300,
+    ingredients: [
+      { key: "rice", qty: 155, unit: "g" },
+      { key: "lentils", qty: 115, unit: "g" },
+      { key: "tomato", qty: 12, unit: "g" },
+      { key: "onion", qty: 8, unit: "g" },
+      { key: "ghee", qty: 6, unit: "g" },
+      { key: "spices", qty: 2.5, unit: "g" },
+      { key: "salt", qty: 1.5, unit: "g" }
+    ]
+  },
+  {
+    match: /\b(egg\s+biryani)\b/i,
+    label: "Egg Biryani (generic restaurant serving)",
+    servingGrams: 330,
+    ingredients: [
+      { key: "basmati rice", qty: 185, unit: "g" },
+      { key: "egg", qty: 80, unit: "g" },
+      { key: "onion", qty: 28, unit: "g" },
+      { key: "yogurt", qty: 16, unit: "g" },
+      { key: "oil", qty: 10, unit: "ml" },
+      { key: "ghee", qty: 5, unit: "g" },
+      { key: "spices", qty: 4.5, unit: "g" },
+      { key: "salt", qty: 1.5, unit: "g" }
+    ]
+  },
+  {
     match: /\b(vanilla\s+ice\s*cream|ice\s*cream|gelato)\b/i,
     label: "Vanilla Ice Cream (generic dairy recipe)",
     servingGrams: 100,
@@ -292,22 +378,7 @@ const RECIPE_TEMPLATES = [
     ]
   },
   {
-    match: /\b(chicken\s+biryani|hyderabadi\s+biryani|dum\s+biryani)\b/i,
-    label: "Chicken Biryani (generic restaurant serving)",
-    servingGrams: 350,
-    ingredients: [
-      { key: "basmati rice", qty: 180, unit: "g" },
-      { key: "chicken thigh", qty: 95, unit: "g" },
-      { key: "onion", qty: 30, unit: "g" },
-      { key: "yogurt", qty: 22, unit: "g" },
-      { key: "oil", qty: 11, unit: "ml" },
-      { key: "ghee", qty: 6, unit: "g" },
-      { key: "spices", qty: 5, unit: "g" },
-      { key: "salt", qty: 1.5, unit: "g" }
-    ]
-  },
-  {
-    match: /\b(mutton\s+biryani|lamb\s+biryani)\b/i,
+    match: /\b(mutton\s+(dum\s+|hyderabadi\s+)?biryani|lamb\s+biryani)\b/i,
     label: "Mutton Biryani (generic restaurant serving)",
     servingGrams: 360,
     ingredients: [
@@ -322,7 +393,38 @@ const RECIPE_TEMPLATES = [
     ]
   },
   {
-    match: /\b(veg\s+biryani|paneer\s+biryani|biryani)\b/i,
+    match: /\b(veg\s+(dum\s+|hyderabadi\s+)?biryani|paneer\s+(dum\s+|hyderabadi\s+)?biryani)\b/i,
+    label: "Veg/Paneer Biryani (generic serving)",
+    servingGrams: 320,
+    ingredients: [
+      { key: "basmati rice", qty: 185, unit: "g" },
+      { key: "paneer", qty: 38, unit: "g" },
+      { key: "potato", qty: 30, unit: "g" },
+      { key: "carrot", qty: 20, unit: "g" },
+      { key: "green peas", qty: 15, unit: "g" },
+      { key: "onion", qty: 15, unit: "g" },
+      { key: "ghee", qty: 10, unit: "g" },
+      { key: "spices", qty: 5.5, unit: "g" },
+      { key: "salt", qty: 1.5, unit: "g" }
+    ]
+  },
+  {
+    match: /\b(chicken\s+(dum\s+|hyderabadi\s+)?biryani|hyderabadi\s+biryani|dum\s+biryani)\b/i,
+    label: "Chicken Biryani (generic restaurant serving)",
+    servingGrams: 350,
+    ingredients: [
+      { key: "basmati rice", qty: 180, unit: "g" },
+      { key: "chicken thigh", qty: 95, unit: "g" },
+      { key: "onion", qty: 30, unit: "g" },
+      { key: "yogurt", qty: 22, unit: "g" },
+      { key: "oil", qty: 11, unit: "ml" },
+      { key: "ghee", qty: 6, unit: "g" },
+      { key: "spices", qty: 5, unit: "g" },
+      { key: "salt", qty: 1.5, unit: "g" }
+    ]
+  },
+  {
+    match: /\b(biryani)\b/i,
     label: "Veg/Paneer Biryani (generic serving)",
     servingGrams: 320,
     ingredients: [
@@ -955,7 +1057,13 @@ function buildCategoryFallback({ name, description, category, diet }) {
 }
 
 function matchDishTemplate({ name, description, category, diet }) {
-  const hay = `${name || ""} ${description || ""}`;
+  const dishName = String(name || "");
+  for (const tpl of RECIPE_TEMPLATES) {
+    if (tpl.match.test(dishName)) {
+      return tpl;
+    }
+  }
+  const hay = `${dishName} ${description || ""}`;
   for (const tpl of RECIPE_TEMPLATES) {
     if (tpl.match.test(hay)) {
       return tpl;
