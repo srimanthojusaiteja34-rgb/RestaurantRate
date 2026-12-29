@@ -5,6 +5,17 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 
+// Load local .env safely if present (excluded from git & Cloud Run uploads)
+try {
+  if (typeof process.loadEnvFile === "function") {
+    process.loadEnvFile(path.join(__dirname, ".env"));
+  }
+} catch (err) {
+  if (!err || err.code !== "ENOENT") {
+    console.warn("Note: could not load .env:", err.message || err);
+  }
+}
+
 const PORT = Number(process.env.PORT) || 8080;
 const ROOT = __dirname;
 
@@ -13,9 +24,14 @@ const PUBLIC_FILES = new Set([
   "/style.css",
   "/script.js",
   "/firebase.js",
+  "/maps-shim.js",
   "/manifest.json",
   "/sw.js",
   "/offline.html"
+]);
+
+const VENDOR_FILES = new Map([
+  ["/vendor/js-api-loader/index.js", path.join(ROOT, "node_modules", "@googlemaps", "js-api-loader", "dist", "index.js")]
 ]);
 
 const MIME_TYPES = {
@@ -49,6 +65,31 @@ const ASSET_LINKS_JSON = JSON.stringify([
 const COMPRESSIBLE_EXTS = new Set([".html", ".css", ".js", ".mjs", ".json", ".svg"]);
 const fileCache = new Map();
 
+// Sliding-window in-memory rate limiter for /api/* routes
+const rateBuckets = new Map();
+function checkRateLimit(key, maxRequests = 30, windowMs = 60000) {
+  const now = Date.now();
+  const bucket = rateBuckets.get(key) || [];
+  const fresh = bucket.filter(ts => now - ts < windowMs);
+  if (fresh.length >= maxRequests) {
+    rateBuckets.set(key, fresh);
+    return false;
+  }
+  fresh.push(now);
+  rateBuckets.set(key, fresh);
+  if (rateBuckets.size > 5000) {
+    for (const [k, vals] of rateBuckets) {
+      if (!vals.length || now - vals[vals.length - 1] > windowMs) rateBuckets.delete(k);
+    }
+  }
+  return true;
+}
+
+function getClientIp(req) {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return fwd || req.socket?.remoteAddress || "unknown";
+}
+
 function loadCachedAsset(filePath, callback) {
   const cached = fileCache.get(filePath);
   if (cached) {
@@ -81,13 +122,13 @@ function loadCachedAsset(filePath, callback) {
 
 const CSP_POLICY = [
   "default-src 'self'",
-  "script-src 'self' https://www.gstatic.com https://unpkg.com https://cdnjs.cloudflare.com https://apis.google.com",
+  "script-src 'self' https://www.gstatic.com https://unpkg.com https://cdnjs.cloudflare.com https://apis.google.com https://maps.googleapis.com https://maps.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
   "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://*.gstatic.com wss://*.firebaseio.com",
   "frame-src 'self' https://majestic-text-p4flp.firebaseapp.com https://accounts.google.com",
-  "worker-src 'self'",
+  "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -102,7 +143,7 @@ const BASE_SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Permissions-Policy": "camera=(self), geolocation=(), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()",
+  "Permissions-Policy": "camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Cross-Origin-Resource-Policy": "same-origin",
   "X-Permitted-Cross-Domain-Policies": "none"
@@ -120,22 +161,290 @@ function send(res, status, contentType, body, extraHeaders = {}) {
   res.end(buf);
 }
 
-const server = http.createServer((req, res) => {
-  const reqMethod = req.method || "GET";
-  if (reqMethod !== "GET" && reqMethod !== "HEAD") {
-    send(res, 405, "text/plain; charset=utf-8", "Method Not Allowed", { "Cache-Control": "no-store" });
+function sendJson(res, status, payload, extraHeaders = {}) {
+  send(res, status, "application/json; charset=utf-8", JSON.stringify(payload), {
+    "Cache-Control": "no-store",
+    ...extraHeaders
+  });
+}
+
+function readJsonBody(req, maxBytes = 24576) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", chunk => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(Object.assign(new Error("Payload too large"), { statusCode: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch (_) {
+        reject(Object.assign(new Error("Invalid JSON body"), { statusCode: 400 }));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+async function handleApiGeocode(req, res, parsedUrl) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`geo:${ip}`, 20, 60000)) {
+    sendJson(res, 429, { error: "Too many geocoding requests. Please wait a minute." });
+    return;
+  }
+  const address = String(parsedUrl.searchParams.get("address") || "").trim();
+  if (!address || address.length > 300) {
+    sendJson(res, 400, { error: "Valid address (1-300 chars) required." });
+    return;
+  }
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY || "";
+  if (!apiKey) {
+    sendJson(res, 503, { error: "Geocoding proxy not configured (missing GOOGLE_MAPS_API_KEY). Use manual coordinates or city preset." });
+    return;
+  }
+  try {
+    const upstream = new URL("https://geocode.googleapis.com/v4/geocode/address");
+    upstream.searchParams.set("address.addressLines", address);
+    const resp = await fetch(upstream, {
+      method: "GET",
+      headers: {
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "results.placeId,results.formattedAddress,results.location,results.viewport"
+      }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      sendJson(res, resp.status, { error: data?.error?.message || "Geocoding request rejected." });
+      return;
+    }
+    const first = Array.isArray(data?.results) ? data.results[0] : null;
+    const lat = first?.location?.latitude;
+    const lng = first?.location?.longitude;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      sendJson(res, 404, { error: "No coordinates found for that address." });
+      return;
+    }
+    sendJson(res, 200, {
+      placeId: first.placeId || "",
+      formattedAddress: first.formattedAddress || address,
+      location: { lat, lng }
+    });
+  } catch (_) {
+    sendJson(res, 502, { error: "Failed to reach Google Geocoding service." });
+  }
+}
+
+function buildRuleRecommendations({ dishes, mood, budget, diet, cuisine, favNames, ratedHigh }) {
+  const moodKeywords = {
+    comfort: ["biryani", "butter", "makhani", "dal", "curry", "khichdi", "soup", "noodle", "rice", "paratha", "naan", "main course"],
+    spicy: ["spicy", "chili", "chilli", "65", "tikka", "pepper", "masala", "schezwan", "tandoori", "biryani", "starter", "andhra"],
+    sweet: ["dessert", "gulab", "jamun", "brownie", "cake", "ice", "kulfi", "halwa", "shake", "sweet", "lassi", "chocolate"],
+    healthy: ["salad", "grilled", "veg", "soup", "juice", "fresh", "tikka", "clear", "lemon", "steamed"],
+    quick: ["starter", "snack", "roll", "fries", "corn", "sandwich", "juice", "drink", "coffee", "tea", "chai", "bite"]
+  };
+  const normMood = String(mood || "comfort").toLowerCase();
+  const keys = moodKeywords[normMood] || moodKeywords.comfort;
+  const cuisineNeedle = String(cuisine || "").trim().toLowerCase();
+  const favSet = new Set((favNames || []).map(s => String(s).toLowerCase()));
+  const ratedHighSet = new Set((ratedHigh || []).map(s => String(s)));
+
+  const scored = dishes
+    .filter(d => {
+      if (budget > 0 && d.price > budget) return false;
+      if (diet === "veg" && d.diet !== "veg") return false;
+      if (diet === "non-veg" && d.diet !== "non-veg") return false;
+      return true;
+    })
+    .map(d => {
+      const hay = `${d.name} ${d.category} ${d.cuisine || ""} ${d.restaurant}`.toLowerCase();
+      let score = (d.rating || 0) * 1.4 + Math.min(d.reviews || 0, 20) * 0.12;
+      const reasons = [];
+      const moodMatch = keys.some(k => hay.includes(k));
+      if (moodMatch) {
+        score += 3.0;
+        reasons.push(`Matches ${normMood} mood`);
+      }
+      if (cuisineNeedle && cuisineNeedle !== "all" && hay.includes(cuisineNeedle)) {
+        score += 2.5;
+        reasons.push(`Matches "${cuisine}" preference`);
+      }
+      if (budget > 0 && d.price <= budget) {
+        score += 0.8;
+        reasons.push(`Within ₹${budget} budget`);
+      }
+      if (d.reviews > 0 && d.rating >= 4.0) {
+        reasons.push(`Highly rated (${d.rating.toFixed(1)}★ from ${d.reviews})`);
+      }
+      if (favSet.has(d.name.toLowerCase())) {
+        score += 1.5;
+        reasons.push("Saved in your Favorites");
+      }
+      if (ratedHighSet.has(d.id)) {
+        score += 1.0;
+        reasons.push("You rated this dish highly");
+      }
+      if (!reasons.length) {
+        reasons.push(d.reviews > 0 ? `Rated ${d.rating.toFixed(1)}★ on live menu` : "Popular pick from live menu");
+      }
+      return {
+        id: d.id,
+        restaurantId: d.restaurantId,
+        restaurantName: d.restaurant,
+        name: d.name,
+        category: d.category,
+        price: d.price,
+        diet: d.diet,
+        avgRating: d.rating,
+        reviewCount: d.reviews,
+        reason: reasons.slice(0, 2).join(" · ") + ".",
+        _score: score
+      };
+    })
+    .sort((a, b) => b._score - a._score)
+    .slice(0, 6)
+    .map(({ _score, ...rest }) => rest);
+
+  return scored;
+}
+
+async function handleApiRecommendations(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`rec:${ip}`, 15, 60000)) {
+    sendJson(res, 429, { error: "Too many recommendation requests. Please wait a minute." });
+    return;
+  }
+  let body;
+  try {
+    body = await readJsonBody(req, 65536);
+  } catch (err) {
+    sendJson(res, err.statusCode || 400, { error: err.message || "Bad request." });
+    return;
+  }
+  const rawDishes = Array.isArray(body?.candidates)
+    ? body.candidates
+    : (Array.isArray(body?.dishes) ? body.dishes : []);
+  const dishes = rawDishes.slice(0, 60);
+  if (!dishes.length) {
+    sendJson(res, 200, { engine: "fallback", configured: Boolean(process.env.GEMINI_API_KEY), recommendations: [] });
+    return;
+  }
+  const compactDishes = dishes.map(d => ({
+    id: String(d.id || "").slice(0, 60),
+    restaurantId: String(d.restaurantId || "").slice(0, 40),
+    name: String(d.name || "").slice(0, 60),
+    restaurant: String(d.restaurantName || "").slice(0, 60),
+    cuisine: String(d.cuisine || "").slice(0, 40),
+    category: String(d.category || "").slice(0, 30),
+    diet: d.diet === "non-veg" ? "non-veg" : "veg",
+    price: Number(d.price) || 0,
+    rating: Number(d.avgRating) || 0,
+    reviews: Number(d.reviewCount ?? d.ratingCount) || 0
+  }));
+  const mood = String(body?.mood || "comfort").slice(0, 40);
+  const budget = Math.max(0, Math.min(50000, Number(body?.budget) || 0));
+  const diet = String(body?.diet || "all").slice(0, 12);
+  const cuisine = String(body?.cuisine || "all").slice(0, 40);
+  const rawFavs = Array.isArray(body?.favNames) ? body.favNames : (Array.isArray(body?.favorites) ? body.favorites : []);
+  const favNames = rawFavs.slice(0, 10).map(s => String(s).slice(0, 60));
+  const ratedHigh = Array.isArray(body?.ratedHigh) ? body.ratedHigh.slice(0, 10).map(s => String(s).slice(0, 60)) : [];
+
+  const fallbackRecs = () => buildRuleRecommendations({ dishes: compactDishes, mood, budget, diet, cuisine, favNames, ratedHigh });
+
+  const geminiKey = process.env.GEMINI_API_KEY || "";
+  if (!geminiKey) {
+    sendJson(res, 200, {
+      engine: "fallback",
+      configured: false,
+      recommendations: fallbackRecs(),
+      note: "GEMINI_API_KEY is not configured; using DineFlow Smart Rule Engine."
+    });
     return;
   }
 
+  const dishById = new Map(compactDishes.map(d => [d.id, d]));
+  const model = /^[a-zA-Z0-9.-]{3,60}$/.test(process.env.GEMINI_MODEL || "") ? process.env.GEMINI_MODEL : "gemini-2.0-flash";
+  const prompt = [
+    "You are a restaurant dish recommendation assistant. Pick up to 5 best dish IDs strictly from the provided JSON catalog (never invent dishes or ratings).",
+    `User preferences: mood="${mood}", maxBudgetINR=${budget || "none"}, diet="${diet}", cuisine="${cuisine}", liked="${favNames.join(", ")}".`,
+    'Respond ONLY with strict JSON array: [{"id":"<dishId>","reason":"<short honest 1-sentence reason>"}]',
+    `Catalog: ${JSON.stringify(compactDishes.slice(0, 40))}`
+  ].join("\n");
+
+  try {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      sendJson(res, 200, {
+        engine: "fallback",
+        configured: true,
+        recommendations: fallbackRecs(),
+        note: "External AI unavailable right now; using Smart Rule Engine."
+      });
+      return;
+    }
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+    const parsed = JSON.parse(rawText);
+    const recs = (Array.isArray(parsed) ? parsed : [])
+      .filter(r => r && dishById.has(String(r.id)))
+      .slice(0, 6)
+      .map(r => {
+        const d = dishById.get(String(r.id));
+        return {
+          id: d.id,
+          restaurantId: d.restaurantId,
+          restaurantName: d.restaurant,
+          name: d.name,
+          category: d.category,
+          price: d.price,
+          diet: d.diet,
+          avgRating: d.rating,
+          reviewCount: d.reviews,
+          reason: String(r.reason || "").trim().slice(0, 180)
+        };
+      });
+    sendJson(res, 200, {
+      engine: recs.length ? "gemini" : "fallback",
+      configured: true,
+      recommendations: recs.length ? recs : fallbackRecs()
+    });
+  } catch (_) {
+    sendJson(res, 200, {
+      engine: "fallback",
+      configured: true,
+      recommendations: fallbackRecs(),
+      note: "Could not reach AI service; using Smart Rule Engine."
+    });
+  }
+}
+
+const server = http.createServer((req, res) => {
+  const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
   if (rawUrl.length > 4096) {
     send(res, 414, "text/plain; charset=utf-8", "URI Too Long", { "Cache-Control": "no-store" });
     return;
   }
 
+  let parsedUrl;
   let pathname = "/";
   try {
-    pathname = decodeURIComponent(new URL(rawUrl, "http://localhost").pathname);
+    parsedUrl = new URL(rawUrl, "http://localhost");
+    pathname = decodeURIComponent(parsedUrl.pathname);
   } catch (_) {
     send(res, 400, "text/plain; charset=utf-8", "Bad Request", { "Cache-Control": "no-store" });
     return;
@@ -143,6 +452,44 @@ const server = http.createServer((req, res) => {
 
   if (pathname.includes("\0") || pathname.includes("..")) {
     send(res, 400, "text/plain; charset=utf-8", "Bad Request", { "Cache-Control": "no-store" });
+    return;
+  }
+
+  // API Routes
+  if (pathname === "/api/maps-config" && reqMethod === "GET") {
+    sendJson(res, 200, {
+      apiKey: process.env.GOOGLE_MAPS_CLIENT_KEY || "",
+      mapId: process.env.GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID",
+      geocodeAvailable: Boolean(process.env.GOOGLE_MAPS_API_KEY)
+    });
+    return;
+  }
+
+  if (pathname === "/api/ai-status" && reqMethod === "GET") {
+    sendJson(res, 200, {
+      aiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      engine: process.env.GEMINI_API_KEY ? "gemini" : "rules"
+    });
+    return;
+  }
+
+  if (pathname === "/api/geocode" && reqMethod === "GET") {
+    handleApiGeocode(req, res, parsedUrl);
+    return;
+  }
+
+  if (pathname === "/api/recommendations" && reqMethod === "POST") {
+    handleApiRecommendations(req, res);
+    return;
+  }
+
+  if (pathname.startsWith("/api/")) {
+    sendJson(res, 404, { error: "API endpoint not found." });
+    return;
+  }
+
+  if (reqMethod !== "GET" && reqMethod !== "HEAD") {
+    send(res, 405, "text/plain; charset=utf-8", "Method Not Allowed", { "Cache-Control": "no-store" });
     return;
   }
 
@@ -164,6 +511,34 @@ const server = http.createServer((req, res) => {
       return;
     }
     send(res, 200, "application/json; charset=utf-8", buf, extra);
+    return;
+  }
+
+  if (VENDOR_FILES.has(pathname)) {
+    const vendorPath = VENDOR_FILES.get(pathname);
+    loadCachedAsset(vendorPath, (err, entry) => {
+      if (err) {
+        send(res, 404, "text/plain; charset=utf-8", "Not Found", { "Cache-Control": "no-store" });
+        return;
+      }
+      const acceptEncoding = String(req.headers["accept-encoding"] || "");
+      const useGzip = Boolean(entry.gzip && /\bgzip\b/i.test(acceptEncoding));
+      const payload = useGzip ? entry.gzip : entry.raw;
+      const extraHeaders = { "Cache-Control": "public, max-age=86400" };
+      if (entry.gzip) extraHeaders["Vary"] = "Accept-Encoding";
+      if (useGzip) extraHeaders["Content-Encoding"] = "gzip";
+      if (reqMethod === "HEAD") {
+        res.writeHead(200, {
+          ...BASE_SECURITY_HEADERS,
+          "Content-Type": "text/javascript; charset=utf-8",
+          "Content-Length": String(payload.length),
+          ...extraHeaders
+        });
+        res.end();
+        return;
+      }
+      send(res, 200, "text/javascript; charset=utf-8", payload, extraHeaders);
+    });
     return;
   }
 
@@ -216,7 +591,7 @@ const server = http.createServer((req, res) => {
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";
     } else if (isAllowedAsset) {
       extraHeaders["Cache-Control"] = "public, max-age=86400";
-    } else if (pathname === "/style.css" || pathname === "/script.js" || pathname === "/firebase.js") {
+    } else if (pathname === "/style.css" || pathname === "/script.js" || pathname === "/firebase.js" || pathname === "/maps-shim.js") {
       extraHeaders["Cache-Control"] = rawUrl.includes("?v=") ? "public, max-age=86400" : "no-cache, must-revalidate";
     } else {
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";

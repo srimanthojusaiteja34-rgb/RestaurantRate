@@ -27,8 +27,9 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=29" as="style">
-  <link rel="stylesheet" href="/style.css?v=29">
+  <link rel="preload" href="/style.css?v=32" as="style">
+  <link rel="stylesheet" href="/style.css?v=32">
+  <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
 </head>
@@ -65,11 +66,25 @@
 
       <!-- Desktop SaaS Sidebar Navigation -->
       <nav class="desktop-nav" aria-label="Primary navigation">
-        <span class="nav-section-label">Workspace</span>
+        <span class="nav-section-label">Explore</span>
         <button type="button" class="nav-tab active" data-view="rate">
           <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
-          <span>Explore Menu</span>
+          <span>Menu &amp; Rate</span>
         </button>
+        <button type="button" class="nav-tab" data-view="discover">
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <span>Discover</span>
+        </button>
+        <button type="button" class="nav-tab" data-view="map">
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"></path><circle cx="12" cy="11" r="2.2"></circle></svg>
+          <span>Nearby Map</span>
+        </button>
+        <button type="button" class="nav-tab" data-view="favorites">
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"></path></svg>
+          <span>Favorites</span>
+          <span class="nav-badge" id="desktopFavBadge" hidden>0</span>
+        </button>
+        <span class="nav-section-label nav-section-gap" data-owner-only hidden>Owner Suite</span>
         <button type="button" class="nav-tab" data-view="insights" data-owner-only hidden>
           <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"></path></svg>
           <span>Dashboard</span>
@@ -99,8 +114,12 @@
         </button>
       </nav>
 
-      <!-- Auth & Install Controls -->
+      <!-- Auth, Theme & Install Controls -->
       <div class="auth-slot">
+        <button type="button" class="theme-toggle-btn" id="themeToggleBtn" aria-label="Switch light or dark theme" title="Toggle Light / Dark theme">
+          <span class="theme-ico-dark" aria-hidden="true">☀</span>
+          <span class="theme-ico-light" aria-hidden="true">☾</span>
+        </button>
         <button type="button" class="install-btn" id="pwaInstallBtn" hidden aria-label="Install DineFlow app">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3v12"></path>
@@ -159,12 +178,13 @@
     <section id="view-rate" class="view active" aria-labelledby="rateHeading">
       <div class="welcome-empty-card panel" id="noRestaurantWelcome" hidden>
         <p class="hero-eyebrow">Welcome to DineFlow</p>
-        <h2 class="welcome-empty-title">No restaurant connected yet</h2>
-        <p class="hero-lead">Scan a restaurant's table QR code or enter its Restaurant ID to view the menu and rate dishes. Own a restaurant? Request owner access to manage your private menu and reviews.</p>
+        <h2 class="welcome-empty-title">Discover, dine, rate &amp; improve</h2>
+        <p class="hero-lead">Explore nearby public restaurants, check trending dishes, scan a table QR code, or enter a Restaurant ID. Own a restaurant? Request owner access to manage your private menu, bills, and reviews.</p>
         <div class="hero-actions">
-          <button type="button" class="btn btn-primary" data-jump-view="qr">Scan QR / Enter ID</button>
-          <button type="button" class="btn btn-secondary" data-jump-view="customer-auth">Customer Login</button>
-          <button type="button" class="btn btn-secondary" data-jump-view="owner-auth">Owner Login / Request Access</button>
+          <button type="button" class="btn btn-primary" data-jump-view="discover">Discover Restaurants</button>
+          <button type="button" class="btn btn-secondary" data-jump-view="map">Nearby Map</button>
+          <button type="button" class="btn btn-secondary" data-jump-view="qr">Scan QR / Enter ID</button>
+          <button type="button" class="btn btn-secondary" data-jump-view="owner-auth">Owner Portal</button>
         </div>
       </div>
 
@@ -176,13 +196,14 @@
           <div class="hero-actions">
             <button type="button" class="btn btn-primary" id="openCustomDishBtn">+ Rate an unlisted dish</button>
             <button type="button" class="btn btn-secondary" id="openMyOrdersBtn">My Orders <span class="inline-count-pill" id="myOrdersBadge" hidden>0</span></button>
+            <button type="button" class="btn btn-secondary" id="saveActiveRestFavBtn" aria-pressed="false" title="Save restaurant to Favorites">♡ Save</button>
             <button type="button" class="btn btn-secondary" id="openPayModalBtn" hidden>Pay Bill (UPI QR)</button>
             <button type="button" class="btn btn-secondary" data-jump-view="insights" data-owner-only hidden>View Owner Insights →</button>
           </div>
           <div class="role-entry-strip" id="heroRoleEntryStrip">
-            <button type="button" class="role-entry-btn" data-jump-view="customer-auth">
-              <span class="role-entry-kicker">Diner</span>
-              <span class="role-entry-title">Customer Login</span>
+            <button type="button" class="role-entry-btn" data-jump-view="discover">
+              <span class="role-entry-kicker">Explore</span>
+              <span class="role-entry-title">Smart Finder &amp; AI Picks</span>
             </button>
             <button type="button" class="role-entry-btn is-owner" data-jump-view="owner-auth">
               <span class="role-entry-kicker">Business</span>
@@ -261,10 +282,19 @@
 
       <div class="section-header-row">
         <h2 class="section-title"><span id="menuSectionLabel">Menu Dishes</span> <span class="muted-count" id="menuResultCount"></span></h2>
-        <span class="section-hint" id="menuSectionHint">Ratings from previous customers · Written reviews are owner-only</span>
+        <span class="section-hint" id="menuSectionHint">Ratings from previous customers · Written reviews stay private unless owner publishes to gallery</span>
       </div>
 
       <div id="menuGrid" class="menu-grid"></div>
+
+      <!-- Owner-approved Public Photo Reviews Gallery -->
+      <section id="publicGallerySection" class="gallery-section" hidden aria-labelledby="publicGalleryTitle">
+        <div class="section-header-row">
+          <h2 class="section-title" id="publicGalleryTitle">Community Photo Reviews <span class="muted-count" id="publicGalleryCount"></span></h2>
+          <span class="section-hint">Reviews approved by this restaurant owner for public display</span>
+        </div>
+        <div id="publicGalleryGrid" class="gallery-grid"></div>
+      </section>
     </section>
 
     <!-- ======================= VIEW 2: OWNER INSIGHTS ======================= -->
@@ -768,6 +798,15 @@
                 <span class="mini-label" style="display:block;margin:14px 0 8px;">Security Activity Log (Immutable)</span>
                 <div id="adminSecurityLogsList" class="admin-log-list"></div>
               </div>
+
+              <div id="adminReportsWrap" hidden>
+                <div class="admin-approvals-head" style="margin-top:16px;">
+                  <h4>Review Moderation Reports</h4>
+                  <span class="nav-badge" id="adminOpenReportsBadge" hidden>0</span>
+                </div>
+                <p class="auth-note" style="text-align:left;margin:0 0 8px;">Inspect user-reported reviews or inappropriate photos. Removing a review atomically updates the dish's public star aggregate.</p>
+                <div id="adminReportsList" class="admin-req-list"></div>
+              </div>
             </div>
 
             <button type="button" class="btn btn-ghost btn-block" id="ownerSignOutBtn">Sign Out</button>
@@ -820,12 +859,252 @@
 
             <div class="auth-action-stack">
               <button type="button" class="btn btn-primary btn-block" data-jump-view="rate">Browse &amp; Rate Menu →</button>
+              <button type="button" class="btn btn-secondary btn-block" data-jump-view="favorites">My Favorites &amp; Wishlist</button>
               <button type="button" class="btn btn-secondary btn-block" data-jump-view="owner-auth">Own a Restaurant? Open Owner Portal</button>
               <button type="button" class="btn btn-ghost btn-block" id="customerSignOutBtn">Sign Out</button>
+            </div>
+
+            <div id="myReviewsSection" class="my-reviews-section" hidden>
+              <div class="panel-head" style="margin-top:18px;">
+                <h4>My Submitted Reviews</h4>
+                <span class="panel-caption" id="myReviewsCount">0 reviews</span>
+              </div>
+              <div id="myReviewsList" class="my-reviews-list"></div>
             </div>
           </div>
         </article>
       </div>
+    </section>
+
+    <!-- ======================= VIEW 7: DISCOVER (SMART FINDER + AI + TRENDING) ======================= -->
+    <section id="view-discover" class="view" aria-labelledby="discoverHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Smart Discovery · Real Live Data</p>
+          <h2 id="discoverHeading" class="page-title">Discover Restaurants &amp; Dishes</h2>
+          <p class="page-subtitle">Search across public restaurants, filter by cuisine, budget, diet &amp; distance, explore trending rankings, and get smart dish picks.</p>
+        </div>
+        <div class="page-head-actions">
+          <button type="button" class="btn btn-secondary" data-jump-view="map">Open Nearby Map</button>
+          <button type="button" class="btn btn-ghost" id="finderResetBtn">Clear Filters</button>
+        </div>
+      </div>
+
+      <!-- Smart Restaurant Finder Panel -->
+      <article class="panel finder-panel">
+        <div class="finder-search-wrap">
+          <div class="search-field">
+            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="M20 20l-3.5-3.5"></path>
+            </svg>
+            <input id="finderSearchInput" type="search" autocomplete="off" placeholder="Search restaurants, cuisines, cities, or dishes..." aria-label="Search restaurants and dishes">
+          </div>
+          <div id="finderSuggestions" class="finder-suggestions" hidden role="listbox" aria-label="Search suggestions"></div>
+        </div>
+
+        <div id="recentSearchesRow" class="recent-searches-row" hidden></div>
+
+        <div class="finder-filters-grid">
+          <label class="field">
+            <span>Cuisine</span>
+            <select id="finderCuisineSelect"><option value="all">All cuisines</option></select>
+          </label>
+          <label class="field">
+            <span>Price Range</span>
+            <select id="finderPriceSelect">
+              <option value="all">Any price</option>
+              <option value="₹">₹ Budget</option>
+              <option value="₹₹">₹₹ Moderate</option>
+              <option value="₹₹₹">₹₹₹ Upscale</option>
+              <option value="₹₹₹₹">₹₹₹₹ Fine Dining</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Min Rating</span>
+            <select id="finderRatingSelect">
+              <option value="0">Any rating</option>
+              <option value="3.5">3.5★ &amp; up</option>
+              <option value="4.0">4.0★ &amp; up</option>
+              <option value="4.5">4.5★ &amp; up</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Diet</span>
+            <select id="finderDietSelect">
+              <option value="all">All</option>
+              <option value="veg">Veg dishes</option>
+              <option value="non-veg">Non-Veg dishes</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Distance</span>
+            <select id="finderDistanceSelect">
+              <option value="0">Any distance</option>
+              <option value="2">Within 2 km</option>
+              <option value="5">Within 5 km</option>
+              <option value="10">Within 10 km</option>
+              <option value="25">Within 25 km</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Sort By</span>
+            <select id="finderSortSelect">
+              <option value="rating">Highest Rated</option>
+              <option value="trending">Trending</option>
+              <option value="popular">Most Reviewed</option>
+              <option value="nearest">Nearest Location</option>
+              <option value="newest">Newly Added</option>
+            </select>
+          </label>
+        </div>
+      </article>
+
+      <div class="section-header-row">
+        <h3 class="section-title">Matching Restaurants <span class="muted-count" id="finderResultsCount"></span></h3>
+        <button type="button" class="btn btn-sm btn-ghost" id="finderUseGpsBtn">Use My Location</button>
+      </div>
+      <div id="finderResultsGrid" class="discover-grid"></div>
+
+      <!-- AI / Smart Food Recommendation Engine -->
+      <article class="panel ai-recs-panel">
+        <div class="ai-recs-head">
+          <div>
+            <p class="hero-eyebrow" style="margin-bottom:4px;">Personalized Picks</p>
+            <h3 style="margin:0;">Food Recommendation Engine</h3>
+          </div>
+          <span class="ai-engine-badge" id="aiEngineBadge">Smart Rule Engine (Fallback)</span>
+        </div>
+        <p class="panel-caption" id="aiEngineNote" style="margin-top:6px;">Uses your mood, budget, favorites &amp; past ratings on live dishes. Configure <code>GEMINI_API_KEY</code> on the server to enable Gemini AI explanations.</p>
+
+        <div class="mood-chips" id="moodChipStrip" role="group" aria-label="Choose a food mood">
+          <button type="button" class="mood-chip active" data-mood="comfort">Comfort Food</button>
+          <button type="button" class="mood-chip" data-mood="spicy">Spicy Cravings</button>
+          <button type="button" class="mood-chip" data-mood="sweet">Sweet Treats</button>
+          <button type="button" class="mood-chip" data-mood="healthy">Healthy Choices</button>
+          <button type="button" class="mood-chip" data-mood="quick">Quick Bites</button>
+        </div>
+
+        <div class="ai-controls-row">
+          <label class="field">
+            <span>Budget per dish</span>
+            <select id="aiBudgetSelect">
+              <option value="0">Any budget</option>
+              <option value="200">Under ₹200</option>
+              <option value="400">Under ₹400</option>
+              <option value="700">Under ₹700</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Preferred cuisine</span>
+            <input id="aiCuisineInput" type="text" maxlength="40" placeholder="e.g. Biryani, South Indian">
+          </label>
+          <button type="button" class="btn btn-primary" id="runAiRecsBtn">Get Recommendations</button>
+        </div>
+
+        <div id="aiRecsGrid" class="ai-recs-grid"></div>
+      </article>
+
+      <!-- Trending & Top-Rated Discovery Rankings -->
+      <section class="rankings-section" aria-labelledby="rankingsHeading">
+        <div class="section-header-row">
+          <h3 class="section-title" id="rankingsHeading">Rankings &amp; Trending</h3>
+          <span class="section-hint">Computed dynamically from real Firestore ratings (Bayesian fairness for low review counts)</span>
+        </div>
+        <div class="category-strip" id="rankingTabStrip" role="tablist" aria-label="Ranking categories">
+          <button type="button" class="cat-pill active" data-rank-tab="top-rated">Top-Rated</button>
+          <button type="button" class="cat-pill" data-rank-tab="trending">Trending</button>
+          <button type="button" class="cat-pill" data-rank-tab="most-reviewed">Most Reviewed</button>
+          <button type="button" class="cat-pill" data-rank-tab="popular-dishes">Popular Dishes</button>
+          <button type="button" class="cat-pill" data-rank-tab="newest">Newly Added</button>
+          <button type="button" class="cat-pill" data-rank-tab="by-cuisine">By Cuisine</button>
+          <button type="button" class="cat-pill" data-rank-tab="categories">Trending Categories</button>
+          <button type="button" class="cat-pill" data-rank-tab="by-city">By City</button>
+        </div>
+        <div id="discoveryRankGrid" class="discover-grid"></div>
+      </section>
+    </section>
+
+    <!-- ======================= VIEW 8: FAVORITES & WISHLIST ======================= -->
+    <section id="view-favorites" class="view" aria-labelledby="favoritesHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Saved Collection</p>
+          <h2 id="favoritesHeading" class="page-title">Favorites &amp; Food Wishlist</h2>
+          <p class="page-subtitle">Your saved restaurants, dish wishlist, and Must Try picks — synced privately to your Google account.</p>
+        </div>
+      </div>
+
+      <div id="favSignedOutNotice" class="panel empty-state" hidden>
+        <strong>Sign in to save favorites</strong>
+        <span>Sign in with Google so your saved restaurants, wishlist, and Must Try dishes stay synced across devices.</span>
+        <button type="button" class="btn btn-primary" id="favSignInBtn" style="margin-top:12px;">Sign in with Google</button>
+      </div>
+
+      <div id="favContentWrap">
+        <div class="category-strip" id="favTabStrip" role="tablist" aria-label="Favorite lists">
+          <button type="button" class="cat-pill active" data-fav-tab="favorites">Saved Restaurants <span id="favCountRestaurants"></span></button>
+          <button type="button" class="cat-pill" data-fav-tab="wishlist">Dish Wishlist <span id="favCountWishlist"></span></button>
+          <button type="button" class="cat-pill" data-fav-tab="must-try">Must Try <span id="favCountMustTry"></span></button>
+        </div>
+        <div id="favoritesGrid" class="discover-grid" style="margin-top:14px;"></div>
+      </div>
+    </section>
+
+    <!-- ======================= VIEW 9: NEARBY RESTAURANTS MAP ======================= -->
+    <section id="view-map" class="view" aria-labelledby="mapHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Location Discovery · Privacy First</p>
+          <h2 id="mapHeading" class="page-title">Nearby Restaurants Map</h2>
+          <p class="page-subtitle">Browse public restaurants by location. Your GPS stays strictly on your device to calculate distance and is never stored or shared.</p>
+        </div>
+        <div class="page-head-actions">
+          <div class="diet-toggle" role="group" aria-label="Switch map or list view">
+            <button type="button" class="diet-btn active" id="mapViewToggle">Map</button>
+            <button type="button" class="diet-btn" id="listViewToggle">List</button>
+          </div>
+        </div>
+      </div>
+
+      <article class="panel map-controls-panel">
+        <div class="map-controls-row">
+          <button type="button" class="btn btn-primary" id="useGpsBtn">Use My GPS</button>
+          <label class="field">
+            <span>Or pick a city</span>
+            <select id="manualCitySelect">
+              <option value="">All cities (default)</option>
+              <option value="17.3850,78.4867">Hyderabad</option>
+              <option value="12.9716,77.5946">Bengaluru</option>
+              <option value="19.0760,72.8777">Mumbai</option>
+              <option value="28.6139,77.2090">New Delhi</option>
+              <option value="13.0827,80.2707">Chennai</option>
+              <option value="18.5204,73.8567">Pune</option>
+              <option value="22.5726,88.3639">Kolkata</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Radius</span>
+            <select id="mapRadiusSelect">
+              <option value="0">Any distance</option>
+              <option value="2">2 km</option>
+              <option value="5">5 km</option>
+              <option value="10">10 km</option>
+              <option value="25">25 km</option>
+              <option value="50">50 km</option>
+            </select>
+          </label>
+        </div>
+        <p class="map-location-status" id="mapLocationStatus">Showing all public restaurants with coordinates. Allow GPS or select a city to sort by distance.</p>
+      </article>
+
+      <div id="mapErrorBanner" class="map-error-banner" role="alert" hidden></div>
+
+      <div id="mapCanvasWrap" class="panel map-canvas-panel">
+        <div id="nearbyMapCanvas" class="nearby-map-canvas" aria-label="Interactive nearby restaurants map"></div>
+      </div>
+
+      <div id="nearbyMapList" class="discover-grid" style="margin-top:16px;"></div>
     </section>
 
   </main>
@@ -846,34 +1125,54 @@
   <!-- Mobile Bottom Nav -->
   <nav class="bottom-nav" aria-label="Mobile navigation">
     <button type="button" class="bottom-tab active" data-view="rate">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path>
       </svg>
       <span>Home</span>
     </button>
+    <button type="button" class="bottom-tab" data-view="discover">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="m20 20-3.5-3.5"></path>
+      </svg>
+      <span>Discover</span>
+    </button>
+    <button type="button" class="bottom-tab" data-view="map">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"></path>
+        <circle cx="12" cy="11" r="2.2"></circle>
+      </svg>
+      <span>Map</span>
+    </button>
+    <button type="button" class="bottom-tab" data-view="favorites">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"></path>
+      </svg>
+      <span>Saved</span>
+    </button>
     <button type="button" class="bottom-tab" data-view="insights" data-owner-only hidden>
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <path d="M4 19V9M10 19V5M16 19v-7M22 19H2"></path>
       </svg>
-      <span>Dashboard</span>
+      <span>Stats</span>
       <span class="bottom-badge" id="mobileAlertBadge" hidden>0</span>
     </button>
     <button type="button" class="bottom-tab" data-view="orders" data-owner-only hidden>
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"></path>
         <path d="M9 8h6M9 12h6M9 16h4"></path>
       </svg>
-      <span>Orders</span>
+      <span>Bills</span>
       <span class="bottom-badge" id="mobileOrdersBadge" hidden>0</span>
     </button>
     <button type="button" class="bottom-tab" data-view="menu" data-owner-only hidden>
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <path d="M4 6h16M4 12h16M4 18h10"></path>
       </svg>
       <span>Menu</span>
     </button>
     <button type="button" class="bottom-tab" data-view="qr">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <rect x="3" y="3" width="7" height="7" rx="1"></rect>
         <rect x="14" y="3" width="7" height="7" rx="1"></rect>
         <rect x="3" y="14" width="7" height="7" rx="1"></rect>
@@ -882,7 +1181,7 @@
       <span>QR</span>
     </button>
     <button type="button" class="bottom-tab" data-view="customer-auth" id="mobileAccountTab">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <circle cx="12" cy="8" r="4"></circle>
         <path d="M4 20a8 8 0 0 1 16 0"></path>
       </svg>
@@ -906,11 +1205,24 @@
       </div>
 
       <form id="ratingForm" class="modal-body">
+        <div id="ratingEditBanner" class="rating-edit-banner" hidden>
+          <strong>Editing your existing review</strong> — Update your rating, text, or photos below (one review per user per dish).
+        </div>
+
         <!-- Overall Stars -->
         <div class="rating-section">
           <label class="rating-label">Overall experience <span class="req">*</span></label>
           <div class="big-stars" id="overallStarPicker" role="radiogroup" aria-label="Overall rating from 1 to 5 stars"></div>
           <p class="star-caption" id="overallStarCaption">Tap a star to rate this dish</p>
+        </div>
+
+        <!-- Verified Order Evidence (ONLY shown when user has a real non-cancelled order at this restaurant) -->
+        <div id="ratingVerifiedOrderWrap" class="rating-section" hidden>
+          <label class="field">
+            <span>Link a verified order (optional badge)</span>
+            <select id="ratingVerifiedOrderSelect"></select>
+          </label>
+          <p class="optional-tag">Verified Order badge is attached only when backed by your real table order in Firestore.</p>
         </div>
 
         <!-- Aspect Ratings -->
@@ -931,6 +1243,19 @@
         <div class="rating-section">
           <span class="rating-label">What did you love?</span>
           <div id="praiseTagPicker" class="chip-picker"></div>
+        </div>
+
+        <!-- Photo Reviews (up to 3 compressed photos) -->
+        <div class="rating-section">
+          <div class="aspect-header-row">
+            <span class="rating-label">Add food photos</span>
+            <span class="optional-tag">Up to 3 photos · auto-compressed</span>
+          </div>
+          <label class="photo-upload-btn" for="reviewPhotosInput">
+            <span>+ Choose Photos</span>
+            <input id="reviewPhotosInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          </label>
+          <div id="reviewPhotosPreview" class="review-photos-preview"></div>
         </div>
 
         <!-- Note -->
@@ -1040,6 +1365,70 @@
             </label>
           </div>
         </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Cuisine</span>
+            <input id="editRestCuisine" type="text" maxlength="60" placeholder="e.g. Hyderabadi, South Indian">
+          </label>
+          <label class="field">
+            <span>Price Range</span>
+            <select id="editRestPriceRange">
+              <option value="">Not set</option>
+              <option value="₹">₹ Budget</option>
+              <option value="₹₹">₹₹ Moderate</option>
+              <option value="₹₹₹">₹₹₹ Upscale</option>
+              <option value="₹₹₹₹">₹₹₹₹ Fine Dining</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>About / Description</span>
+          <textarea id="editRestDesc" rows="2" maxlength="400" placeholder="Short intro about your dishes, ambiance, or specialties"></textarea>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>City</span>
+            <input id="editRestCity" type="text" maxlength="60" placeholder="e.g. Hyderabad">
+          </label>
+          <label class="field">
+            <span>Phone</span>
+            <input id="editRestPhone" type="tel" maxlength="24" placeholder="e.g. +91 98765 43210">
+          </label>
+        </div>
+        <label class="field">
+          <span>Address</span>
+          <input id="editRestAddress" type="text" maxlength="200" placeholder="Street, area, landmark">
+        </label>
+        <div class="upi-edit-box">
+          <div class="upi-edit-head">
+            <strong>Map Location (Optional)</strong>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Latitude</span>
+              <input id="editRestLat" type="number" step="0.000001" min="-90" max="90" placeholder="17.385044">
+            </label>
+            <label class="field">
+              <span>Longitude</span>
+              <input id="editRestLng" type="number" step="0.000001" min="-180" max="180" placeholder="78.486671">
+            </label>
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button type="button" class="btn btn-sm btn-secondary" id="geocodeRestBtn">Find from Address</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="useRestGpsBtn">Use Current GPS</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Cover Photo (optional)</span>
+          <div class="cover-upload-row">
+            <label class="photo-upload-btn" for="editRestCoverInput">
+              <span>Upload Cover</span>
+              <input id="editRestCoverInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            </label>
+            <button type="button" class="btn btn-sm btn-ghost" id="clearRestCoverBtn" hidden>Remove</button>
+          </div>
+          <img id="editRestCoverPreview" class="cover-preview-img" src="" alt="" hidden>
+        </div>
         <div class="upi-edit-box">
           <div class="upi-edit-head">
             <strong>UPI Payment QR (Switch Bank Anytime)</strong>
@@ -1325,6 +1714,41 @@
     </div>
   </div>
 
+  <!-- ======================= REPORT REVIEW / PHOTO MODAL ======================= -->
+  <div class="modal-backdrop" id="reportModal" hidden aria-hidden="true">
+    <div class="modal-sheet modal-sheet-sm" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow">Community Safety</p>
+          <h2 id="reportModalTitle">Report Review</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeReportModal" aria-label="Close">&times;</button>
+      </div>
+      <form id="reportForm" class="modal-body">
+        <input type="hidden" id="reportReviewId" value="">
+        <input type="hidden" id="reportRestaurantId" value="">
+        <label class="field">
+          <span>Reason *</span>
+          <select id="reportReasonSelect" required>
+            <option value="inappropriate_photo">Inappropriate or unrelated photo</option>
+            <option value="spam">Spam or advertisement</option>
+            <option value="abusive_text">Abusive or offensive text</option>
+            <option value="fake_review">Suspected fake review</option>
+            <option value="other">Other issue</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Extra detail (optional)</span>
+          <textarea id="reportDetailInput" rows="3" maxlength="300" placeholder="Briefly explain why this review should be reviewed by the admin."></textarea>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="cancelReportBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="submitReportBtn">Submit Report</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
 
@@ -1335,6 +1759,6 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=31"></script>
+  <script type="module" src="/script.js?v=32"></script>
 </body>
 </html>

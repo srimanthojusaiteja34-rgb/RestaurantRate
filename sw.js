@@ -1,9 +1,9 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v31)
+   DineFlow — Progressive Web App Service Worker (v32)
    Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v31";
+const CACHE_NAME = "dineflow-pwa-v32";
 const OFFLINE_URL = "/offline.html";
 
 // Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
@@ -11,8 +11,9 @@ const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
-  "/style.css?v=29",
-  "/script.js?v=31",
+  "/style.css?v=32",
+  "/script.js?v=32",
+  "/maps-shim.js",
   "/firebase.js",
   "/manifest.json?v=4",
   "/offline.html",
@@ -24,11 +25,16 @@ const PRECACHE_URLS = [
   "/assets/dineflow-cloche-full.png"
 ];
 
-// Never cache Firebase Auth, Firestore live sync, APK downloads, assetlinks, or external API calls
+// Never cache Firebase Auth, Firestore live sync, API proxies, vendor bundles, APK downloads, assetlinks, or external API calls
 function shouldBypassCache(url) {
   const host = url.hostname;
   if (url.origin !== self.location.origin) return true;
-  if (url.pathname.startsWith("/download/") || url.pathname.startsWith("/.well-known/")) return true;
+  if (
+    url.pathname.startsWith("/download/") ||
+    url.pathname.startsWith("/.well-known/") ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/vendor/")
+  ) return true;
   if (host.includes("googleapis.com") || host.includes("firebase")) return true;
   return false;
 }
@@ -77,7 +83,7 @@ self.addEventListener("message", event => {
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const data = event.notification.data || {};
-  const allowedViews = ["insights", "orders", "owner-auth", "rate"];
+  const allowedViews = ["insights", "orders", "owner-auth", "rate", "discover", "favorites", "map"];
   const targetView = allowedViews.includes(data.view) ? data.view : "rate";
   const targetUrl = `/?notifView=${encodeURIComponent(targetView)}`;
 

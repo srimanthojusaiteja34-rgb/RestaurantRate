@@ -37,7 +37,21 @@ import {
   revokeApprovedOwner,
   subscribeRestaurants,
   subscribePublicMenu,
-  subscribeRestaurantData
+  subscribeRestaurantData,
+  subscribePublicRestaurants,
+  subscribeAllPublicDishes,
+  subscribeMyReviews,
+  subscribePublicGalleryReviews,
+  replyToReview,
+  toggleReviewHelpful,
+  makeFavoriteId,
+  subscribeUserFavorites,
+  saveFavorite,
+  removeFavorite,
+  submitReviewReport,
+  subscribeAdminReports,
+  resolveReportDoc,
+  adminDeleteReportedReview
 } from "./firebase.js";
 
 (() => {
@@ -57,12 +71,40 @@ import {
   let unsubAdminApprovals = null;
   let unsubPublicSettings = null;
   let unsubAdminSecurity = null;
+  let unsubPublicRests = null;
+  let unsubAllPublicDishes = null;
+  let unsubMyReviews = null;
+  let unsubPublicGallery = null;
+  let unsubUserFavorites = null;
+  let unsubAdminReports = null;
   let myOwnerAccess = { isAdmin: false, isApproved: false, isSuspended: false, request: null, loaded: false };
   let appPublicSettings = { allowOwnerRequests: true };
   let adminSettings = { maxApprovedOwners: 25 };
   let adminSecurityLogs = [];
   let adminRequests = [];
   let adminApproved = [];
+  let adminReports = [];
+  let publicRestaurantsList = [];
+  let allPublicDishesList = [];
+  let mySubmittedReviews = [];
+  let publicGalleryReviews = [];
+  let userFavorites = [];
+  let activeFavTab = "favorites";
+  let activeRankTab = "top-rated";
+  let activeAiMood = "comfort";
+  let aiStatus = { aiConfigured: false, engine: "fallback" };
+  let draftReviewPhotos = [];
+  let editingExistingReviewId = null;
+  let draftRestCoverImage = null; // null = unchanged, "" = cleared, string = new image
+  let userLocation = null; // { lat, lng, label } — strictly in-memory, never stored publicly
+  let mapViewMode = "map";
+  let gmapInstance = null;
+  let gmapMarkers = [];
+  let gmapInfoWindow = null;
+  let gmapLoaded = false;
+  let gmapErrorMsg = "";
+  const RECENT_SEARCHES_KEY = "dineflow_recentSearches_v1";
+  const THEME_KEY = "dineflow_theme_v1";
   let ownerOrders = [];
   let customerOrders = [];
   let orderFilter = "active";
@@ -701,7 +743,7 @@ import {
   function safeImageUrl(url) {
     if (!url) return "";
     const trimmed = String(url).trim();
-    if (trimmed.length <= 200 && /^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
+    if (trimmed.length <= 200 && /^assets\/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp)$/.test(trimmed)) return trimmed;
     if (
       trimmed.length <= 2048 &&
       /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(\/[^ \t\r\n"'<>\\`]*)?$/.test(trimmed)
@@ -1093,7 +1135,8 @@ import {
     "myOrdersModal",
     "payModal",
     "billModal",
-    "notifModal"
+    "notifModal",
+    "reportModal"
   ];
   let openModalStack = [];
   let navSuppressPush = false;
@@ -1166,6 +1209,7 @@ import {
       case "payModal": closePayModal(closeOpts); break;
       case "billModal": closeBillModal(closeOpts); break;
       case "notifModal": closeNotifModal(closeOpts); break;
+      case "reportModal": closeReportModal(closeOpts); break;
       default: break;
     }
   }
@@ -1182,7 +1226,7 @@ import {
     const nextState = event && event.state && event.state.dfNav ? event.state : null;
     const targetModal = nextState ? nextState.modal || null : null;
     const hashView = (window.location.hash || "").replace(/^#/, "").trim();
-    const validViews = new Set(["rate", "insights", "orders", "menu", "qr", "owner-auth", "customer-auth"]);
+    const validViews = new Set(["rate", "discover", "map", "favorites", "insights", "orders", "menu", "qr", "owner-auth", "customer-auth"]);
     const targetView = nextState && validViews.has(nextState.view)
       ? nextState.view
       : (validViews.has(hashView) ? hashView : "rate");
@@ -1225,7 +1269,14 @@ import {
     if (viewName === "orders") renderOrdersView();
     if (viewName === "menu") renderMenuManager();
     if (viewName === "qr") renderQrView();
-    if (viewName === "owner-auth" || viewName === "customer-auth") renderAuthPages();
+    if (viewName === "discover") renderDiscoverView();
+    if (viewName === "favorites") renderFavoritesView();
+    if (viewName === "map") renderMapView();
+    if (viewName === "owner-auth" || viewName === "customer-auth") {
+      renderAuthPages();
+      if (viewName === "customer-auth") renderMyReviewsSection();
+      if (viewName === "owner-auth") renderAdminReportsQueue();
+    }
     renderCartBar();
     window.scrollTo({ top: 0, behavior: "auto" });
 
@@ -1618,6 +1669,10 @@ import {
               </div>
               <button type="button" class="rate-cta" data-open-rate="${escapeHtml(food.id)}">${escapeHtml(ctaLabel)}</button>
             </div>` : ""}
+            <div class="dish-fav-strip">
+              <button type="button" class="dish-fav-chip ${isDishSavedInList(food.id, "wishlist") ? "is-saved" : ""}" data-toggle-fav-dish="${escapeHtml(food.id)}" data-fav-list="wishlist" aria-pressed="${isDishSavedInList(food.id, "wishlist") ? "true" : "false"}">${isDishSavedInList(food.id, "wishlist") ? "♥ Wishlisted" : "♡ Wishlist"}</button>
+              <button type="button" class="dish-fav-chip ${isDishSavedInList(food.id, "must-try") ? "is-saved" : ""}" data-toggle-fav-dish="${escapeHtml(food.id)}" data-fav-list="must-try" aria-pressed="${isDishSavedInList(food.id, "must-try") ? "true" : "false"}">${isDishSavedInList(food.id, "must-try") ? "★ Must Try" : "☆ Must Try"}</button>
+            </div>
             <div class="card-order-row" data-order-row="${escapeHtml(food.id)}">
               ${renderCardOrderRowInner(food.id, food.name)}
             </div>
@@ -1625,23 +1680,57 @@ import {
         </article>`;
     }).join("");
     renderCartBar();
+    updateSaveActiveRestButton();
+    renderPublicGallerySection();
   }
 
   /* =========================== RATING MODAL =========================== */
 
-  function openRatingModal(dishId, initialStars = 0) {
+  function openRatingModal(dishId, initialStars = 0, existingReview = null) {
     const rest = getActiveRestaurant();
-    const food = rest.foods.find(f => f.id === dishId);
+    const food = rest.foods.find(f => f.id === dishId) || allPublicDishesList.find(f => f.id === dishId);
     if (!food) return;
 
+    const matchedExisting = existingReview
+      || (currentUser ? mySubmittedReviews.find(r => r.dishId === dishId && r.authorId === currentUser.uid) : null);
+
     modalDishId = dishId;
-    draftStars = initialStars;
-    draftAspects = {};
-    draftTags = new Set();
+    editingExistingReviewId = matchedExisting ? matchedExisting.id : null;
+    draftStars = initialStars || (matchedExisting ? Number(matchedExisting.stars) || 0 : 0);
+    draftAspects = matchedExisting && matchedExisting.aspects ? { ...matchedExisting.aspects } : {};
+    draftTags = new Set(matchedExisting && Array.isArray(matchedExisting.tags) ? matchedExisting.tags : []);
+    draftReviewPhotos = matchedExisting && Array.isArray(matchedExisting.photos) ? [...matchedExisting.photos].slice(0, 3) : [];
 
     document.getElementById("ratingModalTitle").textContent = food.name;
     document.getElementById("ratingModalCategory").textContent = `${food.category} · ${food.diet === "non-veg" ? "Non-Veg" : "Veg"}`;
     document.getElementById("ratingModalPrice").textContent = food.price ? `₹${food.price}` : "Price unlisted";
+
+    const editBanner = document.getElementById("ratingEditBanner");
+    if (editBanner) editBanner.hidden = !matchedExisting;
+    const submitBtn = document.getElementById("submitRatingBtn");
+    if (submitBtn) submitBtn.textContent = matchedExisting ? "Update Review" : "Submit Feedback";
+
+    const verifiedWrap = document.getElementById("ratingVerifiedOrderWrap");
+    const verifiedSel = document.getElementById("ratingVerifiedOrderSelect");
+    if (verifiedWrap && verifiedSel) {
+      const eligibleOrders = !matchedExisting
+        ? customerOrders.filter(o =>
+            o.restaurantId === (food.restaurantId || rest.id)
+            && o.status !== "cancelled"
+            && (["preparing", "ready", "served"].includes(o.status) || o.paymentStatus === "paid")
+          )
+        : [];
+      if (eligibleOrders.length) {
+        verifiedWrap.hidden = false;
+        verifiedSel.innerHTML = `<option value="">No order linked</option>` + eligibleOrders.map(o => {
+          const tag = o.paymentStatus === "paid" ? "Paid" : o.status;
+          return `<option value="${escapeHtml(o.id)}">Table ${escapeHtml(o.table || "?")} · ₹${Number(o.total) || 0} (${escapeHtml(tag)})</option>`;
+        }).join("");
+      } else {
+        verifiedWrap.hidden = true;
+        verifiedSel.innerHTML = "";
+      }
+    }
 
     const imgEl = document.getElementById("ratingModalImg");
     const src = safeImageUrl(food.image);
@@ -1656,10 +1745,11 @@ import {
       if (heroHeader) heroHeader.classList.add("has-no-img");
     }
 
-    document.getElementById("reviewComment").value = "";
-    document.getElementById("reviewerName").value = state.reviewerPrefs?.name || "";
-    document.getElementById("reviewerTable").value = state.reviewerPrefs?.table || "";
+    document.getElementById("reviewComment").value = matchedExisting ? (matchedExisting.comment || "") : "";
+    document.getElementById("reviewerName").value = matchedExisting ? (matchedExisting.reviewerName || "") : (state.reviewerPrefs?.name || "");
+    document.getElementById("reviewerTable").value = matchedExisting ? (matchedExisting.table || "") : (state.reviewerPrefs?.table || "");
 
+    renderReviewPhotosPreview();
     renderModalControls();
     const modal = document.getElementById("ratingModal");
     modal.hidden = false;
@@ -1673,6 +1763,8 @@ import {
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
     modalDishId = null;
+    editingExistingReviewId = null;
+    draftReviewPhotos = [];
     syncBodyModalLock();
     popModalHistoryIfTop("ratingModal", opts);
   }
@@ -1727,10 +1819,11 @@ import {
     }
 
     const rest = getActiveRestaurant();
-    const dish = rest.foods.find(f => f.id === modalDishId);
+    const dish = rest.foods.find(f => f.id === modalDishId) || allPublicDishesList.find(f => f.id === modalDishId);
     const reviewerName = document.getElementById("reviewerName").value.trim();
     const reviewerTable = document.getElementById("reviewerTable").value.trim();
     const comment = document.getElementById("reviewComment").value.trim();
+    const verifiedOrderId = document.getElementById("ratingVerifiedOrderSelect")?.value || "";
 
     state.reviewerPrefs = { name: reviewerName, table: reviewerTable };
     const cleanAspects = {};
@@ -1739,8 +1832,8 @@ import {
       if (Number.isInteger(n) && n >= 1 && n <= 5) cleanAspects[k] = n;
     });
 
-    const targetRestId = rest.id;
-    const cloudRestSnapshot = cloudRestaurants[targetRestId] || null;
+    const targetRestId = dish?.restaurantId || rest.id;
+    const cloudRestSnapshot = cloudRestaurants[targetRestId] || publicRestaurantsList.find(r => r.id === targetRestId) || null;
     const isCloudRestaurant = Boolean(cloudRestSnapshot || activeCloudSynced);
 
     // Require Google Sign-In on cloud-published restaurants: prompt immediately on first save
@@ -1768,27 +1861,32 @@ import {
 
     if (actingUser && isCloudRestaurant) {
       try {
-        await saveReview(targetRestId, modalDishId, draftStars, comment, {
+        const result = await saveReview(targetRestId, modalDishId, draftStars, comment, {
           aspects: cleanAspects,
           tags: Array.from(draftTags),
           reviewerName: safeAlias,
-          table: reviewerTable
+          table: reviewerTable,
+          photos: draftReviewPhotos,
+          verifiedOrderId: editingExistingReviewId ? "" : verifiedOrderId,
+          existingReviewId: editingExistingReviewId || null
         });
         sessionSubmittedDishes.add(modalDishId);
         saveState();
         closeRatingModal();
         renderHeaderAndBadges();
         renderMenu();
+        if (activeView === "customer-auth") renderMyReviewsSection();
+        const editedFlag = Boolean(result && result._edited);
         if (ownerMode) {
           showToast(
-            `Synced ${draftStars}★ feedback for ${dish?.name || "this dish"}!`,
+            `${editedFlag ? "Updated" : "Synced"} ${draftStars}★ feedback for ${dish?.name || "this dish"}!`,
             "success",
             "View Insights",
             () => switchView("insights")
           );
         } else {
           const upi = getActiveUpiDetails();
-          if (upi.upiId) {
+          if (upi.upiId && !editedFlag) {
             showToast(
               `Thank you! Your ${draftStars}★ rating updates ${dish?.name || "this dish"}'s average. Ready to pay?`,
               "success",
@@ -1797,7 +1895,7 @@ import {
             );
           } else {
             showToast(
-              `Thank you! Your ${draftStars}★ rating updates ${dish?.name || "this dish"}'s average. Written feedback is private to the owner.`,
+              `${editedFlag ? "Review updated!" : "Thank you!"} Your ${draftStars}★ rating updates ${dish?.name || "this dish"}'s average.${result?.verifiedOrder ? " Verified Order badge applied." : ""}`,
               "success"
             );
           }
@@ -2256,6 +2354,20 @@ import {
             .join("")
         : "";
 
+      const photosHtml = Array.isArray(r.photos) && r.photos.length
+        ? `<div class="review-photos-strip">${r.photos.map(p => {
+            const src = safeImageUrl(p);
+            return src ? `<img src="${escapeHtml(src)}" alt="Review photo for ${escapeHtml(dishName)}" loading="lazy">` : "";
+          }).join("")}</div>`
+        : "";
+
+      const suspectReason = detectSuspiciousReview(r, rest.reviews);
+      const badgesHtml = [
+        r.verifiedOrder ? `<span class="verified-badge">✓ Verified Order</span>` : "",
+        r.isPublicGallery ? `<span class="rating-pill-sm">Public Gallery</span>` : "",
+        suspectReason ? `<span class="suspect-badge" title="${escapeHtml(suspectReason)}">⚠ Flag: ${escapeHtml(suspectReason)}</span>` : ""
+      ].filter(Boolean).join(" ");
+
       const metaParts = [
         escapeHtml(r.reviewerName || "Anonymous"),
         r.table ? `Table ${escapeHtml(r.table)}` : "",
@@ -2263,22 +2375,44 @@ import {
         r.isSample ? "Sample" : ""
       ].filter(Boolean).join(" · ");
 
+      const ownerControlsHtml = !r.isSample ? `
+        <div class="owner-reply-editor">
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="text" class="owner-reply-input" data-reply-input="${escapeHtml(r.id)}" maxlength="500" value="${escapeHtml(r.ownerReply || "")}" placeholder="Write a reply to this diner...">
+            <button type="button" class="btn btn-sm btn-secondary" data-save-reply="${escapeHtml(r.id)}">Reply</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+              <input type="checkbox" data-toggle-gallery="${escapeHtml(r.id)}" ${r.isPublicGallery ? "checked" : ""}>
+              Show in public photo gallery
+            </label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="btn btn-sm btn-ghost" data-report-review="${escapeHtml(r.id)}" data-report-rest="${escapeHtml(rest.id)}">Report</button>
+              <button type="button" class="btn-danger-ghost" data-delete-review="${escapeHtml(r.id)}">Remove</button>
+            </div>
+          </div>
+        </div>` : `
+        <div class="review-footer">
+          <span style="font-size:12px;color:var(--text-muted)">Sample demo review</span>
+          <button type="button" class="btn-danger-ghost" data-delete-review="${escapeHtml(r.id)}">Remove</button>
+        </div>`;
+
       return `
         <article class="review-card">
           <div class="review-head">
             <div>
               <div class="review-dish-name">${escapeHtml(dishName)}</div>
               <div class="review-byline">${metaParts}</div>
+              ${badgesHtml ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${badgesHtml}</div>` : ""}
             </div>
             <span class="review-stars-badge ${badgeCls}">${r.stars}/5 ★</span>
           </div>
           ${r.comment ? `<p class="review-comment">“${escapeHtml(r.comment)}”</p>` : ""}
+          ${photosHtml}
           ${tagsHtml ? `<div class="priority-meta-row" style="margin-bottom:6px">${tagsHtml}</div>` : ""}
           ${aspectsHtml ? `<div class="review-aspects">${aspectsHtml}</div>` : ""}
-          <div class="review-footer">
-            <span style="font-size:12px;color:var(--text-muted)">${r.stars <= 3 ? "Actionable feedback" : "Positive highlight"}</span>
-            <button type="button" class="btn-danger-ghost" data-delete-review="${escapeHtml(r.id)}">Remove</button>
-          </div>
+          ${r.ownerReply ? `<div class="owner-reply-box"><strong>Owner reply:</strong> ${escapeHtml(r.ownerReply)}</div>` : ""}
+          ${ownerControlsHtml}
         </article>`;
     }).join("");
   }
@@ -3863,8 +3997,34 @@ import {
       return;
     }
     editingRestaurantId = restId;
+    draftRestCoverImage = null;
     document.getElementById("editRestId").value = restId;
     document.getElementById("editRestNameInput").value = target.name || "";
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
+    setVal("editRestCuisine", cloudRest?.cuisine ?? target.cuisine ?? "");
+    setVal("editRestPriceRange", cloudRest?.priceRange ?? target.priceRange ?? "");
+    setVal("editRestDesc", cloudRest?.description ?? target.description ?? "");
+    setVal("editRestCity", cloudRest?.city ?? target.city ?? "");
+    setVal("editRestPhone", cloudRest?.phone ?? target.phone ?? "");
+    setVal("editRestAddress", cloudRest?.address ?? target.address ?? "");
+    const loc = cloudRest?.location ?? target.location ?? null;
+    setVal("editRestLat", loc && Number.isFinite(Number(loc.lat)) ? String(loc.lat) : "");
+    setVal("editRestLng", loc && Number.isFinite(Number(loc.lng)) ? String(loc.lng) : "");
+    const covImg = cloudRest?.coverImage ?? target.coverImage ?? "";
+    const covPrev = document.getElementById("editRestCoverPreview");
+    const covClear = document.getElementById("clearRestCoverBtn");
+    if (covPrev && covClear) {
+      const safeCov = safeImageUrl(covImg);
+      if (safeCov) {
+        covPrev.src = safeCov;
+        covPrev.hidden = false;
+        covClear.hidden = false;
+      } else {
+        covPrev.src = "";
+        covPrev.hidden = true;
+        covClear.hidden = true;
+      }
+    }
     const upiIdInput = document.getElementById("editRestUpiId");
     const upiNameInput = document.getElementById("editRestUpiName");
     if (upiIdInput) upiIdInput.value = (cloudRest?.upiId ?? target.upiId ?? "");
@@ -4822,6 +4982,25 @@ import {
       const isPublic = (document.querySelector('input[name="editRestVisibility"]:checked')?.value || "public") === "public";
       const upiId = (document.getElementById("editRestUpiId")?.value || "").trim();
       const upiPayeeName = sanitizeUpiPayeeLocal(document.getElementById("editRestUpiName")?.value || "");
+      const cuisine = (document.getElementById("editRestCuisine")?.value || "").trim().slice(0, 60);
+      const priceRange = (document.getElementById("editRestPriceRange")?.value || "").trim();
+      const description = (document.getElementById("editRestDesc")?.value || "").trim().slice(0, 400);
+      const city = (document.getElementById("editRestCity")?.value || "").trim().slice(0, 60);
+      const phone = (document.getElementById("editRestPhone")?.value || "").trim().slice(0, 24);
+      const address = (document.getElementById("editRestAddress")?.value || "").trim().slice(0, 200);
+      const latRaw = (document.getElementById("editRestLat")?.value || "").trim();
+      const lngRaw = (document.getElementById("editRestLng")?.value || "").trim();
+      let locationObj;
+      if (latRaw !== "" && lngRaw !== "") {
+        const lat = Number(latRaw);
+        const lng = Number(lngRaw);
+        if (Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180) {
+          locationObj = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+        } else {
+          showToast("Latitude must be -90..90 and Longitude -180..180.", "error");
+          return;
+        }
+      }
       if (!restId || !newName) return;
       if (upiId && !isValidUpiIdFormat(upiId)) {
         showToast("Please enter a valid UPI ID (e.g. yourname@okaxis or 9876543210@ybl).", "error");
@@ -4829,20 +5008,25 @@ import {
         return;
       }
 
+      const metaPayload = { upiId, upiPayeeName, cuisine, priceRange, description, city, phone, address };
+      if (draftRestCoverImage !== null) metaPayload.coverImage = draftRestCoverImage;
+      if (locationObj) metaPayload.location = locationObj;
+
       const saveBtn = document.getElementById("saveEditRestBtn");
       saveBtn.disabled = true;
       saveBtn.textContent = "Saving...";
       try {
         const cloudRest = cloudRestaurants[restId];
         if (cloudRest && currentUser) {
-          const saved = await upsertRestaurant(restId, newName, isPublic, cloudRest, { upiId, upiPayeeName });
+          const saved = await upsertRestaurant(restId, newName, isPublic, cloudRest, metaPayload);
           if (saved) cloudRestaurants[restId] = saved;
         }
         if (state.restaurants[restId]) {
-          state.restaurants[restId].name = newName;
-          state.restaurants[restId].isPublic = isPublic;
-          state.restaurants[restId].upiId = upiId;
-          state.restaurants[restId].upiPayeeName = upiPayeeName;
+          Object.assign(state.restaurants[restId], {
+            name: newName,
+            isPublic,
+            ...metaPayload
+          });
         }
         saveState();
         closeEditRestaurantModal();
@@ -4850,6 +5034,8 @@ import {
         renderQrView();
         renderCloudStrip();
         if (activeView === "menu") renderMenuManager();
+        if (activeView === "discover") renderDiscoverView();
+        if (activeView === "map") renderMapView();
         showToast(`Updated "${newName}" (${isPublic ? "Public" : "Private"}${upiId ? " · UPI QR on" : ""}).`, "success");
       } catch (err) {
         console.error(err);
@@ -5979,6 +6165,18 @@ import {
         unsubAdminSecurity();
         unsubAdminSecurity = null;
       }
+      if (unsubUserFavorites) {
+        unsubUserFavorites();
+        unsubUserFavorites = null;
+      }
+      if (unsubMyReviews) {
+        unsubMyReviews();
+        unsubMyReviews = null;
+      }
+      if (unsubAdminReports) {
+        unsubAdminReports();
+        unsubAdminReports = null;
+      }
       stopPublicMenuListener();
       cloudRestaurants = {};
       myOwnerAccess = { isAdmin: false, isApproved: false, isSuspended: false, request: null, loaded: false };
@@ -5987,6 +6185,9 @@ import {
       adminSecurityLogs = [];
       adminRequests = [];
       adminApproved = [];
+      adminReports = [];
+      userFavorites = [];
+      mySubmittedReviews = [];
       ownerOrders = [];
       customerOrders = [];
       activeCloudSynced = false;
@@ -5999,6 +6200,9 @@ import {
       renderAuthButton();
       renderHeaderAndBadges();
       renderMenu();
+      updateFavBadges();
+      if (activeView === "favorites") renderFavoritesView();
+      if (activeView === "customer-auth") renderMyReviewsSection();
       updateNotifBell();
 
       if (!currentUser) {
@@ -6010,6 +6214,30 @@ import {
       }
 
       authFallbackNeeded = false;
+
+      // Subscribe to user's private favorites / wishlist / must-try list
+      unsubUserFavorites = subscribeUserFavorites(
+        currentUser,
+        list => {
+          userFavorites = list;
+          updateFavBadges();
+          updateSaveActiveRestButton();
+          if (activeView === "favorites") renderFavoritesView();
+          if (activeView === "discover") renderDiscoverView();
+          if (activeView === "rate") renderMenu();
+        },
+        err => console.warn("Favorites listener warning:", err?.code || err)
+      );
+
+      // Subscribe to user's own submitted reviews (edit/delete own private or public reviews)
+      unsubMyReviews = subscribeMyReviews(
+        currentUser,
+        list => {
+          mySubmittedReviews = list;
+          if (activeView === "customer-auth") renderMyReviewsSection();
+        },
+        err => console.warn("My reviews listener warning:", err?.code || err)
+      );
 
       // Subscribe to public app security flag (whether new owner requests are open)
       unsubPublicSettings = subscribeAppPublicSettings(
@@ -6037,8 +6265,17 @@ import {
         }
       );
 
-      // Admin-only owner approvals & security controls (NEVER reads other owners' reviews/dishes)
+      // Admin-only owner approvals, security controls & moderation reports
       if (isPrimaryAdminUser(currentUser)) {
+        unsubAdminReports = subscribeAdminReports(
+          currentUser,
+          list => {
+            adminReports = list;
+            renderAdminReportsQueue();
+          },
+          err => console.warn("Admin reports listener warning:", err?.code || err)
+        );
+
         unsubAdminSecurity = subscribeAdminSecurityControls(
           currentUser,
           ({ maxApprovedOwners, logs }) => {
@@ -6287,6 +6524,1373 @@ import {
     }
   }
 
+  /* =========================== v32 PLATFORM FEATURES =========================== */
+
+  function applyTheme(theme) {
+    const mode = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", mode);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", mode === "light" ? "#F5F7FA" : "#0B0D10");
+    try { localStorage.setItem(THEME_KEY, mode); } catch (_) {}
+  }
+
+  function initThemeToggle() {
+    let saved = "dark";
+    try { saved = localStorage.getItem(THEME_KEY) || "dark"; } catch (_) {}
+    applyTheme(saved);
+    const btn = document.getElementById("themeToggleBtn");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+        const next = cur === "light" ? "dark" : "light";
+        applyTheme(next);
+        showToast(`Switched to ${next === "light" ? "Light" : "Obsidian Dark"} theme.`, "info");
+      });
+    }
+  }
+
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const toRad = d => (d * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function compressImageToDataUrl(file, maxDim = 900, quality = 0.72) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\/(jpeg|jpg|png|webp)$/i.test(file.type || "")) {
+        reject(new Error("Please pick a JPG, PNG, or WebP image."));
+        return;
+      }
+      if (file.size > 12 * 1024 * 1024) {
+        reject(new Error("Image is too large (max 12 MB before compression)."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read image file."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Invalid image file."));
+        img.onload = () => {
+          let { width, height } = img;
+          const scale = Math.min(1, maxDim / Math.max(width || 1, height || 1));
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          let dataUrl = canvas.toDataURL("image/webp", quality);
+          if (!dataUrl.startsWith("data:image/webp") || dataUrl.length > 185000) {
+            dataUrl = canvas.toDataURL("image/jpeg", quality);
+          }
+          if (dataUrl.length > 190000) {
+            dataUrl = canvas.toDataURL("image/jpeg", 0.52);
+          }
+          if (dataUrl.length > 194000) {
+            reject(new Error("Photo stayed too large after compression. Try a smaller image."));
+            return;
+          }
+          resolve(dataUrl);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderReviewPhotosPreview() {
+    const box = document.getElementById("reviewPhotosPreview");
+    if (!box) return;
+    if (!draftReviewPhotos.length) {
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = draftReviewPhotos.map((src, idx) => `
+      <div class="review-photo-thumb">
+        <img src="${escapeHtml(safeImageUrl(src) || src)}" alt="Selected review photo ${idx + 1}">
+        <button type="button" class="review-photo-remove" data-remove-review-photo="${idx}" aria-label="Remove photo ${idx + 1}">&times;</button>
+      </div>`).join("");
+  }
+
+  function detectSuspiciousReview(review, allReviews) {
+    if (!review || !Array.isArray(allReviews)) return "";
+    const txt = String(review.comment || "").trim().toLowerCase();
+    if (txt.length >= 18) {
+      const dupCount = allReviews.filter(r => r.id !== review.id && String(r.comment || "").trim().toLowerCase() === txt).length;
+      if (dupCount >= 1) return "Duplicate text";
+    }
+    const burst = allReviews.filter(r =>
+      r.id !== review.id
+      && r.dishId === review.dishId
+      && Math.abs((r.createdAt || 0) - (review.createdAt || 0)) < 120000
+      && r.stars === review.stars
+    ).length;
+    if (burst >= 2) return "Rapid burst";
+    return "";
+  }
+
+  /* ---- Favorites & Wishlist ---- */
+
+  function isDishSavedInList(dishId, list = "wishlist") {
+    const targetId = makeFavoriteId("dish", dishId, list);
+    return userFavorites.some(f => f.id === targetId);
+  }
+
+  function isRestSaved(restId) {
+    const targetId = makeFavoriteId("restaurant", restId, "favorites");
+    return userFavorites.some(f => f.id === targetId);
+  }
+
+  function updateFavBadges() {
+    const total = userFavorites.length;
+    const dBadge = document.getElementById("desktopFavBadge");
+    if (dBadge) {
+      dBadge.textContent = String(total);
+      dBadge.hidden = total === 0;
+    }
+    const restCount = userFavorites.filter(f => f.list === "favorites").length;
+    const wishCount = userFavorites.filter(f => f.list === "wishlist").length;
+    const mustCount = userFavorites.filter(f => f.list === "must-try").length;
+    const setText = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n ? `(${n})` : ""; };
+    setText("favCountRestaurants", restCount);
+    setText("favCountWishlist", wishCount);
+    setText("favCountMustTry", mustCount);
+  }
+
+  function updateSaveActiveRestButton() {
+    const btn = document.getElementById("saveActiveRestFavBtn");
+    if (!btn) return;
+    const rest = getActiveRestaurant();
+    const saved = Boolean(rest && rest.id && isRestSaved(rest.id));
+    btn.classList.toggle("is-saved", saved);
+    btn.setAttribute("aria-pressed", saved ? "true" : "false");
+    btn.textContent = saved ? "♥ Saved" : "♡ Save";
+  }
+
+  async function ensureSignedInForAction(reasonText) {
+    if (currentUser) return currentUser;
+    try {
+      const signed = await signInWithGoogle();
+      if (signed) currentUser = signed;
+      return signed || null;
+    } catch (_) {
+      showToast(reasonText || "Please sign in with Google to continue.", "info");
+      return null;
+    }
+  }
+
+  async function toggleFavoriteRestaurant(restObj) {
+    if (!restObj || !restObj.id) return;
+    const u = await ensureSignedInForAction("Sign in with Google to save restaurants to Favorites.");
+    if (!u) return;
+    const favId = makeFavoriteId("restaurant", restObj.id, "favorites");
+    try {
+      if (userFavorites.some(f => f.id === favId)) {
+        await removeFavorite(favId);
+        showToast(`Removed ${restObj.name} from Favorites.`, "info");
+      } else {
+        await saveFavorite({
+          targetType: "restaurant",
+          targetId: restObj.id,
+          restaurantId: restObj.id,
+          list: "favorites",
+          title: restObj.name || restObj.id,
+          subtitle: [restObj.cuisine, restObj.city].filter(Boolean).join(" · "),
+          image: restObj.coverImage || "",
+          price: 0
+        });
+        showToast(`Saved ${restObj.name} to Favorites!`, "success");
+      }
+    } catch (err) {
+      showToast(err?.message || "Could not update favorites.", "error");
+    }
+  }
+
+  async function toggleFavoriteDish(dishObj, list = "wishlist") {
+    if (!dishObj || !dishObj.id) return;
+    const u = await ensureSignedInForAction("Sign in with Google to save dishes.");
+    if (!u) return;
+    const favId = makeFavoriteId("dish", dishObj.id, list);
+    try {
+      if (userFavorites.some(f => f.id === favId)) {
+        await removeFavorite(favId);
+        showToast(`Removed ${dishObj.name} from ${list === "must-try" ? "Must Try" : "Wishlist"}.`, "info");
+      } else {
+        const restName = publicRestaurantsList.find(r => r.id === dishObj.restaurantId)?.name
+          || getActiveRestaurant().name || "";
+        await saveFavorite({
+          targetType: "dish",
+          targetId: dishObj.id,
+          restaurantId: dishObj.restaurantId || getActiveRestaurant().id,
+          list,
+          title: dishObj.name || "Dish",
+          subtitle: [dishObj.category, restName].filter(Boolean).join(" · "),
+          image: dishObj.image || "",
+          price: Number(dishObj.price) || 0
+        });
+        showToast(`Added ${dishObj.name} to ${list === "must-try" ? "Must Try" : "Wishlist"}!`, "success");
+      }
+    } catch (err) {
+      showToast(err?.message || "Could not update saved dishes.", "error");
+    }
+  }
+
+  function renderFavoritesView() {
+    const outBox = document.getElementById("favSignedOutNotice");
+    const contentWrap = document.getElementById("favContentWrap");
+    const grid = document.getElementById("favoritesGrid");
+    if (!grid) return;
+    if (!currentUser) {
+      if (outBox) outBox.hidden = false;
+      if (contentWrap) contentWrap.hidden = true;
+      return;
+    }
+    if (outBox) outBox.hidden = true;
+    if (contentWrap) contentWrap.hidden = false;
+    updateFavBadges();
+    const list = userFavorites.filter(f => f.list === activeFavTab);
+    if (!list.length) {
+      const label = activeFavTab === "favorites" ? "restaurants" : (activeFavTab === "must-try" ? "Must Try picks" : "Wishlist dishes");
+      grid.innerHTML = `<div class="empty-state"><strong>No saved ${escapeHtml(label)} yet</strong>Explore menus or Discover to tap the heart/star button and save items here.</div>`;
+      return;
+    }
+    grid.innerHTML = list.map(f => {
+      const imgSrc = safeImageUrl(f.image);
+      const mediaHtml = imgSrc
+        ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(f.title)}" loading="lazy">`
+        : `<div class="discover-card-placeholder">${escapeHtml((f.title || "D").slice(0, 1).toUpperCase())}</div>`;
+      return `
+        <article class="discover-card">
+          <div class="discover-card-media">
+            ${mediaHtml}
+            <button type="button" class="fav-heart-btn is-saved" data-remove-fav="${escapeHtml(f.id)}" aria-label="Remove ${escapeHtml(f.title)}">♥</button>
+          </div>
+          <div class="discover-card-body">
+            <div class="discover-card-top">
+              <strong class="discover-card-title">${escapeHtml(f.title)}</strong>
+              ${f.price ? `<span class="rating-pill-sm">₹${Number(f.price)}</span>` : ""}
+            </div>
+            ${f.subtitle ? `<span class="discover-card-meta">${escapeHtml(f.subtitle)}</span>` : ""}
+            <div class="discover-card-actions">
+              <button type="button" class="btn btn-sm btn-primary" data-open-public-rest="${escapeHtml(f.restaurantId)}">Open Menu →</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-remove-fav="${escapeHtml(f.id)}">Remove</button>
+            </div>
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  /* ---- Public Photo Gallery & My Reviews ---- */
+
+  function refreshPublicGalleryListener() {
+    if (unsubPublicGallery) {
+      unsubPublicGallery();
+      unsubPublicGallery = null;
+    }
+    const restId = getActiveRestaurant().id;
+    if (!restId) {
+      publicGalleryReviews = [];
+      renderPublicGallerySection();
+      return;
+    }
+    unsubPublicGallery = subscribePublicGalleryReviews(
+      restId,
+      list => {
+        publicGalleryReviews = list;
+        renderPublicGallerySection();
+      },
+      () => {
+        publicGalleryReviews = [];
+        renderPublicGallerySection();
+      }
+    );
+  }
+
+  function renderPublicGallerySection() {
+    const section = document.getElementById("publicGallerySection");
+    const grid = document.getElementById("publicGalleryGrid");
+    const countEl = document.getElementById("publicGalleryCount");
+    if (!section || !grid) return;
+    if (!publicGalleryReviews.length) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    if (countEl) countEl.textContent = `(${publicGalleryReviews.length})`;
+    const rest = getActiveRestaurant();
+    const foodMap = new Map(rest.foods.map(f => [f.id, f]));
+    grid.innerHTML = publicGalleryReviews.map(r => {
+      const dishName = foodMap.get(r.dishId)?.name || "Dish";
+      const photos = Array.isArray(r.photos) ? r.photos : [];
+      const photosHtml = photos.length
+        ? `<div class="review-photos-strip">${photos.map(p => {
+            const src = safeImageUrl(p);
+            return src ? `<img src="${escapeHtml(src)}" alt="Diner photo of ${escapeHtml(dishName)}" loading="lazy">` : "";
+          }).join("")}</div>`
+        : "";
+      const helpfulList = Array.isArray(r.helpfulBy) ? r.helpfulBy : [];
+      const hasVoted = currentUser && helpfulList.includes(currentUser.uid);
+      const isMine = currentUser && r.authorId === currentUser.uid;
+      return `
+        <article class="gallery-card">
+          <div class="discover-card-top">
+            <div>
+              <strong>${escapeHtml(dishName)}</strong>
+              <div class="review-byline">${escapeHtml(r.reviewerName || "Diner")} · ${formatRelativeTime(r.createdAt)}</div>
+            </div>
+            <span class="rating-pill-sm">${Number(r.stars) || 0}★</span>
+          </div>
+          ${r.verifiedOrder ? `<div><span class="verified-badge">✓ Verified Order</span></div>` : ""}
+          ${photosHtml}
+          ${r.comment ? `<p class="review-comment" style="margin:0;">“${escapeHtml(r.comment)}”</p>` : ""}
+          ${r.ownerReply ? `<div class="owner-reply-box"><strong>Owner:</strong> ${escapeHtml(r.ownerReply)}</div>` : ""}
+          <div class="gallery-actions">
+            ${!isMine ? `<button type="button" class="btn btn-sm ${hasVoted ? "btn-primary" : "btn-secondary"}" data-helpful-review="${escapeHtml(r.id)}">👍 Helpful (${Number(r.helpfulCount) || helpfulList.length})</button>` : `<span class="review-byline">Your review</span>`}
+            <button type="button" class="btn btn-sm btn-ghost" data-report-review="${escapeHtml(r.id)}" data-report-rest="${escapeHtml(r.restaurantId)}">Report</button>
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  function renderMyReviewsSection() {
+    const section = document.getElementById("myReviewsSection");
+    const listEl = document.getElementById("myReviewsList");
+    const countEl = document.getElementById("myReviewsCount");
+    if (!section || !listEl) return;
+    if (!currentUser) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    if (countEl) countEl.textContent = `${mySubmittedReviews.length} review${mySubmittedReviews.length === 1 ? "" : "s"}`;
+    if (!mySubmittedReviews.length) {
+      listEl.innerHTML = `<div class="empty-state"><strong>No reviews yet</strong>Rate any dish you tried to view, edit, or delete your feedback here.</div>`;
+      return;
+    }
+    listEl.innerHTML = mySubmittedReviews.map(r => {
+      const restName = publicRestaurantsList.find(x => x.id === r.restaurantId)?.name
+        || cloudRestaurants[r.restaurantId]?.name
+        || r.restaurantId;
+      const dishObj = allPublicDishesList.find(d => d.id === r.dishId);
+      const dishName = dishObj?.name || "Dish";
+      const photos = Array.isArray(r.photos) ? r.photos : [];
+      const photosHtml = photos.length
+        ? `<div class="review-photos-strip">${photos.map(p => {
+            const src = safeImageUrl(p);
+            return src ? `<img src="${escapeHtml(src)}" alt="Your photo" loading="lazy">` : "";
+          }).join("")}</div>`
+        : "";
+      return `
+        <article class="my-review-card">
+          <div class="discover-card-top">
+            <div>
+              <strong>${escapeHtml(dishName)}</strong>
+              <div class="review-byline">${escapeHtml(restName)} · ${formatRelativeTime(r.updatedAt || r.createdAt)}</div>
+            </div>
+            <span class="rating-pill-sm">${Number(r.stars) || 0}★</span>
+          </div>
+          ${r.verifiedOrder ? `<div><span class="verified-badge">✓ Verified Order</span></div>` : ""}
+          ${photosHtml}
+          ${r.comment ? `<p class="review-comment" style="margin:0;">“${escapeHtml(r.comment)}”</p>` : ""}
+          ${r.ownerReply ? `<div class="owner-reply-box"><strong>Owner replied:</strong> ${escapeHtml(r.ownerReply)}</div>` : ""}
+          <div class="gallery-actions">
+            <button type="button" class="btn btn-sm btn-secondary" data-edit-my-review="${escapeHtml(r.id)}">Edit Review</button>
+            <button type="button" class="btn-danger-ghost" data-delete-my-review="${escapeHtml(r.id)}">Delete</button>
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  /* ---- Report Modal & Admin Moderation Queue ---- */
+
+  function openReportModal(reviewId, restaurantId) {
+    if (!currentUser) {
+      ensureSignedInForAction("Sign in with Google to report a review.");
+      return;
+    }
+    document.getElementById("reportReviewId").value = reviewId || "";
+    document.getElementById("reportRestaurantId").value = restaurantId || "";
+    document.getElementById("reportReasonSelect").value = "inappropriate_photo";
+    document.getElementById("reportDetailInput").value = "";
+    const modal = document.getElementById("reportModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    syncBodyModalLock();
+    pushModalHistory("reportModal");
+  }
+
+  function closeReportModal(opts) {
+    const modal = document.getElementById("reportModal");
+    if (!modal) return;
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    syncBodyModalLock();
+    popModalHistoryIfTop("reportModal", opts);
+  }
+
+  function renderAdminReportsQueue() {
+    const wrap = document.getElementById("adminReportsWrap");
+    const listEl = document.getElementById("adminReportsList");
+    const badge = document.getElementById("adminOpenReportsBadge");
+    if (!wrap || !listEl) return;
+    if (!isPrimaryAdminUser(currentUser)) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    const openCount = adminReports.filter(r => r.status === "open").length;
+    if (badge) {
+      badge.textContent = String(openCount);
+      badge.hidden = openCount === 0;
+    }
+    if (!adminReports.length) {
+      listEl.innerHTML = `<p class="auth-note" style="text-align:left;">No moderation reports submitted.</p>`;
+      return;
+    }
+    listEl.innerHTML = adminReports.slice(0, 25).map(rep => `
+      <div class="admin-req-item">
+        <div class="admin-req-copy">
+          <strong>${escapeHtml(rep.reason.replace(/_/g, " "))} · <span class="approval-status-pill">${escapeHtml(rep.status)}</span></strong>
+          <span>Restaurant: ${escapeHtml(rep.restaurantId)} · Review: ${escapeHtml(rep.reviewId)}</span>
+          ${rep.detail ? `<span>“${escapeHtml(rep.detail)}”</span>` : ""}
+        </div>
+        ${rep.status === "open" ? `
+        <div class="admin-req-actions">
+          <button type="button" class="btn btn-sm btn-danger" data-admin-delete-reported="${escapeHtml(rep.id)}">Delete Review</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-admin-resolve-report="${escapeHtml(rep.id)}" data-status="resolved">Resolve</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-admin-resolve-report="${escapeHtml(rep.id)}" data-status="dismissed">Dismiss</button>
+        </div>` : ""}
+      </div>`).join("");
+  }
+
+  /* ---- Smart Restaurant Finder, Rankings & AI Recommendations ---- */
+
+  function getDiscoveryEnrichedData() {
+    const dishesByRest = new Map();
+    let totalRatingSum = 0;
+    let totalRatingCount = 0;
+    allPublicDishesList.forEach(d => {
+      if (!dishesByRest.has(d.restaurantId)) dishesByRest.set(d.restaurantId, []);
+      dishesByRest.get(d.restaurantId).push(d);
+      const c = Number(d.ratingCount) || 0;
+      const s = Number(d.ratingSum) || 0;
+      if (c > 0 && s >= c) {
+        totalRatingCount += c;
+        totalRatingSum += s;
+      }
+    });
+    const globalMean = totalRatingCount > 0 ? totalRatingSum / totalRatingCount : 4.0;
+    const minVotes = 3;
+
+    const rests = publicRestaurantsList.map(r => {
+      const rDishes = dishesByRest.get(r.id) || [];
+      let count = 0;
+      let sum = 0;
+      let hasVeg = false;
+      let hasNonVeg = false;
+      rDishes.forEach(d => {
+        const dc = Number(d.ratingCount) || 0;
+        const ds = Number(d.ratingSum) || 0;
+        if (dc > 0 && ds >= dc) { count += dc; sum += ds; }
+        if (d.diet === "veg") hasVeg = true;
+        if (d.diet === "non-veg") hasNonVeg = true;
+      });
+      const avg = count > 0 ? sum / count : 0;
+      const bayes = count > 0 ? ((count * avg) + (minVotes * globalMean)) / (count + minVotes) : 0;
+      const daysOld = Math.max(1, (Date.now() - (r.updatedAt || r.createdAt || Date.now())) / 86400000);
+      const trendScore = (count * 2 + bayes * 3) / Math.pow(daysOld + 2, 0.35);
+      const distKm = (userLocation && r.location && Number.isFinite(Number(r.location.lat)) && Number.isFinite(Number(r.location.lng)))
+        ? haversineKm(userLocation.lat, userLocation.lng, Number(r.location.lat), Number(r.location.lng))
+        : null;
+      return {
+        ...r,
+        dishes: rDishes,
+        reviewCount: count,
+        avgRating: count > 0 ? avg : null,
+        bayesScore: bayes,
+        trendScore,
+        hasVeg,
+        hasNonVeg,
+        distKm
+      };
+    });
+
+    return { rests, dishesByRest, globalMean };
+  }
+
+  function loadRecentSearches() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) || "[]");
+      return Array.isArray(raw) ? raw.filter(Boolean).slice(0, 6) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveRecentSearch(q) {
+    const clean = String(q || "").trim().slice(0, 40);
+    if (clean.length < 2) return;
+    const prev = loadRecentSearches().filter(item => item.toLowerCase() !== clean.toLowerCase());
+    try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([clean, ...prev].slice(0, 6))); } catch (_) {}
+    renderRecentSearches();
+  }
+
+  function renderRecentSearches() {
+    const row = document.getElementById("recentSearchesRow");
+    if (!row) return;
+    const recents = loadRecentSearches();
+    if (!recents.length) { row.hidden = true; return; }
+    row.hidden = false;
+    row.innerHTML = `<span class="finder-suggestion-meta">Recent:</span>` +
+      recents.map(q => `<button type="button" class="recent-chip" data-recent-search="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join("");
+  }
+
+  function renderRestaurantCardHtml(r, badgeText = "") {
+    const imgSrc = safeImageUrl(r.coverImage || (r.dishes?.[0]?.image || ""));
+    const mediaHtml = imgSrc
+      ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(r.name)}" loading="lazy">`
+      : `<div class="discover-card-placeholder">${escapeHtml((r.name || "R").slice(0, 1).toUpperCase())}</div>`;
+    const saved = isRestSaved(r.id);
+    const metaBits = [
+      r.cuisine || "",
+      r.priceRange || "",
+      r.city || "",
+      r.distKm !== null && r.distKm !== undefined ? `${r.distKm.toFixed(1)} km` : ""
+    ].filter(Boolean).join(" · ");
+    const mapsDirUrl = (r.location && Number.isFinite(Number(r.location.lat)) && Number.isFinite(Number(r.location.lng)))
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${r.location.lat},${r.location.lng}`)}`
+      : "";
+    return `
+      <article class="discover-card">
+        <div class="discover-card-media">
+          ${mediaHtml}
+          ${badgeText ? `<span class="rank-badge">${escapeHtml(badgeText)}</span>` : ""}
+          <button type="button" class="fav-heart-btn ${saved ? "is-saved" : ""}" data-toggle-fav-rest="${escapeHtml(r.id)}" aria-label="${saved ? "Unsave" : "Save"} ${escapeHtml(r.name)}">${saved ? "♥" : "♡"}</button>
+        </div>
+        <div class="discover-card-body">
+          <div class="discover-card-top">
+            <strong class="discover-card-title">${escapeHtml(r.name)}</strong>
+            <span class="rating-pill-sm">★ ${r.avgRating !== null && r.avgRating !== undefined ? r.avgRating.toFixed(1) : "New"}${r.reviewCount ? ` (${r.reviewCount})` : ""}</span>
+          </div>
+          ${metaBits ? `<span class="discover-card-meta">${escapeHtml(metaBits)}</span>` : ""}
+          ${r.description ? `<p class="discover-card-desc">${escapeHtml(r.description)}</p>` : ""}
+          <div class="discover-card-actions">
+            <button type="button" class="btn btn-sm btn-primary" data-open-public-rest="${escapeHtml(r.id)}">View Menu &amp; Rate</button>
+            ${mapsDirUrl ? `<a class="btn btn-sm btn-ghost" href="${escapeHtml(mapsDirUrl)}" target="_blank" rel="noopener noreferrer">Directions</a>` : ""}
+          </div>
+        </div>
+      </article>`;
+  }
+
+  function renderDiscoverView() {
+    const { rests } = getDiscoveryEnrichedData();
+    const cuisineSel = document.getElementById("finderCuisineSelect");
+    if (cuisineSel) {
+      const prev = cuisineSel.value || "all";
+      const cuisines = Array.from(new Set(rests.map(r => r.cuisine).filter(Boolean))).sort();
+      cuisineSel.innerHTML = `<option value="all">All cuisines</option>` + cuisines.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      cuisineSel.value = cuisines.includes(prev) ? prev : "all";
+    }
+    renderRecentSearches();
+
+    const q = (document.getElementById("finderSearchInput")?.value || "").trim().toLowerCase();
+    const cuisine = document.getElementById("finderCuisineSelect")?.value || "all";
+    const price = document.getElementById("finderPriceSelect")?.value || "all";
+    const minRating = Number(document.getElementById("finderRatingSelect")?.value || 0);
+    const diet = document.getElementById("finderDietSelect")?.value || "all";
+    const maxDist = Number(document.getElementById("finderDistanceSelect")?.value || 0);
+    const sortBy = document.getElementById("finderSortSelect")?.value || "rating";
+
+    let filtered = rests.filter(r => {
+      if (q) {
+        const hay = [
+          r.name, r.cuisine, r.city, r.address, r.description,
+          ...r.dishes.map(d => `${d.name} ${d.category}`)
+        ].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (cuisine !== "all" && (r.cuisine || "") !== cuisine) return false;
+      if (price !== "all" && (r.priceRange || "") !== price) return false;
+      if (minRating > 0 && (r.avgRating === null || r.avgRating < minRating)) return false;
+      if (diet === "veg" && !r.hasVeg) return false;
+      if (diet === "non-veg" && !r.hasNonVeg) return false;
+      if (maxDist > 0 && (r.distKm === null || r.distKm > maxDist)) return false;
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (sortBy === "nearest") return (a.distKm ?? 999999) - (b.distKm ?? 999999);
+      if (sortBy === "trending") return b.trendScore - a.trendScore;
+      if (sortBy === "popular") return b.reviewCount - a.reviewCount;
+      if (sortBy === "newest") return (b.createdAt || 0) - (a.createdAt || 0);
+      return b.bayesScore - a.bayesScore || b.reviewCount - a.reviewCount;
+    });
+
+    const countEl = document.getElementById("finderResultsCount");
+    if (countEl) countEl.textContent = `(${filtered.length})`;
+    const grid = document.getElementById("finderResultsGrid");
+    if (grid) {
+      grid.innerHTML = filtered.length
+        ? filtered.map(r => renderRestaurantCardHtml(r)).join("")
+        : `<div class="empty-state"><strong>No matching public restaurants</strong>${rests.length ? "Try clearing one or more filters above." : "Public restaurants published by approved owners appear here automatically."}</div>`;
+    }
+
+    renderDiscoveryRankings(rests);
+    if (!document.getElementById("aiRecsGrid")?.children.length && allPublicDishesList.length) {
+      runFoodRecommendations({ silent: true });
+    }
+  }
+
+  function renderFinderSuggestions() {
+    const input = document.getElementById("finderSearchInput");
+    const box = document.getElementById("finderSuggestions");
+    if (!input || !box) return;
+    const q = input.value.trim().toLowerCase();
+    if (q.length < 1) { box.hidden = true; return; }
+    const hits = [];
+    publicRestaurantsList.forEach(r => {
+      if ((r.name || "").toLowerCase().includes(q) || (r.cuisine || "").toLowerCase().includes(q) || (r.city || "").toLowerCase().includes(q)) {
+        hits.push({ label: r.name, meta: [r.cuisine, r.city].filter(Boolean).join(" · ") || "Restaurant", query: r.name });
+      }
+    });
+    allPublicDishesList.forEach(d => {
+      if ((d.name || "").toLowerCase().includes(q) || (d.category || "").toLowerCase().includes(q)) {
+        hits.push({ label: d.name, meta: `${d.category} · Dish`, query: d.name });
+      }
+    });
+    const unique = hits.slice(0, 6);
+    if (!unique.length) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = unique.map(h => `
+      <button type="button" class="finder-suggestion-item" data-pick-suggestion="${escapeHtml(h.query)}">
+        <span>${escapeHtml(h.label)}</span>
+        <span class="finder-suggestion-meta">${escapeHtml(h.meta)}</span>
+      </button>`).join("");
+  }
+
+  function renderDiscoveryRankings(enrichedRests) {
+    const grid = document.getElementById("discoveryRankGrid");
+    if (!grid) return;
+    if (!enrichedRests.length && !allPublicDishesList.length) {
+      grid.innerHTML = `<div class="empty-state"><strong>No live rankings yet</strong>Rankings update automatically from real public restaurants and customer reviews.</div>`;
+      return;
+    }
+
+    if (activeRankTab === "popular-dishes") {
+      const restMap = new Map(enrichedRests.map(r => [r.id, r]));
+      const ranked = [...allPublicDishesList]
+        .filter(d => restMap.has(d.restaurantId))
+        .map(d => {
+          const c = Number(d.ratingCount) || 0;
+          const s = Number(d.ratingSum) || 0;
+          return { ...d, count: c, avg: c > 0 ? s / c : null, restName: restMap.get(d.restaurantId)?.name || "" };
+        })
+        .sort((a, b) => b.count - a.count || (b.avg || 0) - (a.avg || 0))
+        .slice(0, 12);
+      grid.innerHTML = ranked.map((d, i) => `
+        <article class="discover-card">
+          <div class="discover-card-media">
+            ${safeImageUrl(d.image) ? `<img src="${escapeHtml(safeImageUrl(d.image))}" alt="${escapeHtml(d.name)}" loading="lazy">` : `<div class="discover-card-placeholder">${escapeHtml((d.name || "D").slice(0, 1).toUpperCase())}</div>`}
+            <span class="rank-badge">#${i + 1}</span>
+          </div>
+          <div class="discover-card-body">
+            <div class="discover-card-top">
+              <strong class="discover-card-title">${escapeHtml(d.name)}</strong>
+              <span class="rating-pill-sm">★ ${d.avg !== null ? d.avg.toFixed(1) : "New"}${d.count ? ` (${d.count})` : ""}</span>
+            </div>
+            <span class="discover-card-meta">${escapeHtml(d.restName)} · ${escapeHtml(d.category)} · ₹${Number(d.price) || 0}</span>
+            <div class="discover-card-actions">
+              <button type="button" class="btn btn-sm btn-primary" data-open-public-rest="${escapeHtml(d.restaurantId)}">Open Restaurant</button>
+            </div>
+          </div>
+        </article>`).join("");
+      return;
+    }
+
+    if (activeRankTab === "by-cuisine" || activeRankTab === "by-city" || activeRankTab === "categories") {
+      const groupMap = new Map();
+      if (activeRankTab === "categories") {
+        allPublicDishesList.forEach(d => {
+          const key = d.category || "Other";
+          const g = groupMap.get(key) || { label: key, count: 0, reviews: 0, sum: 0 };
+          g.count++;
+          const c = Number(d.ratingCount) || 0;
+          g.reviews += c;
+          g.sum += Number(d.ratingSum) || 0;
+          groupMap.set(key, g);
+        });
+      } else {
+        enrichedRests.forEach(r => {
+          const key = activeRankTab === "by-cuisine" ? (r.cuisine || "Unspecified") : (r.city || "Unspecified");
+          const g = groupMap.get(key) || { label: key, count: 0, reviews: 0, sum: 0 };
+          g.count++;
+          g.reviews += r.reviewCount;
+          if (r.avgRating !== null) g.sum += r.avgRating * r.reviewCount;
+          groupMap.set(key, g);
+        });
+      }
+      const rows = Array.from(groupMap.values()).sort((a, b) => b.reviews - a.reviews || b.count - a.count);
+      grid.innerHTML = rows.map((g, i) => `
+        <article class="discover-card">
+          <div class="discover-card-body">
+            <div class="discover-card-top">
+              <strong class="discover-card-title">#${i + 1} ${escapeHtml(g.label)}</strong>
+              <span class="rating-pill-sm">★ ${g.reviews > 0 ? (g.sum / g.reviews).toFixed(1) : "New"}</span>
+            </div>
+            <span class="discover-card-meta">${g.count} ${activeRankTab === "categories" ? "dish" : "restaurant"}${g.count === 1 ? "" : "s"} · ${g.reviews} total ratings</span>
+          </div>
+        </article>`).join("");
+      return;
+    }
+
+    const sorted = [...enrichedRests].sort((a, b) => {
+      if (activeRankTab === "trending") return b.trendScore - a.trendScore;
+      if (activeRankTab === "most-reviewed") return b.reviewCount - a.reviewCount;
+      if (activeRankTab === "newest") return (b.createdAt || 0) - (a.createdAt || 0);
+      return b.bayesScore - a.bayesScore || b.reviewCount - a.reviewCount;
+    }).slice(0, 12);
+
+    grid.innerHTML = sorted.map((r, i) => renderRestaurantCardHtml(r, `#${i + 1}`)).join("");
+  }
+
+  async function refreshAiStatus() {
+    try {
+      const res = await fetch("/api/ai-status");
+      if (res.ok) aiStatus = await res.json();
+    } catch (_) {
+      aiStatus = { aiConfigured: false, engine: "fallback" };
+    }
+    const badge = document.getElementById("aiEngineBadge");
+    if (badge) {
+      if (aiStatus.aiConfigured) {
+        badge.textContent = "Gemini AI Enabled";
+        badge.classList.add("is-gemini");
+      } else {
+        badge.textContent = "Smart Rule Engine (Fallback)";
+        badge.classList.remove("is-gemini");
+      }
+    }
+  }
+
+  async function runFoodRecommendations(opts = {}) {
+    const grid = document.getElementById("aiRecsGrid");
+    if (!grid) return;
+    const budget = Number(document.getElementById("aiBudgetSelect")?.value || 0);
+    const cuisine = (document.getElementById("aiCuisineInput")?.value || "").trim();
+    const restMap = new Map(publicRestaurantsList.map(r => [r.id, r]));
+
+    const candidates = allPublicDishesList
+      .filter(d => restMap.has(d.restaurantId))
+      .map(d => {
+        const c = Number(d.ratingCount) || 0;
+        const s = Number(d.ratingSum) || 0;
+        return {
+          id: d.id,
+          restaurantId: d.restaurantId,
+          restaurantName: restMap.get(d.restaurantId)?.name || "",
+          cuisine: restMap.get(d.restaurantId)?.cuisine || "",
+          name: d.name,
+          category: d.category,
+          price: Number(d.price) || 0,
+          diet: d.diet,
+          avgRating: c > 0 ? Number((s / c).toFixed(2)) : 0,
+          reviewCount: c
+        };
+      });
+
+    if (!candidates.length) {
+      if (!opts.silent) grid.innerHTML = `<div class="empty-state"><strong>No dishes available yet</strong>Once public menus load, personalized picks appear here.</div>`;
+      return;
+    }
+
+    const favNames = userFavorites.map(f => f.title).slice(0, 10);
+    const ratedHigh = mySubmittedReviews.filter(r => r.stars >= 4).map(r => r.dishId).slice(0, 10);
+    if (!opts.silent) {
+      grid.innerHTML = `<div class="empty-state">Finding best picks for your mood...</div>`;
+    }
+
+    try {
+      const res = await fetch("/api/recommendations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mood: activeAiMood, budget, cuisine, candidates, favNames, ratedHigh })
+      });
+      const data = await res.json();
+      const badge = document.getElementById("aiEngineBadge");
+      if (badge) {
+        if (data.engine === "gemini") {
+          badge.textContent = "Gemini AI";
+          badge.classList.add("is-gemini");
+        } else {
+          badge.textContent = "Smart Rule Engine (Fallback)";
+          badge.classList.remove("is-gemini");
+        }
+      }
+      const picks = Array.isArray(data.recommendations) ? data.recommendations : [];
+      if (!picks.length) {
+        grid.innerHTML = `<div class="empty-state"><strong>No matches for this budget/mood</strong>Try increasing the budget or switching moods.</div>`;
+        return;
+      }
+      grid.innerHTML = picks.map(p => `
+        <article class="ai-rec-card">
+          <div class="discover-card-top">
+            <strong>${escapeHtml(p.name)}</strong>
+            <span class="rating-pill-sm">₹${Number(p.price) || 0}</span>
+          </div>
+          <span class="discover-card-meta">${escapeHtml(p.restaurantName || "")} · ${escapeHtml(p.category || "")}${p.avgRating ? ` · ★ ${Number(p.avgRating).toFixed(1)}` : ""}</span>
+          <p class="ai-rec-reason">${escapeHtml(p.reason || "Recommended based on your mood and live dish ratings.")}</p>
+          <button type="button" class="btn btn-sm btn-secondary" data-open-public-rest="${escapeHtml(p.restaurantId)}">Open Menu</button>
+        </article>`).join("");
+    } catch (_) {
+      grid.innerHTML = `<div class="empty-state"><strong>Could not reach recommendation service</strong>Please check your connection and try again.</div>`;
+    }
+  }
+
+  /* ---- Nearby Restaurants Map (Google Maps JS API Loader v2) ---- */
+
+  function showMapError(msg) {
+    gmapErrorMsg = String(msg || "");
+    const banner = document.getElementById("mapErrorBanner");
+    if (!banner) return;
+    if (!gmapErrorMsg) {
+      banner.hidden = true;
+      banner.textContent = "";
+      return;
+    }
+    banner.hidden = false;
+    banner.textContent = gmapErrorMsg;
+  }
+
+  async function ensureGoogleMapLoaded() {
+    if (gmapLoaded && gmapInstance) return gmapInstance;
+    const canvas = document.getElementById("nearbyMapCanvas");
+    if (!canvas) return null;
+
+    let cfg = null;
+    try {
+      const res = await fetch("/api/maps-config");
+      if (res.ok) cfg = await res.json();
+    } catch (_) {}
+
+    if (!cfg || !cfg.apiKey) {
+      showMapError("Interactive Google Map is not configured yet (missing GOOGLE_MAPS_CLIENT_KEY). Showing the nearby restaurant list below instead.");
+      return null;
+    }
+
+    try {
+      window.gm_authFailure = () => {
+        showMapError("Google Maps rejected the API key or HTTP referrer restriction. Please verify GOOGLE_MAPS_CLIENT_KEY referrer settings in Cloud Console.");
+      };
+      const { setOptions, importLibrary } = await import("/vendor/js-api-loader/index.js");
+      setOptions({
+        key: cfg.apiKey,
+        v: "weekly",
+        mapIds: [cfg.mapId || "DEMO_MAP_ID"]
+      });
+      const [{ Map }, { AdvancedMarkerElement, PinElement }] = await Promise.all([
+        importLibrary("maps"),
+        importLibrary("marker")
+      ]);
+      const center = userLocation ? { lat: userLocation.lat, lng: userLocation.lng } : { lat: 17.385, lng: 78.4867 };
+      gmapInstance = new Map(canvas, {
+        center,
+        zoom: userLocation ? 12 : 5,
+        mapId: cfg.mapId || "DEMO_MAP_ID",
+        internalUsageAttributionIds: ["gmp_git_agentskills_v1"]
+      });
+      gmapInstance._dfMarkerLib = { AdvancedMarkerElement, PinElement };
+      gmapInfoWindow = new (await importLibrary("maps")).InfoWindow();
+      gmapLoaded = true;
+      showMapError("");
+      return gmapInstance;
+    } catch (err) {
+      showMapError(`Could not load Google Maps: ${err?.message || "Network or key error"}. Using the nearby restaurant list below.`);
+      return null;
+    }
+  }
+
+  async function renderMapView() {
+    const { rests } = getDiscoveryEnrichedData();
+    const radiusKm = Number(document.getElementById("mapRadiusSelect")?.value || 0);
+    const canvasWrap = document.getElementById("mapCanvasWrap");
+    const listEl = document.getElementById("nearbyMapList");
+    const statusEl = document.getElementById("mapLocationStatus");
+
+    const mapToggle = document.getElementById("mapViewToggle");
+    const listToggle = document.getElementById("listViewToggle");
+    if (mapToggle) mapToggle.classList.toggle("active", mapViewMode === "map");
+    if (listToggle) listToggle.classList.toggle("active", mapViewMode === "list");
+    if (canvasWrap) canvasWrap.hidden = mapViewMode !== "map";
+
+    let items = rests.filter(r => {
+      if (radiusKm > 0 && (r.distKm === null || r.distKm > radiusKm)) return false;
+      return true;
+    });
+    if (userLocation) {
+      items.sort((a, b) => (a.distKm ?? 999999) - (b.distKm ?? 999999));
+      if (statusEl) statusEl.textContent = `Sorting by distance from ${userLocation.label} (kept strictly on your device, never shared).`;
+    } else if (statusEl) {
+      statusEl.textContent = "Showing all public restaurants. Tap Use My GPS or choose a city to calculate distances.";
+    }
+
+    if (listEl) {
+      listEl.innerHTML = items.length
+        ? items.map(r => renderRestaurantCardHtml(r, r.distKm !== null ? `${r.distKm.toFixed(1)} km` : "")).join("")
+        : `<div class="empty-state"><strong>No restaurants within this radius</strong>Try widening the distance filter or selecting another city.</div>`;
+    }
+
+    if (mapViewMode !== "map") return;
+    const map = await ensureGoogleMapLoaded();
+    if (!map) return;
+
+    gmapMarkers.forEach(m => { try { m.map = null; } catch (_) {} });
+    gmapMarkers = [];
+
+    const { AdvancedMarkerElement, PinElement } = map._dfMarkerLib || {};
+    if (!AdvancedMarkerElement || !PinElement) return;
+    const withCoords = items.filter(r => r.location && Number.isFinite(Number(r.location.lat)) && Number.isFinite(Number(r.location.lng)));
+    const { LatLngBounds } = await window.google.maps.importLibrary("core");
+    const bounds = new LatLngBounds();
+
+    withCoords.forEach(r => {
+      const pos = { lat: Number(r.location.lat), lng: Number(r.location.lng) };
+      bounds.extend(pos);
+      const pin = new PinElement({
+        background: "#FFB547",
+        borderColor: "#120D04",
+        glyphColor: "#120D04",
+        glyphText: r.avgRating !== null ? r.avgRating.toFixed(1) : "DF"
+      });
+      const marker = new AdvancedMarkerElement({
+        map,
+        position: pos,
+        title: r.name,
+        content: pin.element
+      });
+      marker.addListener("click", () => {
+        const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${pos.lat},${pos.lng}`)}`;
+        const wrap = document.createElement("div");
+        wrap.style.color = "#0F172A";
+        wrap.style.fontFamily = "system-ui, sans-serif";
+        wrap.style.maxWidth = "220px";
+        wrap.innerHTML = `
+          <strong style="font-size:14px;">${escapeHtml(r.name)}</strong>
+          <div style="font-size:12px;color:#475569;margin:3px 0;">${escapeHtml([r.cuisine, r.avgRating !== null ? `★ ${r.avgRating.toFixed(1)}` : "New", r.distKm !== null ? `${r.distKm.toFixed(1)} km` : ""].filter(Boolean).join(" · "))}</div>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" style="color:#B45309;font-size:12px;font-weight:700;">Directions</a>
+            <button type="button" data-map-open="${escapeHtml(r.id)}" style="background:#120D04;color:#FFB547;border:none;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600;cursor:pointer;">Open Menu</button>
+          </div>`;
+        const openBtn = wrap.querySelector("[data-map-open]");
+        if (openBtn) {
+          openBtn.addEventListener("click", () => openPublicRestaurantById(r.id));
+        }
+        gmapInfoWindow.setContent(wrap);
+        gmapInfoWindow.open({ anchor: marker, map });
+      });
+      gmapMarkers.push(marker);
+    });
+
+    if (userLocation) {
+      map.setCenter({ lat: userLocation.lat, lng: userLocation.lng });
+      map.setZoom(12);
+    } else if (withCoords.length > 1) {
+      map.fitBounds(bounds, 48);
+    } else if (withCoords.length === 1) {
+      map.setCenter({ lat: Number(withCoords[0].location.lat), lng: Number(withCoords[0].location.lng) });
+      map.setZoom(14);
+    }
+  }
+
+  function openPublicRestaurantById(restId) {
+    if (!restId) return;
+    const pub = publicRestaurantsList.find(r => r.id === restId) || cloudRestaurants[restId];
+    if (!state.restaurants[restId]) {
+      state.restaurants[restId] = {
+        id: restId,
+        name: pub?.name || restId.replace(/-/g, " "),
+        isPublic: pub ? pub.isPublic !== false : true,
+        isDemoSeeded: false,
+        foods: [],
+        reviews: [],
+        statuses: {}
+      };
+    }
+    state.activeRestaurantId = restId;
+    saveState();
+    attachPublicMenuListener();
+    refreshPublicGalleryListener();
+    renderHeaderAndBadges();
+    renderCategories();
+    renderMenu();
+    switchView("rate");
+  }
+
+  function requestBrowserGps(onDone) {
+    if (!navigator.geolocation) {
+      showToast("GPS is not supported in this browser. Pick a city manually.", "info");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        userLocation = {
+          lat: Number(pos.coords.latitude.toFixed(4)),
+          lng: Number(pos.coords.longitude.toFixed(4)),
+          label: "your GPS location"
+        };
+        const citySel = document.getElementById("manualCitySelect");
+        if (citySel) citySel.value = "";
+        showToast("Location updated privately on your device.", "success");
+        if (onDone) onDone(userLocation);
+      },
+      () => {
+        showToast("Location permission denied. Pick a city manually instead.", "info");
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
+  }
+
+  function bindV32Events() {
+    document.getElementById("saveActiveRestFavBtn")?.addEventListener("click", () => {
+      toggleFavoriteRestaurant(getActiveRestaurant());
+    });
+
+    document.getElementById("favSignInBtn")?.addEventListener("click", () => {
+      ensureSignedInForAction("Please sign in with Google to save favorites.");
+    });
+
+    document.getElementById("favTabStrip")?.addEventListener("click", e => {
+      const btn = e.target.closest("[data-fav-tab]");
+      if (!btn) return;
+      activeFavTab = btn.dataset.favTab;
+      document.querySelectorAll("#favTabStrip [data-fav-tab]").forEach(b => b.classList.toggle("active", b === btn));
+      renderFavoritesView();
+    });
+
+    document.getElementById("rankingTabStrip")?.addEventListener("click", e => {
+      const btn = e.target.closest("[data-rank-tab]");
+      if (!btn) return;
+      activeRankTab = btn.dataset.rankTab;
+      document.querySelectorAll("#rankingTabStrip [data-rank-tab]").forEach(b => b.classList.toggle("active", b === btn));
+      renderDiscoveryRankings(getDiscoveryEnrichedData().rests);
+    });
+
+    document.getElementById("moodChipStrip")?.addEventListener("click", e => {
+      const btn = e.target.closest("[data-mood]");
+      if (!btn) return;
+      activeAiMood = btn.dataset.mood;
+      document.querySelectorAll("#moodChipStrip [data-mood]").forEach(b => b.classList.toggle("active", b === btn));
+    });
+
+    document.getElementById("runAiRecsBtn")?.addEventListener("click", () => runFoodRecommendations());
+
+    const finderInput = document.getElementById("finderSearchInput");
+    finderInput?.addEventListener("input", () => {
+      renderFinderSuggestions();
+      renderDiscoverView();
+    });
+    finderInput?.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        saveRecentSearch(finderInput.value);
+        document.getElementById("finderSuggestions").hidden = true;
+      }
+    });
+    ["finderCuisineSelect", "finderPriceSelect", "finderRatingSelect", "finderDietSelect", "finderDistanceSelect", "finderSortSelect"].forEach(id => {
+      document.getElementById(id)?.addEventListener("change", renderDiscoverView);
+    });
+    document.getElementById("finderResetBtn")?.addEventListener("click", () => {
+      if (finderInput) finderInput.value = "";
+      ["finderCuisineSelect", "finderPriceSelect", "finderDietSelect"].forEach(id => { const el = document.getElementById(id); if (el) el.value = "all"; });
+      ["finderRatingSelect", "finderDistanceSelect"].forEach(id => { const el = document.getElementById(id); if (el) el.value = "0"; });
+      const sortEl = document.getElementById("finderSortSelect");
+      if (sortEl) sortEl.value = "rating";
+      renderDiscoverView();
+    });
+    document.getElementById("finderUseGpsBtn")?.addEventListener("click", () => requestBrowserGps(() => renderDiscoverView()));
+    document.getElementById("useGpsBtn")?.addEventListener("click", () => requestBrowserGps(() => renderMapView()));
+    document.getElementById("manualCitySelect")?.addEventListener("change", e => {
+      const val = e.target.value;
+      if (!val) {
+        userLocation = null;
+      } else {
+        const [lat, lng] = val.split(",").map(Number);
+        const label = e.target.options[e.target.selectedIndex]?.text || "selected city";
+        userLocation = { lat, lng, label };
+      }
+      renderMapView();
+    });
+    document.getElementById("mapRadiusSelect")?.addEventListener("change", () => renderMapView());
+    document.getElementById("mapViewToggle")?.addEventListener("click", () => { mapViewMode = "map"; renderMapView(); });
+    document.getElementById("listViewToggle")?.addEventListener("click", () => { mapViewMode = "list"; renderMapView(); });
+
+    // Review multi-photo upload
+    document.getElementById("reviewPhotosInput")?.addEventListener("change", async e => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = "";
+      const remaining = 3 - draftReviewPhotos.length;
+      if (remaining <= 0) {
+        showToast("Maximum 3 photos per review.", "info");
+        return;
+      }
+      for (const file of files.slice(0, remaining)) {
+        try {
+          const dataUrl = await compressImageToDataUrl(file);
+          draftReviewPhotos.push(dataUrl);
+        } catch (err) {
+          showToast(err?.message || "Could not attach photo.", "error");
+        }
+      }
+      renderReviewPhotosPreview();
+    });
+
+    // Restaurant cover photo upload
+    document.getElementById("editRestCoverInput")?.addEventListener("change", async e => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageToDataUrl(file, 1100, 0.72);
+        draftRestCoverImage = dataUrl;
+        const prev = document.getElementById("editRestCoverPreview");
+        const clr = document.getElementById("clearRestCoverBtn");
+        if (prev) { prev.src = dataUrl; prev.hidden = false; }
+        if (clr) clr.hidden = false;
+      } catch (err) {
+        showToast(err?.message || "Could not process cover photo.", "error");
+      }
+    });
+    document.getElementById("clearRestCoverBtn")?.addEventListener("click", () => {
+      draftRestCoverImage = "";
+      const prev = document.getElementById("editRestCoverPreview");
+      const clr = document.getElementById("clearRestCoverBtn");
+      if (prev) { prev.src = ""; prev.hidden = true; }
+      if (clr) clr.hidden = true;
+    });
+
+    // Geocode & GPS inside Edit Restaurant Modal
+    document.getElementById("geocodeRestBtn")?.addEventListener("click", async () => {
+      const addr = [
+        document.getElementById("editRestAddress")?.value || "",
+        document.getElementById("editRestCity")?.value || ""
+      ].filter(Boolean).join(", ");
+      if (addr.length < 3) {
+        showToast("Enter an address or city first.", "info");
+        return;
+      }
+      try {
+        const res = await fetch(`/api/geocode?address=${encodeURIComponent(addr)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || "Address geocoding unavailable. Enter lat/lng or tap Use Current GPS.", "info");
+          return;
+        }
+        document.getElementById("editRestLat").value = String(data.lat);
+        document.getElementById("editRestLng").value = String(data.lng);
+        showToast("Coordinates found from address!", "success");
+      } catch (_) {
+        showToast("Could not geocode address right now.", "error");
+      }
+    });
+    document.getElementById("useRestGpsBtn")?.addEventListener("click", () => {
+      requestBrowserGps(loc => {
+        document.getElementById("editRestLat").value = String(loc.lat);
+        document.getElementById("editRestLng").value = String(loc.lng);
+      });
+    });
+
+    // Report Modal handlers
+    document.getElementById("closeReportModal")?.addEventListener("click", closeReportModal);
+    document.getElementById("cancelReportBtn")?.addEventListener("click", closeReportModal);
+    document.getElementById("reportModal")?.addEventListener("click", e => {
+      if (e.target.id === "reportModal") closeReportModal();
+    });
+    document.getElementById("reportForm")?.addEventListener("submit", async e => {
+      e.preventDefault();
+      const reviewId = document.getElementById("reportReviewId").value;
+      const restaurantId = document.getElementById("reportRestaurantId").value;
+      const reason = document.getElementById("reportReasonSelect").value;
+      const detail = document.getElementById("reportDetailInput").value.trim();
+      const btn = document.getElementById("submitReportBtn");
+      btn.disabled = true;
+      try {
+        await submitReviewReport({ reviewId, restaurantId, reason, detail });
+        closeReportModal();
+        showToast("Report submitted for Admin review. Thank you!", "success");
+      } catch (err) {
+        showToast(err?.message || "Could not submit report.", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Global delegated clicks for v32 controls
+    document.addEventListener("click", async e => {
+      const remPhoto = e.target.closest("[data-remove-review-photo]");
+      if (remPhoto) {
+        draftReviewPhotos.splice(Number(remPhoto.dataset.removeReviewPhoto), 1);
+        renderReviewPhotosPreview();
+        return;
+      }
+      const sugg = e.target.closest("[data-pick-suggestion]");
+      if (sugg) {
+        const val = sugg.dataset.pickSuggestion;
+        if (finderInput) finderInput.value = val;
+        document.getElementById("finderSuggestions").hidden = true;
+        saveRecentSearch(val);
+        renderDiscoverView();
+        return;
+      }
+      const recent = e.target.closest("[data-recent-search]");
+      if (recent) {
+        if (finderInput) finderInput.value = recent.dataset.recentSearch;
+        renderDiscoverView();
+        return;
+      }
+      const openRest = e.target.closest("[data-open-public-rest]");
+      if (openRest) {
+        openPublicRestaurantById(openRest.dataset.openPublicRest);
+        return;
+      }
+      const favRest = e.target.closest("[data-toggle-fav-rest]");
+      if (favRest) {
+        const r = publicRestaurantsList.find(x => x.id === favRest.dataset.toggleFavRest)
+          || cloudRestaurants[favRest.dataset.toggleFavRest];
+        toggleFavoriteRestaurant(r);
+        return;
+      }
+      const favDish = e.target.closest("[data-toggle-fav-dish]");
+      if (favDish) {
+        const dId = favDish.dataset.toggleFavDish;
+        const dList = favDish.dataset.favList || "wishlist";
+        const d = getActiveRestaurant().foods.find(f => f.id === dId) || allPublicDishesList.find(f => f.id === dId);
+        toggleFavoriteDish(d, dList);
+        return;
+      }
+      const remFav = e.target.closest("[data-remove-fav]");
+      if (remFav) {
+        try {
+          await removeFavorite(remFav.dataset.removeFav);
+          showToast("Removed from saved items.", "info");
+        } catch (err) {
+          showToast(err?.message || "Could not remove saved item.", "error");
+        }
+        return;
+      }
+      const helpfulBtn = e.target.closest("[data-helpful-review]");
+      if (helpfulBtn) {
+        const u = await ensureSignedInForAction("Sign in with Google to vote helpful.");
+        if (!u) return;
+        try {
+          await toggleReviewHelpful(helpfulBtn.dataset.helpfulReview);
+        } catch (err) {
+          showToast(err?.message || "Could not update vote.", "error");
+        }
+        return;
+      }
+      const repBtn = e.target.closest("[data-report-review]");
+      if (repBtn) {
+        openReportModal(repBtn.dataset.reportReview, repBtn.dataset.reportRest);
+        return;
+      }
+      const saveReplyBtn = e.target.closest("[data-save-reply]");
+      if (saveReplyBtn) {
+        const revId = saveReplyBtn.dataset.saveReply;
+        const input = document.querySelector(`[data-reply-input="${CSS.escape(revId)}"]`);
+        try {
+          await replyToReview(revId, { ownerReply: input ? input.value.trim() : "" });
+          showToast("Reply saved!", "success");
+        } catch (err) {
+          showToast(err?.message || "Could not save reply.", "error");
+        }
+        return;
+      }
+      const editMyRev = e.target.closest("[data-edit-my-review]");
+      if (editMyRev) {
+        const rev = mySubmittedReviews.find(r => r.id === editMyRev.dataset.editMyReview);
+        if (rev) openRatingModal(rev.dishId, rev.stars, rev);
+        return;
+      }
+      const delMyRev = e.target.closest("[data-delete-my-review]");
+      if (delMyRev) {
+        const rev = mySubmittedReviews.find(r => r.id === delMyRev.dataset.deleteMyReview);
+        if (!rev) return;
+        try {
+          await deleteReviewDoc(rev.id, rev.dishId, rev.stars);
+          showToast("Your review was deleted.", "success");
+        } catch (err) {
+          showToast(err?.message || "Could not delete review.", "error");
+        }
+        return;
+      }
+      const admDel = e.target.closest("[data-admin-delete-reported]");
+      if (admDel) {
+        const rep = adminReports.find(r => r.id === admDel.dataset.adminDeleteReported);
+        if (!rep) return;
+        try {
+          await adminDeleteReportedReview(rep);
+          showToast("Reported review removed and logged.", "success");
+        } catch (err) {
+          showToast(err?.message || "Could not delete reported review.", "error");
+        }
+        return;
+      }
+      const admRes = e.target.closest("[data-admin-resolve-report]");
+      if (admRes) {
+        try {
+          await resolveReportDoc(admRes.dataset.adminResolveReport, admRes.dataset.status || "resolved");
+          showToast("Report status updated.", "success");
+        } catch (err) {
+          showToast(err?.message || "Could not update report.", "error");
+        }
+        return;
+      }
+    });
+
+    document.addEventListener("change", async e => {
+      const galToggle = e.target.closest("[data-toggle-gallery]");
+      if (galToggle) {
+        const revId = galToggle.dataset.toggleGallery;
+        try {
+          await replyToReview(revId, { isPublicGallery: galToggle.checked });
+          showToast(galToggle.checked ? "Added to public photo gallery." : "Hidden from public photo gallery.", "success");
+        } catch (err) {
+          galToggle.checked = !galToggle.checked;
+          showToast(err?.message || "Could not update gallery visibility (only public restaurants can publish to gallery).", "error");
+        }
+      }
+    });
+  }
+
+  function initV32Features() {
+    initThemeToggle();
+    bindV32Events();
+    refreshAiStatus();
+    if (!unsubPublicRests) {
+      unsubPublicRests = subscribePublicRestaurants(
+        list => {
+          publicRestaurantsList = list;
+          if (activeView === "discover") renderDiscoverView();
+          if (activeView === "map") renderMapView();
+        },
+        err => console.warn("Public restaurants discovery warning:", err?.code || err)
+      );
+    }
+    if (!unsubAllPublicDishes) {
+      unsubAllPublicDishes = subscribeAllPublicDishes(
+        list => {
+          allPublicDishesList = list;
+          if (activeView === "discover") renderDiscoverView();
+          if (activeView === "map") renderMapView();
+        },
+        err => console.warn("Public dishes discovery warning:", err?.code || err)
+      );
+    }
+    refreshPublicGalleryListener();
+  }
+
   /* =========================== INIT =========================== */
 
   function init() {
@@ -6330,6 +7934,7 @@ import {
 
     loadNotifPrefs();
     bindEvents();
+    initV32Features();
     renderAuthButton();
     renderCloudStrip();
     renderHeaderAndBadges();
@@ -6346,7 +7951,13 @@ import {
       switchView("owner-auth", { replace: true });
     } else if (pageParam === "customer" || pageParam === "customer-login" || pageParam === "customer-auth") {
       switchView("customer-auth", { replace: true });
-    } else if (["insights", "orders", "owner-auth", "rate"].includes(notifViewParam)) {
+    } else if (pageParam === "discover") {
+      switchView("discover", { replace: true });
+    } else if (pageParam === "map") {
+      switchView("map", { replace: true });
+    } else if (pageParam === "favorites") {
+      switchView("favorites", { replace: true });
+    } else if (["insights", "orders", "owner-auth", "rate", "discover", "favorites", "map"].includes(notifViewParam)) {
       handleNotifViewJump(notifViewParam);
     }
     if ("serviceWorker" in navigator) {

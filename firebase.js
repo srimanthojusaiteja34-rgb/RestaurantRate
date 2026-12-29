@@ -162,7 +162,7 @@ export function onAuthChange(callback) {
 function sanitizeImage(url, allowExternal = true) {
   if (!url) return "";
   const trimmed = String(url).trim();
-  if (trimmed.length <= 200 && /^assets\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(trimmed)) return trimmed;
+  if (trimmed.length <= 200 && /^assets\/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp)$/.test(trimmed)) return trimmed;
   if (!allowExternal) return "";
   if (
     trimmed.length <= 2048 &&
@@ -254,6 +254,41 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
     ? sanitizeUpiPayeeName(upiDetails.upiPayeeName)
     : sanitizeUpiPayeeName(knownExisting?.upiPayeeName || "");
 
+  const allowedPrices = new Set(["", "₹", "₹₹", "₹₹₹", "₹₹₹₹"]);
+  const extraMeta = {};
+  if (hasUpiUpdate) {
+    if (upiDetails.description !== undefined) {
+      extraMeta.description = String(upiDetails.description || "").trim().slice(0, 400);
+    }
+    if (upiDetails.cuisine !== undefined) {
+      extraMeta.cuisine = String(upiDetails.cuisine || "").trim().slice(0, 60);
+    }
+    if (upiDetails.priceRange !== undefined) {
+      const pr = String(upiDetails.priceRange || "").trim();
+      extraMeta.priceRange = allowedPrices.has(pr) ? pr : "";
+    }
+    if (upiDetails.address !== undefined) {
+      extraMeta.address = String(upiDetails.address || "").trim().slice(0, 200);
+    }
+    if (upiDetails.city !== undefined) {
+      extraMeta.city = String(upiDetails.city || "").trim().slice(0, 60);
+    }
+    if (upiDetails.phone !== undefined) {
+      const ph = String(upiDetails.phone || "").replace(/[^0-9+() \t-]/g, "").trim().slice(0, 24);
+      extraMeta.phone = ph.length >= 5 ? ph : "";
+    }
+    if (upiDetails.coverImage !== undefined) {
+      extraMeta.coverImage = sanitizeImage(upiDetails.coverImage, true);
+    }
+    if (upiDetails.location && typeof upiDetails.location === "object") {
+      const lat = Number(upiDetails.location.lat);
+      const lng = Number(upiDetails.location.lng);
+      if (Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180) {
+        extraMeta.location = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+      }
+    }
+  }
+
   try {
     if (knownExisting) {
       if (knownExisting.ownerId !== user.uid) {
@@ -262,7 +297,8 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
       const updates = {
         name: cleanName,
         isPublic: nextPublic,
-        ...(hasUpiUpdate ? { upiId: nextUpiId, upiPayeeName: nextUpiPayeeName } : {})
+        ...(hasUpiUpdate ? { upiId: nextUpiId, upiPayeeName: nextUpiPayeeName } : {}),
+        ...extraMeta
       };
       if (Boolean(knownExisting.isPublic) !== nextPublic) {
         await cascadeRestaurantVisibility(id, user.uid, nextPublic, updates);
@@ -285,6 +321,7 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
       isPublic: nextPublic,
       upiId: nextUpiId,
       upiPayeeName: nextUpiPayeeName,
+      ...extraMeta,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     };
@@ -334,8 +371,9 @@ export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsP
         isPublic: Boolean(restUpdates.isPublic),
         updatedAt: serverTimestamp()
       };
-      if (restUpdates.upiId !== undefined) restPatch.upiId = restUpdates.upiId;
-      if (restUpdates.upiPayeeName !== undefined) restPatch.upiPayeeName = restUpdates.upiPayeeName;
+      ["upiId", "upiPayeeName", "description", "cuisine", "priceRange", "address", "city", "phone", "coverImage", "location"].forEach(k => {
+        if (restUpdates[k] !== undefined) restPatch[k] = restUpdates[k];
+      });
       batch.update(doc(db, "restaurants", restaurantId), restPatch);
     }
     if (!nextIsPublic) {
@@ -421,7 +459,15 @@ export async function deleteRestaurantCascade(restaurantId) {
 
   try {
     const restRef = doc(db, "restaurants", restaurantId);
-    const restSnap = await getDoc(restRef);
+    let restSnap;
+    try {
+      restSnap = await getDoc(restRef);
+    } catch (lookupErr) {
+      if (lookupErr?.code === "permission-denied") {
+        return { deletedDishes: 0, deletedReviews: 0, deletedOrders: 0 };
+      }
+      throw lookupErr;
+    }
     if (!restSnap.exists()) return { deletedDishes: 0, deletedReviews: 0, deletedOrders: 0 };
     if (restSnap.data()?.ownerId !== user.uid) {
       throw new Error("Only the restaurant owner can delete this restaurant.");
@@ -449,7 +495,28 @@ export async function deleteRestaurantCascade(restaurantId) {
       await commitInChunks(dishSnap.docs.map(d => batch => batch.delete(d.ref)), 450);
     }
     if (!revSnap.empty) {
-      await commitInChunks(revSnap.docs.map(r => batch => batch.delete(r.ref)), 450);
+      const revDeleteOps = [];
+      for (const r of revSnap.docs) {
+        const rd = r.data() || {};
+        let markerRef = null;
+        if (rd.authorId && rd.dishId) {
+          try {
+            const mRef = doc(db, "users", rd.authorId, "reviewedDishes", rd.dishId);
+            const mSnap = await getDoc(mRef);
+            if (mSnap.exists() && mSnap.data()?.reviewId === r.id) {
+              markerRef = mRef;
+            }
+          } catch (_) {
+            // Skip marker lookup if already removed
+          }
+        }
+        revDeleteOps.push(batch => {
+          batch.delete(r.ref);
+          if (markerRef) batch.delete(markerRef);
+        });
+      }
+      // Keep each batch <= 3 review+marker pairs to stay comfortably under Firestore's 20 document-access-call limit
+      await commitInChunks(revDeleteOps, 3);
     }
     if (!orderSnap.empty) {
       for (const orderDoc of orderSnap.docs) {
@@ -557,6 +624,38 @@ export async function deleteDishDoc(dishId) {
 
 /* ==================== REVIEWS ==================== */
 
+function sanitizeReviewPhotos(rawPhotos) {
+  if (!Array.isArray(rawPhotos)) return [];
+  const out = [];
+  for (const item of rawPhotos) {
+    if (out.length >= 3) break;
+    const raw = String(item || "").trim();
+    if (!raw || raw.length < 20) continue;
+    const isHttps = raw.length <= 2048 && /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(\/[^ \t\r\n"'<>\\`]*)?$/.test(raw);
+    const isData = raw.length >= 30 && raw.length <= 195000 && /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(raw);
+    if (isHttps || isData) out.push(raw);
+  }
+  return out;
+}
+
+export async function makeDeterministicReviewId(dishId, userId) {
+  const input = `${dishId}::${userId}`;
+  try {
+    if (typeof crypto !== "undefined" && crypto.subtle && typeof TextEncoder !== "undefined") {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+      const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+      return `rv_${hex.slice(0, 36)}`;
+    }
+  } catch (_) {}
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const cleanDish = String(dishId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16);
+  return `rv_${cleanDish}_${(h >>> 0).toString(16)}`;
+}
+
 export async function saveReview(restaurantId, dishId, stars, text, extra = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
@@ -565,10 +664,36 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
     throw new Error("Invalid review details");
   }
 
-  const revRef = doc(collection(db, "reviews"));
-  const reviewId = revRef.id;
   const restRef = doc(db, "restaurants", restaurantId);
   const dishRef = doc(db, "dishes", dishId);
+  const rateRef = doc(db, "users", user.uid, "meta", "reviewRate");
+  const markerRef = doc(db, "users", user.uid, "reviewedDishes", dishId);
+
+  const photos = sanitizeReviewPhotos(extra.photos);
+  const verifiedOrderId = extra.verifiedOrderId && /^[a-zA-Z0-9_-]{1,60}$/.test(extra.verifiedOrderId)
+    ? String(extra.verifiedOrderId)
+    : "";
+
+  // Check if the user already has a review for this dish via an author-scoped list query
+  // (avoids calling transaction.get() on a non-existent review doc).
+  let existingReviewId = null;
+  if (extra.existingReviewId && /^[a-zA-Z0-9_-]{1,60}$/.test(extra.existingReviewId)) {
+    existingReviewId = extra.existingReviewId;
+  } else {
+    try {
+      const existingSnap = await getDocs(query(
+        collection(db, "reviews"),
+        where("authorId", "==", user.uid),
+        where("dishId", "==", dishId)
+      ));
+      if (!existingSnap.empty) existingReviewId = existingSnap.docs[0].id;
+    } catch (qErr) {
+      console.warn("Existing review lookup skipped:", qErr?.code || qErr);
+    }
+  }
+
+  const reviewId = existingReviewId || await makeDeterministicReviewId(dishId, user.uid);
+  const revRef = doc(db, "reviews", reviewId);
 
   try {
     const safeDisplayName = user.displayName && !user.displayName.includes("@") ? user.displayName : "Anonymous";
@@ -576,26 +701,92 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
     const safeReviewer = rawReviewer.includes("@") ? "Anonymous" : rawReviewer;
 
     let savedPayload = null;
+    let wasEdit = false;
 
     await runTransaction(db, async transaction => {
+      // Edit path: read existing review first so edits still work even if restaurant/dish became private or deleted
+      if (existingReviewId) {
+        const existingRevSnap = await transaction.get(revRef);
+        if (existingRevSnap.exists()) {
+          const prev = existingRevSnap.data();
+          if (prev.authorId !== user.uid) {
+            throw new Error("You can only edit your own review.");
+          }
+          wasEdit = true;
+          const prevStars = Number(prev.stars) || starInt;
+          let dishSnap = null;
+          if (prev.countedInDishAggregate !== false && prevStars !== starInt) {
+            try {
+              dishSnap = await transaction.get(dishRef);
+            } catch (_) {
+              dishSnap = null;
+            }
+          }
+          const nextUpdates = {
+            stars: starInt,
+            aspects: sanitizeAspects(extra.aspects),
+            tags: sanitizeTags(extra.tags),
+            comment: String(text ?? extra.comment ?? "").trim().slice(0, 500),
+            reviewerName: safeReviewer,
+            table: String(extra.table || "").trim().slice(0, 12),
+            photos,
+            ...(prev.isPublicGallery === true ? { isPublicGallery: false } : {}),
+            updatedAt: serverTimestamp()
+          };
+          transaction.update(revRef, nextUpdates);
+          if (dishSnap && dishSnap.exists()) {
+            const dish = dishSnap.data();
+            const prevCount = Number.isInteger(dish.ratingCount) && dish.ratingCount >= 0 ? dish.ratingCount : 0;
+            const prevSum = Number.isInteger(dish.ratingSum) && dish.ratingSum >= 0 ? dish.ratingSum : 0;
+            transaction.update(dishRef, {
+              ratingCount: prevCount,
+              ratingSum: Math.min(prevCount * 5, Math.max(prevCount, prevSum - prevStars + starInt)),
+              lastReviewId: reviewId
+            });
+          }
+          savedPayload = { ...prev, ...nextUpdates, updatedAt: Date.now(), _edited: true };
+          return;
+        }
+      }
+
       let restSnap;
       let dishSnap;
+      let orderSnap = null;
       try {
-        [restSnap, dishSnap] = await Promise.all([
+        const reads = [
           transaction.get(restRef),
           transaction.get(dishRef)
-        ]);
+        ];
+        if (verifiedOrderId) reads.push(transaction.get(doc(db, "orders", verifiedOrderId)));
+        const results = await Promise.all(reads);
+        restSnap = results[0];
+        dishSnap = results[1];
+        if (verifiedOrderId) orderSnap = results[2];
       } catch (lookupErr) {
         if (lookupErr?.code === "permission-denied") {
           throw new Error("Restaurant or dish is not available in the cloud database.");
         }
         throw lookupErr;
       }
-      if (!restSnap.exists()) throw new Error("Restaurant not found in cloud database.");
-      if (!dishSnap.exists()) throw new Error("Dish not found in cloud database.");
+
+      if (!restSnap || !restSnap.exists()) throw new Error("Restaurant not found in cloud database.");
+      if (!dishSnap || !dishSnap.exists()) throw new Error("Dish not found in cloud database.");
 
       const rest = restSnap.data();
       const dish = dishSnap.data();
+
+      const orderData = orderSnap && orderSnap.exists() ? orderSnap.data() : null;
+      const isVerified = Boolean(
+        orderData
+        && rest.ownerId !== user.uid
+        && orderData.customerId === user.uid
+        && orderData.restaurantId === restaurantId
+        && orderData.status !== "cancelled"
+        && (
+          ["preparing", "ready", "served"].includes(orderData.status)
+          || orderData.paymentStatus === "paid"
+        )
+      );
 
       savedPayload = {
         id: reviewId,
@@ -609,15 +800,26 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
         comment: String(text ?? extra.comment ?? "").trim().slice(0, 500),
         reviewerName: safeReviewer,
         table: String(extra.table || "").trim().slice(0, 12),
+        photos,
+        verifiedOrder: isVerified,
+        verifiedOrderId: isVerified ? verifiedOrderId : "",
         isPublic: Boolean(rest.isPublic),
+        isPublicGallery: false,
         countedInDishAggregate: dish.isPublic === true,
+        helpfulBy: [],
+        helpfulCount: 0,
         createdAt: serverTimestamp()
       };
 
       transaction.set(revRef, savedPayload);
+      transaction.set(rateRef, { lastSubmittedAt: serverTimestamp(), lastReviewId: reviewId });
+      transaction.set(markerRef, {
+        reviewId,
+        dishId,
+        restaurantOwnerId: rest.ownerId,
+        createdAt: serverTimestamp()
+      });
 
-      // Update public numeric aggregate on public dishes so customers see live average ratings
-      // without ever gaining read access to /reviews.
       if (dish.isPublic === true) {
         const prevCount = Number.isInteger(dish.ratingCount) && dish.ratingCount >= 0 ? dish.ratingCount : 0;
         const prevSum = Number.isInteger(dish.ratingSum) && dish.ratingSum >= 0 ? dish.ratingSum : 0;
@@ -629,10 +831,17 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
       }
     });
 
-    return { ...savedPayload, createdAt: Date.now() };
+    return { ...savedPayload, createdAt: savedPayload.createdAt && typeof savedPayload.createdAt === "number" ? savedPayload.createdAt : Date.now(), _edited: wasEdit };
   } catch (err) {
-    if (err?.message?.includes("not found in cloud") || err?.message?.includes("not available in the cloud")) {
+    if (
+      err?.message?.includes("not found in cloud") ||
+      err?.message?.includes("not available in the cloud") ||
+      err?.message?.includes("only edit your own")
+    ) {
       throw err;
+    }
+    if (err?.code === "permission-denied" || err?.code === "failed-precondition") {
+      throw new Error("Review blocked by security check (wait 20s between new reviews, or check that you haven't already reviewed this dish).");
     }
     handleFirestoreError(err, OperationType.CREATE, `reviews/${reviewId}`);
   }
@@ -662,21 +871,64 @@ export async function deleteReviewDoc(reviewId, dishId = null, stars = 0) {
   if (!user) throw new Error("Sign in required");
   try {
     const revRef = doc(db, "reviews", reviewId);
+    // Safe preflights: resource != null guards return permission-denied on missing docs for non-admins.
+    let preRevSnap;
+    try {
+      preRevSnap = await getDoc(revRef);
+    } catch (err) {
+      if (err?.code === "permission-denied") return;
+      throw err;
+    }
+    if (!preRevSnap.exists()) return;
+    const preRev = preRevSnap.data() || {};
+    const resolvedDishId = dishId || preRev.dishId || null;
+    const wasCounted = preRev.countedInDishAggregate !== false;
+
+    let checkDish = false;
+    let checkMarker = false;
+    const dishRef = wasCounted && resolvedDishId ? doc(db, "dishes", resolvedDishId) : null;
+    const markerRef = preRev.authorId && resolvedDishId
+      ? doc(db, "users", preRev.authorId, "reviewedDishes", resolvedDishId)
+      : null;
+
+    if (dishRef) {
+      try {
+        const ds = await getDoc(dishRef);
+        checkDish = ds.exists();
+      } catch (err) {
+        if (err?.code !== "permission-denied") throw err;
+      }
+    }
+    if (markerRef) {
+      try {
+        const ms = await getDoc(markerRef);
+        checkMarker = ms.exists() && ms.data()?.reviewId === reviewId;
+      } catch (err) {
+        if (err?.code !== "permission-denied") throw err;
+      }
+    }
+
     await runTransaction(db, async transaction => {
       const revSnap = await transaction.get(revRef);
       if (!revSnap.exists()) return;
       const revData = revSnap.data() || {};
-      const resolvedDishId = dishId || revData.dishId || null;
       const actualStars = Number(revData.stars ?? stars) || 0;
-      const wasCounted = revData.countedInDishAggregate !== false;
-      let dishRef = null;
       let dishSnap = null;
-      if (wasCounted && resolvedDishId) {
-        dishRef = doc(db, "dishes", resolvedDishId);
-        dishSnap = await transaction.get(dishRef);
+      let markerSnap = null;
+      const reads = [];
+      if (checkDish && dishRef) {
+        reads.push(transaction.get(dishRef).then(s => { dishSnap = s; }));
       }
+      if (checkMarker && markerRef) {
+        reads.push(transaction.get(markerRef).then(s => { markerSnap = s; }));
+      }
+      if (reads.length) await Promise.all(reads);
+
       transaction.delete(revRef);
-      if (wasCounted && dishRef && dishSnap && dishSnap.exists()) {
+      if (checkMarker && markerRef && markerSnap && markerSnap.exists() && markerSnap.data().reviewId === reviewId) {
+        transaction.delete(markerRef);
+      }
+      if (checkDish && dishRef && dishSnap && dishSnap.exists()) {
         const dish = dishSnap.data();
         const prevCount = Number.isInteger(dish.ratingCount) ? dish.ratingCount : 0;
         const prevSum = Number.isInteger(dish.ratingSum) ? dish.ratingSum : 0;
@@ -1540,3 +1792,343 @@ export function subscribeRestaurantData(restaurantId, user, isOwner, onDishes, o
     unsubReviews();
   };
 }
+
+/* ==================== DISCOVERY, GALLERY, FAVORITES & MODERATION ==================== */
+
+export function subscribePublicRestaurants(onUpdate, onError) {
+  const q = query(collection(db, "restaurants"), where("isPublic", "==", true));
+  return onSnapshot(
+    q,
+    snap => {
+      const list = snap.docs
+        .map(d => {
+          const data = d.data();
+          return {
+            ...data,
+            id: d.id,
+            createdAt: toMillis(data.createdAt),
+            updatedAt: toMillis(data.updatedAt)
+          };
+        })
+        .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      onUpdate(list);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, "restaurants:public");
+      if (onError) onError(err);
+    }
+  );
+}
+
+export function subscribeAllPublicDishes(onUpdate, onError) {
+  const q = query(collection(db, "dishes"), where("isPublic", "==", true));
+  return onSnapshot(
+    q,
+    snap => {
+      const list = snap.docs.map(d => {
+        const { lastReviewId: _omitLastReviewId, ...data } = d.data();
+        return {
+          ...data,
+          id: d.id,
+          createdAt: toMillis(data.createdAt),
+          updatedAt: toMillis(data.updatedAt)
+        };
+      });
+      onUpdate(list);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, "dishes:public");
+      if (onError) onError(err);
+    }
+  );
+}
+
+export function subscribeMyReviews(user, onUpdate, onError) {
+  if (!user) {
+    onUpdate([]);
+    return () => {};
+  }
+  const q = query(collection(db, "reviews"), where("authorId", "==", user.uid));
+  return onSnapshot(
+    q,
+    snap => {
+      const list = snap.docs
+        .map(d => ({
+          ...d.data(),
+          id: d.id,
+          createdAt: toMillis(d.data().createdAt),
+          updatedAt: toMillis(d.data().updatedAt),
+          ownerReplyAt: toMillis(d.data().ownerReplyAt)
+        }))
+        .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+      onUpdate(list);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, "reviews:mine");
+      if (onError) onError(err);
+    }
+  );
+}
+
+export function subscribePublicGalleryReviews(restaurantId, onUpdate, onError) {
+  const constraints = [
+    where("isPublic", "==", true),
+    where("isPublicGallery", "==", true)
+  ];
+  if (restaurantId) constraints.push(where("restaurantId", "==", restaurantId));
+  const q = query(collection(db, "reviews"), ...constraints);
+  return onSnapshot(
+    q,
+    snap => {
+      const list = snap.docs
+        .map(d => ({
+          ...d.data(),
+          id: d.id,
+          createdAt: toMillis(d.data().createdAt),
+          updatedAt: toMillis(d.data().updatedAt),
+          ownerReplyAt: toMillis(d.data().ownerReplyAt)
+        }))
+        .sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(list);
+    },
+    err => {
+      if (err?.code === "permission-denied") {
+        onUpdate([]);
+        return;
+      }
+      logFirestoreError(err, OperationType.LIST, "reviews:gallery");
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function replyToReview(reviewId, { ownerReply, isPublicGallery } = {}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const updates = { updatedAt: serverTimestamp() };
+  if (ownerReply !== undefined) {
+    const clean = String(ownerReply || "").trim().slice(0, 500);
+    updates.ownerReply = clean;
+    updates.ownerReplyAt = serverTimestamp();
+  }
+  if (isPublicGallery !== undefined) {
+    updates.isPublicGallery = Boolean(isPublicGallery);
+  }
+  try {
+    await updateDoc(doc(db, "reviews", reviewId), updates);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `reviews/${reviewId}`);
+  }
+}
+
+export async function toggleReviewHelpful(reviewId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required to mark a review helpful.");
+  const revRef = doc(db, "reviews", reviewId);
+  try {
+    let nextCount = 0;
+    let voted = false;
+    await runTransaction(db, async transaction => {
+      const snap = await transaction.get(revRef);
+      if (!snap.exists()) throw new Error("Review not found.");
+      const data = snap.data();
+      if (data.authorId === user.uid) {
+        throw new Error("You cannot vote on your own review.");
+      }
+      const prevList = Array.isArray(data.helpfulBy) ? data.helpfulBy : [];
+      const already = prevList.includes(user.uid);
+      if (already) {
+        const nextList = prevList.filter(uid => uid !== user.uid);
+        nextCount = Math.max(0, (Number(data.helpfulCount) || prevList.length) - 1);
+        voted = false;
+        transaction.update(revRef, { helpfulBy: nextList, helpfulCount: nextCount });
+      } else {
+        if (prevList.length >= 500) throw new Error("Helpful vote limit reached for this review.");
+        const nextList = [...prevList, user.uid];
+        nextCount = (Number(data.helpfulCount) || prevList.length) + 1;
+        voted = true;
+        transaction.update(revRef, { helpfulBy: nextList, helpfulCount: nextCount });
+      }
+    });
+    return { helpfulCount: nextCount, voted };
+  } catch (err) {
+    if (err?.message?.includes("own review") || err?.message?.includes("not found") || err?.message?.includes("limit")) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `reviews/${reviewId}`);
+  }
+}
+
+export function makeFavoriteId(targetType, targetId, list = "favorites") {
+  const cleanType = targetType === "restaurant" ? "rest" : "dish";
+  const cleanList = ["favorites", "wishlist", "must-try"].includes(list) ? list : "favorites";
+  const cleanTarget = String(targetId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
+  return `${cleanType}_${cleanList}_${cleanTarget}`.slice(0, 60);
+}
+
+export function subscribeUserFavorites(user, onUpdate, onError) {
+  if (!user) {
+    onUpdate([]);
+    return () => {};
+  }
+  const q = collection(db, "users", user.uid, "favorites");
+  return onSnapshot(
+    q,
+    snap => {
+      const list = snap.docs
+        .map(d => ({ ...d.data(), id: d.id, createdAt: toMillis(d.data().createdAt) }))
+        .sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(list);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, `users/${user.uid}/favorites`);
+      if (onError) onError(err);
+    }
+  );
+}
+
+function sanitizeSafeFavoriteImage(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (s.length <= 200 && /^assets\/[a-zA-Z0-9_-]+(\/[a-zA-Z0-9_-]+)*\.(png|jpg|jpeg|webp)$/.test(s)) return s;
+  if (s.length <= 2048 && /^https:\/\/[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[1-9][0-9]{0,4})?(\/[^ \t\r\n"'<>\\`]*)?$/.test(s)) return s;
+  return "";
+}
+
+export async function saveFavorite({ targetType, targetId, restaurantId, list = "favorites", title, subtitle = "", image = "", price = 0 }) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required to save favorites.");
+  const safeType = targetType === "restaurant" ? "restaurant" : "dish";
+  const safeList = ["favorites", "wishlist", "must-try"].includes(list) ? list : "favorites";
+  const favId = makeFavoriteId(safeType, targetId, safeList);
+  const favRef = doc(db, "users", user.uid, "favorites", favId);
+  const mutableFields = {
+    list: safeList,
+    title: String(title || "Saved Item").replace(/[\r\n]+/g, " ").trim().slice(0, 80) || "Saved Item",
+    subtitle: String(subtitle || "").replace(/[\r\n]+/g, " ").trim().slice(0, 100),
+    image: sanitizeSafeFavoriteImage(image),
+    price: Math.max(0, Math.min(50000, Number(price) || 0))
+  };
+  try {
+    const existing = await getDoc(favRef);
+    if (existing.exists()) {
+      await updateDoc(favRef, mutableFields);
+      return { ...existing.data(), ...mutableFields, id: favId, createdAt: toMillis(existing.data().createdAt) };
+    }
+    const payload = {
+      id: favId,
+      userId: user.uid,
+      targetType: safeType,
+      targetId: String(targetId || "").slice(0, 60),
+      restaurantId: String(restaurantId || "").slice(0, 40),
+      ...mutableFields,
+      createdAt: serverTimestamp()
+    };
+    await setDoc(favRef, payload);
+    return { ...payload, createdAt: Date.now() };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}/favorites/${favId}`);
+  }
+}
+
+export async function removeFavorite(favId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  try {
+    await deleteDoc(doc(db, "users", user.uid, "favorites", favId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${user.uid}/favorites/${favId}`);
+  }
+}
+
+export async function submitReviewReport({ reviewId, restaurantId, reason, detail = "" }) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required to report a review.");
+  const allowedReasons = ["spam", "inappropriate_photo", "abusive_text", "fake_review", "other"];
+  const safeReason = allowedReasons.includes(reason) ? reason : "other";
+  const reportId = makeDocId("rpt");
+  const payload = {
+    id: reportId,
+    reviewId: String(reviewId || "").slice(0, 60),
+    restaurantId: String(restaurantId || "").slice(0, 40),
+    reporterId: user.uid,
+    reason: safeReason,
+    detail: String(detail || "").replace(/[\r\n]+/g, " ").trim().slice(0, 300),
+    status: "open",
+    createdAt: serverTimestamp()
+  };
+  try {
+    await setDoc(doc(db, "reports", reportId), payload);
+    return { ...payload, createdAt: Date.now() };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `reports/${reportId}`);
+  }
+}
+
+export function subscribeAdminReports(user, onUpdate, onError) {
+  if (!isPrimaryAdminUser(user)) {
+    onUpdate([]);
+    return () => {};
+  }
+  return onSnapshot(
+    collection(db, "reports"),
+    snap => {
+      const list = snap.docs
+        .map(d => ({
+          ...d.data(),
+          id: d.id,
+          createdAt: toMillis(d.data().createdAt),
+          resolvedAt: toMillis(d.data().resolvedAt)
+        }))
+        .sort((a, b) => (a.status === "open" ? -1 : 1) - (b.status === "open" ? -1 : 1) || b.createdAt - a.createdAt);
+      onUpdate(list);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, "reports");
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function resolveReportDoc(reportId, status = "resolved", detail = "", actionOverride = null) {
+  const user = auth.currentUser;
+  if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can moderate reports.");
+  const safeStatus = status === "dismissed" ? "dismissed" : "resolved";
+  const logAction = actionOverride || (safeStatus === "dismissed" ? "dismiss_report" : "resolve_report");
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, "reports", reportId), {
+      status: safeStatus,
+      resolvedBy: user.uid,
+      resolvedAt: serverTimestamp()
+    });
+    addSecurityLogToBatch(
+      batch,
+      user,
+      logAction,
+      reportId,
+      String(detail || `Marked report ${reportId} as ${safeStatus}`).slice(0, 250)
+    );
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `reports/${reportId}`);
+  }
+}
+
+export async function adminDeleteReportedReview(report) {
+  const user = auth.currentUser;
+  if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can remove reported reviews.");
+  if (!report?.reviewId) throw new Error("Invalid report");
+  try {
+    await deleteReviewDoc(report.reviewId);
+    await resolveReportDoc(
+      report.id,
+      "resolved",
+      `Removed reported review ${report.reviewId} (report ${report.id})`,
+      "delete_reported_review"
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `reviews/${report.reviewId}`);
+  }
+}
+
