@@ -346,7 +346,7 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
 export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsPublic, restUpdates = null) {
   const path = `restaurants/${restaurantId}`;
   try {
-    const [dishSnap, revSnap] = await Promise.all([
+    const [dishSnap, revSnap, nutSnap] = await Promise.all([
       getDocs(query(
         collection(db, "dishes"),
         where("restaurantId", "==", restaurantId),
@@ -356,11 +356,16 @@ export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsP
         collection(db, "reviews"),
         where("restaurantId", "==", restaurantId),
         where("restaurantOwnerId", "==", ownerId)
+      )),
+      getDocs(query(
+        collection(db, "dishNutrition"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", ownerId)
       ))
     ]);
 
-    const totalOps = (restUpdates ? 1 : 0) + dishSnap.size + revSnap.size;
-    if (totalOps > 500) {
+    const coreOps = (restUpdates ? 1 : 0) + dishSnap.size + revSnap.size;
+    if (coreOps > 500) {
       throw new Error("This restaurant has too many records (>500) to switch visibility atomically in one step.");
     }
 
@@ -376,15 +381,20 @@ export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsP
       });
       batch.update(doc(db, "restaurants", restaurantId), restPatch);
     }
+    const nextPublicByDishId = new Map();
     if (!nextIsPublic) {
       dishSnap.docs.forEach(d => {
         batch.update(d.ref, { isPublic: false, updatedAt: serverTimestamp() });
+        nextPublicByDishId.set(d.id, false);
       });
     } else {
       dishSnap.docs.forEach(d => {
         const data = d.data();
         if (data.createdBy === ownerId) {
           batch.update(d.ref, { isPublic: true, updatedAt: serverTimestamp() });
+          nextPublicByDishId.set(d.id, true);
+        } else {
+          nextPublicByDishId.set(d.id, Boolean(data.isPublic));
         }
       });
     }
@@ -392,6 +402,17 @@ export async function cascadeRestaurantVisibility(restaurantId, ownerId, nextIsP
       batch.update(r.ref, { isPublic: Boolean(nextIsPublic) });
     });
     await batch.commit();
+
+    // Update dishNutrition in small chunks (<=4 per batch) for safe headroom below Firestore's 20 lookup limit per batch.
+    const nutOps = nutSnap.docs
+      .filter(n => nextPublicByDishId.has(n.id))
+      .map(n => b => b.update(n.ref, {
+        isPublic: nextPublicByDishId.get(n.id),
+        updatedAt: serverTimestamp()
+      }));
+    if (nutOps.length) {
+      await commitInChunks(nutOps, 4);
+    }
   } catch (err) {
     if (err?.message?.includes("too many records")) throw err;
     handleFirestoreError(err, OperationType.WRITE, path);
@@ -473,9 +494,14 @@ export async function deleteRestaurantCascade(restaurantId) {
       throw new Error("Only the restaurant owner can delete this restaurant.");
     }
 
-    const [dishSnap, revSnap, orderSnap] = await Promise.all([
+    const [dishSnap, nutSnap, revSnap, orderSnap] = await Promise.all([
       getDocs(query(
         collection(db, "dishes"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", user.uid)
+      )),
+      getDocs(query(
+        collection(db, "dishNutrition"),
         where("restaurantId", "==", restaurantId),
         where("restaurantOwnerId", "==", user.uid)
       )),
@@ -491,6 +517,9 @@ export async function deleteRestaurantCascade(restaurantId) {
       ))
     ]);
 
+    if (!nutSnap.empty) {
+      await commitInChunks(nutSnap.docs.map(n => batch => batch.delete(n.ref)), 450);
+    }
     if (!dishSnap.empty) {
       await commitInChunks(dishSnap.docs.map(d => batch => batch.delete(d.ref)), 450);
     }
@@ -581,18 +610,39 @@ export async function updateDish(dish, updates) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   const ref = doc(db, "dishes", dish.id);
+  const nextIsPublic = Boolean(updates.isPublic ?? dish.isPublic);
+  const dishPatch = {
+    name: String(updates.name ?? dish.name).trim().slice(0, 60),
+    category: ALLOWED_CATEGORIES.includes(updates.category) ? updates.category : dish.category,
+    price: Math.max(0, Math.min(50000, Number(updates.price ?? dish.price) || 0)),
+    diet: (updates.diet ?? dish.diet) === "non-veg" ? "non-veg" : "veg",
+    description: String(updates.description ?? dish.description ?? "").trim().slice(0, 200),
+    image: updates.image !== undefined ? sanitizeImage(updates.image, true) : sanitizeImage(dish.image, true),
+    status: ["open", "progress", "resolved"].includes(updates.status ?? dish.status) ? (updates.status ?? dish.status) : "open",
+    isPublic: nextIsPublic,
+    updatedAt: serverTimestamp()
+  };
   try {
-    await updateDoc(ref, {
-      name: String(updates.name ?? dish.name).trim().slice(0, 60),
-      category: ALLOWED_CATEGORIES.includes(updates.category) ? updates.category : dish.category,
-      price: Math.max(0, Math.min(50000, Number(updates.price ?? dish.price) || 0)),
-      diet: (updates.diet ?? dish.diet) === "non-veg" ? "non-veg" : "veg",
-      description: String(updates.description ?? dish.description ?? "").trim().slice(0, 200),
-      image: updates.image !== undefined ? sanitizeImage(updates.image, true) : sanitizeImage(dish.image, true),
-      status: ["open", "progress", "resolved"].includes(updates.status ?? dish.status) ? (updates.status ?? dish.status) : "open",
-      isPublic: Boolean(updates.isPublic ?? dish.isPublic),
-      updatedAt: serverTimestamp()
-    });
+    if (nextIsPublic !== Boolean(dish.isPublic)) {
+      const nutRef = doc(db, "dishNutrition", dish.id);
+      let nutExists = false;
+      try {
+        const nutSnap = await getDoc(nutRef);
+        nutExists = nutSnap.exists();
+      } catch (lookupErr) {
+        if (lookupErr?.code !== "not-found" && lookupErr?.code !== "permission-denied") {
+          throw lookupErr;
+        }
+      }
+      if (nutExists) {
+        const batch = writeBatch(db);
+        batch.update(ref, dishPatch);
+        batch.update(nutRef, { isPublic: nextIsPublic, updatedAt: serverTimestamp() });
+        await batch.commit();
+        return;
+      }
+    }
+    await updateDoc(ref, dishPatch);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `dishes/${dish.id}`);
   }
@@ -616,7 +666,25 @@ export async function deleteDishDoc(dishId) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
   try {
-    await deleteDoc(doc(db, "dishes", dishId));
+    const dishRef = doc(db, "dishes", dishId);
+    const nutRef = doc(db, "dishNutrition", dishId);
+    let nutExists = false;
+    try {
+      const nutSnap = await getDoc(nutRef);
+      nutExists = nutSnap.exists();
+    } catch (lookupErr) {
+      if (lookupErr?.code !== "not-found" && lookupErr?.code !== "permission-denied") {
+        throw lookupErr;
+      }
+    }
+    if (nutExists) {
+      const batch = writeBatch(db);
+      batch.delete(nutRef);
+      batch.delete(dishRef);
+      await batch.commit();
+    } else {
+      await deleteDoc(dishRef);
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `dishes/${dishId}`);
   }
@@ -2129,6 +2197,172 @@ export async function adminDeleteReportedReview(report) {
     );
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `reviews/${report.reviewId}`);
+  }
+}
+
+/* ==================== DISH NUTRITION ==================== */
+
+const VALID_ALLERGENS = new Set(["Milk", "Eggs", "Peanuts", "Tree Nuts", "Soy", "Gluten", "Fish", "Shellfish", "Sesame"]);
+const VALID_NUT_WARNINGS = new Set(["high-sugar", "high-sodium", "high-saturated-fat"]);
+const VALID_NUT_SOURCES = new Set(["reference-db", "gemini+reference-db", "usda+reference-db", "owner-recipe", "owner-recipe+usda", "owner-override"]);
+const VALID_NUT_STATUS = new Set(["estimated", "owner-edited", "verified"]);
+
+function sanitizeMacroMap(raw, isPer100g = false) {
+  const maxCal = isPer100g ? 1000 : 10000;
+  const maxMacro = isPer100g ? 100 : 2000;
+  const maxSodium = isPer100g ? 40000 : 50000;
+  const num = (v, max) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.min(max, Math.round(n * 10) / 10);
+  };
+  const fat = num(raw?.fat, maxMacro);
+  const carbs = num(raw?.carbs, maxMacro);
+  const saturatedFat = Math.min(fat, num(raw?.saturatedFat, maxMacro));
+  const sugar = Math.min(carbs, num(raw?.sugar, maxMacro));
+  return {
+    calories: Math.round(num(raw?.calories, maxCal)),
+    sugar,
+    protein: num(raw?.protein, maxMacro),
+    fat,
+    saturatedFat,
+    carbs,
+    fiber: num(raw?.fiber, maxMacro),
+    sodium: Math.round(num(raw?.sodium, maxSodium))
+  };
+}
+
+export function subscribeRestaurantNutrition(restaurantId, user, isOwner, onUpdate, onError) {
+  if (!restaurantId) {
+    if (onUpdate) onUpdate({});
+    return () => {};
+  }
+  const q = isOwner && user
+    ? query(
+        collection(db, "dishNutrition"),
+        where("restaurantId", "==", restaurantId),
+        where("restaurantOwnerId", "==", user.uid)
+      )
+    : query(
+        collection(db, "dishNutrition"),
+        where("restaurantId", "==", restaurantId),
+        where("isPublic", "==", true)
+      );
+  return onSnapshot(
+    q,
+    snap => {
+      const map = {};
+      snap.docs.forEach(d => {
+        const data = d.data();
+        map[d.id] = {
+          ...data,
+          dishId: data.dishId || d.id,
+          updatedAt: toMillis(data.updatedAt),
+          verifiedAt: data.verifiedAt ? toMillis(data.verifiedAt) : 0
+        };
+      });
+      if (onUpdate) onUpdate(map);
+    },
+    err => {
+      logFirestoreError(err, OperationType.LIST, `dishNutrition:${restaurantId}`);
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function getDishNutritionDoc(dishId) {
+  if (!dishId) return null;
+  try {
+    const snap = await getDoc(doc(db, "dishNutrition", dishId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      ...data,
+      dishId: data.dishId || snap.id,
+      updatedAt: toMillis(data.updatedAt),
+      verifiedAt: data.verifiedAt ? toMillis(data.verifiedAt) : 0
+    };
+  } catch (err) {
+    logFirestoreError(err, OperationType.GET, `dishNutrition/${dishId}`);
+    return null;
+  }
+}
+
+export async function saveDishNutrition(dish, restaurant, nutritionData) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required to save nutrition data.");
+  if (!dish?.id || !restaurant?.id) throw new Error("Valid dish and restaurant required.");
+  const ownerId = dish.restaurantOwnerId || restaurant.ownerId;
+  if (ownerId !== user.uid && !isPrimaryAdminUser(user)) {
+    throw new Error("Only the restaurant owner can update nutrition information.");
+  }
+  const safeStatus = VALID_NUT_STATUS.has(nutritionData?.verificationStatus)
+    ? nutritionData.verificationStatus
+    : "estimated";
+  const safeSource = VALID_NUT_SOURCES.has(nutritionData?.source)
+    ? nutritionData.source
+    : "reference-db";
+  const cleanIngredients = Array.isArray(nutritionData?.ingredients)
+    ? nutritionData.ingredients.slice(0, 30)
+        .filter(i => i && String(i.name || "").trim())
+        .map(i => ({
+          name: String(i.name).trim().slice(0, 60),
+          quantity: Math.max(0, Math.min(5000, Math.round((Number(i.quantity) || 0) * 10) / 10)),
+          unit: String(i.unit || "g").trim().slice(0, 12) || "g"
+        }))
+    : [];
+  const cleanAllergens = Array.isArray(nutritionData?.allergens)
+    ? Array.from(new Set(nutritionData.allergens.filter(a => VALID_ALLERGENS.has(a)))).slice(0, 9)
+    : [];
+  const cleanWarnings = Array.isArray(nutritionData?.warnings)
+    ? Array.from(new Set(nutritionData.warnings.filter(w => VALID_NUT_WARNINGS.has(w)))).slice(0, 3)
+    : [];
+
+  const payload = {
+    dishId: dish.id,
+    restaurantId: restaurant.id,
+    restaurantOwnerId: ownerId,
+    isPublic: Boolean(dish.isPublic),
+    servingSizeGrams: Math.max(10, Math.min(5000, Math.round(Number(nutritionData?.servingSizeGrams) || 100))),
+    ingredients: cleanIngredients,
+    per100g: sanitizeMacroMap(nutritionData?.per100g, true),
+    perServing: sanitizeMacroMap(nutritionData?.perServing, false),
+    allergens: cleanAllergens,
+    warnings: cleanWarnings,
+    source: safeSource,
+    verificationStatus: safeStatus,
+    recipeLabel: String(nutritionData?.recipeLabel || "").trim().slice(0, 140),
+    sourceLabel: String(nutritionData?.sourceLabel || "").trim().slice(0, 140),
+    disclaimer: String(nutritionData?.disclaimer || "Approximate estimate based on generic recipe data. Actual values depend on this restaurant's recipe and portion size.").trim().slice(0, 400),
+    allergenVerified: Boolean(nutritionData?.allergenVerified),
+    unmatchedIngredients: Math.max(0, Math.min(30, Math.round(Number(nutritionData?.unmatchedIngredients) || 0))),
+    updatedAt: serverTimestamp()
+  };
+
+  if (safeStatus === "verified") {
+    payload.verifiedBy = user.uid;
+    payload.verifiedAt = serverTimestamp();
+  }
+
+  try {
+    await setDoc(doc(db, "dishNutrition", dish.id), payload);
+    return {
+      ...payload,
+      updatedAt: Date.now(),
+      verifiedAt: safeStatus === "verified" ? Date.now() : 0
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `dishNutrition/${dish.id}`);
+  }
+}
+
+export async function deleteDishNutritionDoc(dishId) {
+  const user = auth.currentUser;
+  if (!user || !dishId) return;
+  try {
+    await deleteDoc(doc(db, "dishNutrition", dishId));
+  } catch (err) {
+    logFirestoreError(err, OperationType.DELETE, `dishNutrition/${dishId}`);
   }
 }
 

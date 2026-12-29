@@ -45,11 +45,18 @@ rules_version = '2';
 //   Collection reports/{reportId} (inappropriate photo/review reports, Admin moderation queue)
 //     - id, reviewId, restaurantId, reporterId, reason (spam|inappropriate_photo|abusive_text|fake_review|other), detail, status (open|resolved|dismissed), createdAt, resolvedAt?, resolvedBy?
 //
+//   Collection dishNutrition/{dishId} (ID: == dishId, 1..60 chars; automatic nutrition & allergen data)
+//     - dishId, restaurantId, restaurantOwnerId, isPublic (mirrors parent dish), servingSizeGrams (10..5000)
+//     - ingredients: list (<=30 items), per100g: map (macros), perServing: map (macros)
+//     - allergens: list (<=9 standard allergens), warnings: list (<=5), source, verificationStatus (estimated|owner-edited|verified)
+//     - disclaimer, updatedAt, optional recipeLabel, sourceLabel, allergenVerified, verifiedBy, verifiedAt, unmatchedIngredients
+//
 //   Collections ownerRequests, approvedOwners, appSettings, securityLogs, orders, orders/{orderId}/items (unchanged core schemas).
 //
 // Access Matrix:
 //   restaurants: get/list: isPublic == true OR owner; create/update/delete: active approvedOwner (ownerId == uid).
 //   dishes: get/list: public (dish & parent restaurant isPublic == true) OR owner (or diner creator for get); create: owner or verified diner (unlisted); update: owner full OR atomic review create/edit/delete deltas by owner/author/admin; delete: owner.
+//   dishNutrition: get: public (mirrors dish & parent restaurant) OR owner OR Admin; list: isPublic == true OR owner OR Admin; create/update/delete: owning approvedOwner OR Admin (strict bounds & verified metadata).
 //   reviews: get/list: owner OR author OR Admin OR (isPublic == true && isPublicGallery == true); create: verified diner (isPublicGallery == false, 20s cooldown, verifiedOrder evidence check, atomic dish delta); update: owner (isPublic sync / reply / gallery toggle) OR author (edit own + atomic dish delta) OR verified peer (helpfulBy/helpfulCount .toSet() toggle on public gallery review); delete: owner OR author OR Admin (+ atomic dish decrement).
 //   users/{uid}/favorites: get/list/create/update/delete: strictly owning user (uid == request.auth.uid).
 //   users/{uid}/meta/reviewRate: get/create/update: strictly owning user (lastSubmittedAt == request.time); list/delete: denied.
@@ -1302,6 +1309,202 @@ service cloud.firestore {
         allow delete: if isApprovedOwner()
           && resource.data.restaurantOwnerId == request.auth.uid;
       }
+    }
+
+    function isValidIngredientItem(item) {
+      return item is map
+        && item.keys().hasAll(['name', 'quantity', 'unit'])
+        && item.keys().hasOnly(['name', 'quantity', 'unit'])
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 60
+        && item.name.matches('.*[^ \\t\\r\\n].*')
+        && item.quantity is number && item.quantity >= 0 && item.quantity <= 5000
+        && item.unit is string && item.unit.size() >= 1 && item.unit.size() <= 12
+        && item.unit.matches('.*[^ \\t\\r\\n].*');
+    }
+
+    function isValidIngredientsList(items) {
+      return items is list
+        && items.size() <= 30
+        && (items.size() <= 0 || isValidIngredientItem(items[0]))
+        && (items.size() <= 1 || isValidIngredientItem(items[1]))
+        && (items.size() <= 2 || isValidIngredientItem(items[2]))
+        && (items.size() <= 3 || isValidIngredientItem(items[3]))
+        && (items.size() <= 4 || isValidIngredientItem(items[4]))
+        && (items.size() <= 5 || isValidIngredientItem(items[5]))
+        && (items.size() <= 6 || isValidIngredientItem(items[6]))
+        && (items.size() <= 7 || isValidIngredientItem(items[7]))
+        && (items.size() <= 8 || isValidIngredientItem(items[8]))
+        && (items.size() <= 9 || isValidIngredientItem(items[9]))
+        && (items.size() <= 10 || isValidIngredientItem(items[10]))
+        && (items.size() <= 11 || isValidIngredientItem(items[11]))
+        && (items.size() <= 12 || isValidIngredientItem(items[12]))
+        && (items.size() <= 13 || isValidIngredientItem(items[13]))
+        && (items.size() <= 14 || isValidIngredientItem(items[14]))
+        && (items.size() <= 15 || isValidIngredientItem(items[15]))
+        && (items.size() <= 16 || isValidIngredientItem(items[16]))
+        && (items.size() <= 17 || isValidIngredientItem(items[17]))
+        && (items.size() <= 18 || isValidIngredientItem(items[18]))
+        && (items.size() <= 19 || isValidIngredientItem(items[19]))
+        && (items.size() <= 20 || isValidIngredientItem(items[20]))
+        && (items.size() <= 21 || isValidIngredientItem(items[21]))
+        && (items.size() <= 22 || isValidIngredientItem(items[22]))
+        && (items.size() <= 23 || isValidIngredientItem(items[23]))
+        && (items.size() <= 24 || isValidIngredientItem(items[24]))
+        && (items.size() <= 25 || isValidIngredientItem(items[25]))
+        && (items.size() <= 26 || isValidIngredientItem(items[26]))
+        && (items.size() <= 27 || isValidIngredientItem(items[27]))
+        && (items.size() <= 28 || isValidIngredientItem(items[28]))
+        && (items.size() <= 29 || isValidIngredientItem(items[29]));
+    }
+
+    function isValidMacroMap(m, maxCal, maxMacro, maxSodium) {
+      return m is map
+        && m.keys().hasAll(['calories', 'sugar', 'protein', 'fat', 'saturatedFat', 'carbs', 'fiber', 'sodium'])
+        && m.keys().hasOnly(['calories', 'sugar', 'protein', 'fat', 'saturatedFat', 'carbs', 'fiber', 'sodium'])
+        && m.calories is int && m.calories >= 0 && m.calories <= maxCal
+        && m.sugar is number && m.sugar >= 0 && m.sugar <= maxMacro
+        && m.protein is number && m.protein >= 0 && m.protein <= maxMacro
+        && m.fat is number && m.fat >= 0 && m.fat <= maxMacro
+        && m.saturatedFat is number && m.saturatedFat >= 0 && m.saturatedFat <= maxMacro
+        && m.carbs is number && m.carbs >= 0 && m.carbs <= maxMacro
+        && m.fiber is number && m.fiber >= 0 && m.fiber <= maxMacro
+        && m.sodium is int && m.sodium >= 0 && m.sodium <= maxSodium
+        && m.saturatedFat <= m.fat
+        && m.sugar <= m.carbs;
+    }
+
+    function isValidDishNutrition(data, dishId) {
+      return hasRequiredFields([
+          'dishId', 'restaurantId', 'restaurantOwnerId', 'isPublic',
+          'servingSizeGrams', 'ingredients', 'per100g', 'perServing',
+          'allergens', 'warnings', 'source', 'verificationStatus',
+          'disclaimer', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'dishId', 'restaurantId', 'restaurantOwnerId', 'isPublic',
+          'servingSizeGrams', 'ingredients', 'per100g', 'perServing',
+          'allergens', 'warnings', 'source', 'verificationStatus',
+          'disclaimer', 'updatedAt', 'recipeLabel', 'sourceLabel',
+          'allergenVerified', 'verifiedBy', 'verifiedAt', 'unmatchedIngredients'
+        ])
+        && data.dishId == dishId
+        && isValidDocId(data.dishId)
+        && isValidSlug(data.restaurantId)
+        && data.restaurantOwnerId is string && data.restaurantOwnerId.size() >= 1 && data.restaurantOwnerId.size() <= 128
+        && data.isPublic is bool
+        && data.servingSizeGrams is number && data.servingSizeGrams >= 10 && data.servingSizeGrams <= 5000
+        && isValidIngredientsList(data.ingredients)
+        && isValidMacroMap(data.per100g, 1000, 100, 40000)
+        && isValidMacroMap(data.perServing, 10000, 2000, 50000)
+        && data.allergens is list && data.allergens.size() <= 9
+        && data.allergens.toSet().size() == data.allergens.size()
+        && data.allergens.hasOnly(['Milk', 'Eggs', 'Peanuts', 'Tree Nuts', 'Soy', 'Gluten', 'Fish', 'Shellfish', 'Sesame'])
+        && data.warnings is list && data.warnings.size() <= 3
+        && data.warnings.toSet().size() == data.warnings.size()
+        && data.warnings.hasOnly(['high-sugar', 'high-sodium', 'high-saturated-fat'])
+        && data.source in ['reference-db', 'gemini+reference-db', 'usda+reference-db', 'owner-recipe', 'owner-recipe+usda', 'owner-override']
+        && data.verificationStatus in ['estimated', 'owner-edited', 'verified']
+        && data.disclaimer is string && data.disclaimer.size() <= 400
+        && (!('recipeLabel' in data) || (data.recipeLabel is string && data.recipeLabel.size() <= 140))
+        && (!('sourceLabel' in data) || (data.sourceLabel is string && data.sourceLabel.size() <= 140))
+        && (!('allergenVerified' in data) || data.allergenVerified is bool)
+        && (!('unmatchedIngredients' in data) || (data.unmatchedIngredients is int && data.unmatchedIngredients >= 0 && data.unmatchedIngredients <= 30))
+        && (
+          (
+            data.verificationStatus == 'verified'
+            && ('verifiedBy' in data) && data.verifiedBy is string && data.verifiedBy.size() >= 1 && data.verifiedBy.size() <= 128
+            && ('verifiedAt' in data) && data.verifiedAt is timestamp
+          )
+          || (
+            data.verificationStatus != 'verified'
+            && !('verifiedBy' in data)
+            && !('verifiedAt' in data)
+          )
+        )
+        && data.updatedAt is timestamp;
+    }
+
+    match /dishNutrition/{dishId} {
+      allow get: if (
+        resource == null && (
+          isAdmin()
+          || (
+            isAuthenticated()
+            && isApprovedOwner()
+            && exists(/databases/$(database)/documents/dishes/$(dishId))
+            && get(/databases/$(database)/documents/dishes/$(dishId)).data.restaurantOwnerId == request.auth.uid
+          )
+        )
+      ) || (
+        resource != null && (
+          (
+            resource.data.isPublic == true
+            && exists(/databases/$(database)/documents/dishes/$(dishId))
+            && get(/databases/$(database)/documents/dishes/$(dishId)).data.isPublic == true
+            && isParentExists(resource.data.restaurantId)
+            && get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == true
+          )
+          || isAdmin()
+          || (isAuthenticated() && resource.data.restaurantOwnerId == request.auth.uid)
+        )
+      );
+
+      // Mirrors parent dish.isPublic via client cascades (soft-unpublish trade-off matches dishes/reviews to avoid Firestore per-query lookup limits).
+      allow list: if resource.data.isPublic == true
+        || isAdmin()
+        || (isAuthenticated() && resource.data.restaurantOwnerId == request.auth.uid);
+
+      allow create: if isAuthenticated()
+        && isValidDishNutrition(request.resource.data, dishId)
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/dishes/$(dishId))
+        && get(/databases/$(database)/documents/dishes/$(dishId)).data.restaurantId == request.resource.data.restaurantId
+        && get(/databases/$(database)/documents/dishes/$(dishId)).data.restaurantOwnerId == request.resource.data.restaurantOwnerId
+        && request.resource.data.isPublic == getAfter(/databases/$(database)/documents/dishes/$(dishId)).data.isPublic
+        && isParentOwnedBy(request.resource.data.restaurantId, request.resource.data.restaurantOwnerId)
+        && (
+          request.resource.data.verificationStatus != 'verified'
+          || (
+            request.resource.data.verifiedBy == request.auth.uid
+            && request.resource.data.verifiedAt == request.time
+          )
+        )
+        && (
+          isAdmin()
+          || (isApprovedOwner() && request.resource.data.restaurantOwnerId == request.auth.uid)
+        );
+
+      allow update: if isAuthenticated()
+        && isValidDishNutrition(request.resource.data, dishId)
+        && areImmutableFieldsUnchanged(['dishId', 'restaurantId', 'restaurantOwnerId'])
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/dishes/$(dishId))
+        && request.resource.data.isPublic == getAfter(/databases/$(database)/documents/dishes/$(dishId)).data.isPublic
+        && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
+        && (
+          request.resource.data.verificationStatus != 'verified'
+          || (
+            resource.data.get('verificationStatus', '') == 'verified'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+            && request.resource.data.verifiedBy == resource.data.get('verifiedBy', null)
+            && request.resource.data.verifiedAt == resource.data.get('verifiedAt', null)
+          )
+          || (
+            request.resource.data.verifiedBy == request.auth.uid
+            && request.resource.data.verifiedAt == request.time
+          )
+        )
+        && (
+          isAdmin()
+          || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid)
+        );
+
+      allow delete: if isAuthenticated()
+        && resource != null
+        && (
+          isAdmin()
+          || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid)
+        );
     }
 
     match /{document=**} {

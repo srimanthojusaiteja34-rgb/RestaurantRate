@@ -51,7 +51,10 @@ import {
   submitReviewReport,
   subscribeAdminReports,
   resolveReportDoc,
-  adminDeleteReportedReview
+  adminDeleteReportedReview,
+  subscribeRestaurantNutrition,
+  getDishNutritionDoc,
+  saveDishNutrition
 } from "./firebase.js";
 
 (() => {
@@ -64,6 +67,15 @@ import {
   let cloudRestaurants = {};
   let unsubRestaurants = null;
   let unsubPublicMenu = null;
+  let unsubNutrition = null;
+  let restaurantNutrition = {};
+  let nutritionInFlightIds = new Set();
+  let nutritionFailedIds = new Map();
+  let nutritionMigrationRunning = false;
+  let activeNutritionDishId = null;
+  let activeNutritionPortion = "100g";
+  let nutEditDishId = null;
+  let nutEditAllergens = new Set();
   let unsubActiveData = null;
   let unsubOwnerOrders = null;
   let unsubCustomerOrders = null;
@@ -1140,7 +1152,9 @@ import {
     "billModal",
     "notifModal",
     "reportModal",
-    "navDrawer"
+    "navDrawer",
+    "nutritionModal",
+    "nutritionEditModal"
   ];
   let openModalStack = [];
   let navSuppressPush = false;
@@ -1215,6 +1229,8 @@ import {
       case "notifModal": closeNotifModal(closeOpts); break;
       case "reportModal": closeReportModal(closeOpts); break;
       case "navDrawer": closeNavDrawer(closeOpts); break;
+      case "nutritionModal": closeNutritionModal(closeOpts); break;
+      case "nutritionEditModal": closeNutritionEditModal(closeOpts); break;
       default: break;
     }
   }
@@ -1703,6 +1719,9 @@ import {
             </div>
             <p class="food-desc">${escapeHtml(food.description || "Share how this dish tasted so the kitchen can keep improving.")}</p>
             ${signalHtml}
+            <div class="dish-nut-row">
+              ${buildDishNutritionChipHtml(food)}
+            </div>
             ${billFocusActive ? `
             <div class="card-rate-row">
               <div class="inline-stars" aria-label="Quick star rating for ${escapeHtml(food.name)}">
@@ -1747,6 +1766,7 @@ import {
     document.getElementById("ratingModalTitle").textContent = food.name;
     document.getElementById("ratingModalCategory").textContent = `${food.category} · ${food.diet === "non-veg" ? "Non-Veg" : "Veg"}`;
     document.getElementById("ratingModalPrice").textContent = food.price ? `₹${food.price}` : "Price unlisted";
+    renderRatingNutritionStrip(food);
 
     const editBanner = document.getElementById("ratingEditBanner");
     if (editBanner) editBanner.hidden = !matchedExisting;
@@ -2533,6 +2553,16 @@ import {
       const ratingText = revCount > 0
         ? `★ ${(dishRevs.reduce((s, r) => s + Number(r.stars || 0), 0) / revCount).toFixed(1)} · ${revCount} review${revCount === 1 ? "" : "s"}`
         : "Unrated · 0 reviews";
+      const nut = restaurantNutrition[f.id];
+      const nutLoading = nutritionInFlightIds.has(f.id);
+      const nutFailed = nutritionFailedIds.has(f.id);
+      const nutBadge = nutLoading
+        ? `<span class="nut-status-badge">Analyzing…</span>`
+        : nut
+          ? `<span class="nut-status-badge ${nut.verificationStatus === "verified" ? "is-verified" : nut.verificationStatus === "owner-edited" ? "is-owner-edited" : ""}">${nut.verificationStatus === "verified" ? "✓ Verified" : nut.verificationStatus === "owner-edited" ? "Owner recipe" : "≈ Estimated"} · ${Number(nut.per100g?.calories || 0)} kcal/100g</span>`
+          : nutFailed
+            ? `<span class="nut-warning-pill">Nutrition failed</span>`
+            : `<span class="nut-mini-tag">Nutrition missing</span>`;
       return `
         <div class="mgr-row">
           <div class="mgr-row-info">
@@ -2540,9 +2570,11 @@ import {
             <div style="min-width:0">
               <div class="mgr-title">${escapeHtml(f.name)}</div>
               <div class="mgr-sub">${escapeHtml(f.category)} · ₹${f.price} · ${f.diet === "non-veg" ? "Non-Veg" : "Veg"} · ${escapeHtml(ratingText)}</div>
+              <div class="menu-mgr-nut-row">${nutBadge}</div>
             </div>
           </div>
           <div class="mgr-actions">
+            <button type="button" class="btn btn-sm btn-secondary" data-open-nutrition="${escapeHtml(f.id)}">Nutrition</button>
             <button type="button" class="btn btn-sm btn-ghost" data-edit-dish="${escapeHtml(f.id)}">Edit</button>
             <button type="button" class="btn-danger-ghost" data-delete-dish="${escapeHtml(f.id)}">Delete</button>
           </div>
@@ -2630,6 +2662,12 @@ import {
     document.getElementById("editDishId").value = "";
     const fileInput = document.getElementById("dishImageFileInput");
     if (fileInput) fileInput.value = "";
+    const serveInput = document.getElementById("dishServingInput");
+    if (serveInput) serveInput.value = "";
+    const ingInput = document.getElementById("dishIngredientsInput");
+    if (ingInput) ingInput.value = "";
+    const detailsEl = document.getElementById("dishRecipeDetails");
+    if (detailsEl) detailsEl.open = false;
     updateDishPhotoPreview("");
     document.getElementById("dishFormTitle").textContent = "Add New Dish";
     document.getElementById("dishSubmitBtn").textContent = "Add Dish to Menu";
@@ -2646,6 +2684,9 @@ import {
     const description = document.getElementById("dishDescInput").value.trim();
     const rawImgUrl = document.getElementById("dishImageInput").value.trim();
     const safeUrl = rawImgUrl ? safeImageUrl(rawImgUrl) : "";
+    const servingOverride = Number(document.getElementById("dishServingInput")?.value) || 0;
+    const rawRecipeText = document.getElementById("dishIngredientsInput")?.value.trim() || "";
+    const parsedIngredients = rawRecipeText ? parseOwnerRecipeText(rawRecipeText) : [];
 
     if (rawImgUrl && !safeUrl) {
       showToast("Please use a valid https:// image URL or upload a photo.", "error");
@@ -2667,6 +2708,12 @@ import {
         const nextImage = draftDishImageData
           ? chosenImage
           : (rawImgUrl ? safeUrl : (draftDishImageCleared ? "" : (target.image || "")));
+        const shouldReanalyze = parsedIngredients.length > 0
+          || servingOverride > 0
+          || !restaurantNutrition[target.id]
+          || target.name !== name
+          || target.description !== description
+          || target.diet !== diet;
         if (isCloudOwner) {
           try {
             await updateDish(target, {
@@ -2678,7 +2725,15 @@ import {
               image: nextImage
             });
             showToast(`Updated "${name}" in cloud.`, "success");
+            const updatedDish = { ...target, name, category, price, diet, description, image: nextImage };
             resetDishForm();
+            if (shouldReanalyze) {
+              runNutritionAnalysisForDish(updatedDish, cloudRest, {
+                recipeOverride: parsedIngredients.length ? parsedIngredients : null,
+                servingOverride,
+                showToasts: true
+              });
+            }
             return;
           } catch (err) {
             console.error(err);
@@ -2693,13 +2748,26 @@ import {
         target.description = description;
         target.image = nextImage;
         showToast(`Updated "${name}".`, "success");
+        if (shouldReanalyze) {
+          runNutritionAnalysisForDish({ ...target }, rest, {
+            recipeOverride: parsedIngredients.length ? parsedIngredients : null,
+            servingOverride,
+            showToasts: false
+          });
+        }
       }
     } else {
       if (isCloudOwner) {
         try {
-          await createDish(cloudRest, { name, category, price, diet, description, image: chosenImage });
-          showToast(`Added "${name}" to cloud menu.`, "success");
+          const savedDish = await createDish(cloudRest, { name, category, price, diet, description, image: chosenImage });
+          showToast(`Added "${name}" — analyzing nutrition in background…`, "success");
           resetDishForm();
+          // Non-blocking automatic nutrition analysis for every new cloud dish
+          runNutritionAnalysisForDish(savedDish, cloudRest, {
+            recipeOverride: parsedIngredients.length ? parsedIngredients : null,
+            servingOverride,
+            showToasts: true
+          });
           return;
         } catch (err) {
           console.error(err);
@@ -2707,7 +2775,7 @@ import {
           return;
         }
       }
-      rest.foods.push({
+      const localDish = {
         id: `dish-${Date.now()}`,
         name,
         category,
@@ -2715,8 +2783,14 @@ import {
         diet,
         description,
         image: chosenImage
-      });
+      };
+      rest.foods.push(localDish);
       showToast(`Added "${name}" to the menu.`, "success");
+      runNutritionAnalysisForDish(localDish, rest, {
+        recipeOverride: parsedIngredients.length ? parsedIngredients : null,
+        servingOverride,
+        showToasts: false
+      });
     }
 
     saveState();
@@ -4490,6 +4564,551 @@ import {
     }
   }
 
+  /* =========================== FOOD NUTRITION ANALYZER =========================== */
+
+  const NUT_ALLERGEN_LIST = ["Milk", "Eggs", "Peanuts", "Tree Nuts", "Soy", "Gluten", "Fish", "Shellfish", "Sesame"];
+  const NUT_WARNING_LABELS = {
+    "high-sugar": "⚠ High Sugar",
+    "high-sodium": "⚠ High Sodium",
+    "high-saturated-fat": "⚠ High Saturated Fat"
+  };
+
+  function getDishByIdAny(dishId) {
+    const rest = getActiveRestaurant();
+    return (rest.foods || []).find(f => f.id === dishId)
+      || allPublicDishesList.find(f => f.id === dishId)
+      || null;
+  }
+
+  function parseOwnerRecipeText(raw) {
+    if (!raw) return [];
+    const tokens = String(raw).split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+    const out = [];
+    for (const tok of tokens.slice(0, 30)) {
+      const m = tok.match(/^(.+?)\s*[-–:]?\s*(\d+(?:\.\d+)?)\s*(ml|l|g|kg|tbsp|tsp|cup|oz|pcs)?$/i);
+      if (m) {
+        out.push({
+          name: m[1].trim().slice(0, 60),
+          quantity: Number(m[2]) || 0,
+          unit: (m[3] || "g").toLowerCase()
+        });
+      } else {
+        out.push({ name: tok.slice(0, 60), quantity: 100, unit: "g" });
+      }
+    }
+    return out.filter(i => i.name && i.quantity > 0);
+  }
+
+  function buildDishNutritionChipHtml(food) {
+    const nut = restaurantNutrition[food.id];
+    if (nutritionInFlightIds.has(food.id)) {
+      return `<button type="button" class="food-nut-chip is-pending" data-open-nutrition="${escapeHtml(food.id)}">⏳ Analyzing…</button>`;
+    }
+    if (nut && nut.per100g) {
+      const prefix = nut.verificationStatus === "verified" ? "✓" : "≈";
+      const cal = Math.round(Number(nut.per100g.calories) || 0);
+      const protein = Number(nut.per100g.protein) || 0;
+      return `<button type="button" class="food-nut-chip" data-open-nutrition="${escapeHtml(food.id)}" title="View full nutrition facts, allergens &amp; portion calculator">${prefix} ${cal} kcal · P ${protein}g <span aria-hidden="true">/100g</span></button>`;
+    }
+    return `<button type="button" class="food-nut-chip is-pending" data-open-nutrition="${escapeHtml(food.id)}">Nutrition Facts</button>`;
+  }
+
+  function renderRatingNutritionStrip(food) {
+    const strip = document.getElementById("ratingNutritionSummary");
+    const titleEl = document.getElementById("ratingNutTitle");
+    const metaEl = document.getElementById("ratingNutMeta");
+    if (!strip || !titleEl || !metaEl || !food) return;
+    strip.hidden = false;
+    const nut = restaurantNutrition[food.id];
+    if (nutritionInFlightIds.has(food.id)) {
+      titleEl.textContent = "Analyzing nutrition…";
+      metaEl.textContent = "Detecting ingredients & calculating values.";
+    } else if (nut && nut.per100g) {
+      const prefix = nut.verificationStatus === "verified" ? "Verified" : (nut.verificationStatus === "owner-edited" ? "Owner recipe" : "Est.");
+      const allText = Array.isArray(nut.allergens) && nut.allergens.length
+        ? ` · Allergens: ${nut.allergens.slice(0, 3).join(", ")}`
+        : "";
+      titleEl.textContent = `${prefix}: ${Math.round(Number(nut.per100g.calories) || 0)} kcal / 100g`;
+      metaEl.textContent = `Protein ${nut.per100g.protein}g · Sugar ${nut.per100g.sugar}g · Fat ${nut.per100g.fat}g${allText}`;
+    } else {
+      titleEl.textContent = "Nutrition & Allergens";
+      metaEl.textContent = "Tap to analyze ingredients & calculate portions.";
+    }
+  }
+
+  async function callNutritionAnalyzeApi(payload) {
+    const resp = await fetch("/api/nutrition/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data?.error || `Nutrition service error (${resp.status})`);
+    }
+    return data;
+  }
+
+  async function runNutritionAnalysisForDish(dish, rest, { recipeOverride = null, servingOverride = 0, showToasts = false } = {}) {
+    if (!dish?.id || !dish?.name) return null;
+    if (nutritionInFlightIds.has(dish.id)) return null; // Prevent duplicate jobs
+
+    nutritionInFlightIds.add(dish.id);
+    nutritionFailedIds.delete(dish.id);
+    renderMenu();
+    if (activeView === "menu") renderMenuManager();
+    if (activeNutritionDishId === dish.id && isModalVisible("nutritionModal")) renderNutritionModal();
+
+    try {
+      const payload = {
+        name: dish.name,
+        description: dish.description || "",
+        category: dish.category || "Main Course",
+        diet: dish.diet === "non-veg" ? "non-veg" : "veg"
+      };
+      if (servingOverride > 0) payload.servingSizeGrams = servingOverride;
+      if (Array.isArray(recipeOverride) && recipeOverride.length) payload.ingredients = recipeOverride;
+
+      const analyzed = await callNutritionAnalyzeApi(payload);
+      const isCloudOwner = Boolean(
+        currentUser && activeCloudSynced && rest && (rest.ownerId === currentUser.uid || isPrimaryAdminUser(currentUser))
+      );
+
+      let saved = analyzed;
+      if (isCloudOwner && cloudRestaurants[rest.id]) {
+        saved = await saveDishNutrition(dish, cloudRestaurants[rest.id], analyzed);
+      } else {
+        saved = {
+          ...analyzed,
+          dishId: dish.id,
+          restaurantId: rest?.id || "",
+          updatedAt: Date.now()
+        };
+      }
+      restaurantNutrition[dish.id] = saved;
+      if (showToasts) {
+        showToast(`Nutrition ready for "${dish.name}" (${saved.per100g.calories} kcal/100g).`, "success");
+      }
+      return saved;
+    } catch (err) {
+      const msg = err?.message || "Could not analyze nutrition right now.";
+      nutritionFailedIds.set(dish.id, msg);
+      if (showToasts) {
+        showToast(`Nutrition failed for "${dish.name}" — tap Nutrition to retry.`, "error");
+      }
+      console.warn("Nutrition analysis failed:", dish.name, err);
+      return null;
+    } finally {
+      nutritionInFlightIds.delete(dish.id);
+      renderMenu();
+      if (activeView === "menu") renderMenuManager();
+      if (activeNutritionDishId === dish.id && isModalVisible("nutritionModal")) renderNutritionModal();
+      if (modalDishId === dish.id && isModalVisible("ratingModal")) renderRatingNutritionStrip(dish);
+    }
+  }
+
+  async function migrateMissingNutrition() {
+    if (nutritionMigrationRunning) return;
+    const rest = getActiveRestaurant();
+    const cloudRest = cloudRestaurants[rest.id];
+    const isOwner = Boolean(currentUser && activeCloudSynced && cloudRest && cloudRest.ownerId === currentUser.uid);
+    if (!isOwner) {
+      showToast("Sign in as the restaurant owner to save nutrition for existing dishes.", "info");
+      return;
+    }
+    const missing = (rest.foods || []).filter(f => !restaurantNutrition[f.id]);
+    const statusEl = document.getElementById("nutritionMigrationStatus");
+    const btn = document.getElementById("migrateNutritionBtn");
+    if (!missing.length) {
+      showToast("Every dish on this menu already has nutrition info!", "success");
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.textContent = "All existing dishes already have nutrition data.";
+      }
+      return;
+    }
+
+    nutritionMigrationRunning = true;
+    if (btn) btn.disabled = true;
+    if (statusEl) statusEl.hidden = false;
+
+    let done = 0;
+    let failed = 0;
+    for (const dish of missing) {
+      if (statusEl) {
+        statusEl.textContent = `Analyzing ${done + failed + 1} of ${missing.length}: ${dish.name}…`;
+      }
+      const res = await runNutritionAnalysisForDish(dish, cloudRest, { showToasts: false });
+      if (res) done += 1;
+      else failed += 1;
+      await new Promise(r => setTimeout(r, 120));
+    }
+
+    nutritionMigrationRunning = false;
+    if (btn) btn.disabled = false;
+    if (statusEl) {
+      statusEl.textContent = failed
+        ? `Done: ${done} dishes analyzed, ${failed} failed (tap Nutrition on failed dishes to retry).`
+        : `Complete! Added approximate nutrition for all ${done} existing dishes.`;
+    }
+    showToast(
+      failed ? `Analyzed ${done} dishes (${failed} failed).` : `Added nutrition to ${done} existing dishes!`,
+      failed ? "info" : "success"
+    );
+  }
+
+  function openNutritionModal(dishId) {
+    const dish = getDishByIdAny(dishId);
+    if (!dish) return;
+    activeNutritionDishId = dishId;
+    activeNutritionPortion = "100g";
+    const modal = document.getElementById("nutritionModal");
+    if (!modal) return;
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    pushModalHistory("nutritionModal");
+    syncBodyModalLock();
+    renderNutritionModal();
+
+    // If missing from live map, fetch doc directly once before falling back to live estimate
+    if (!restaurantNutrition[dishId] && !nutritionInFlightIds.has(dishId)) {
+      getDishNutritionDoc(dishId).then(docData => {
+        if (docData) {
+          restaurantNutrition[dishId] = docData;
+          if (activeNutritionDishId === dishId) renderNutritionModal();
+        } else if (!isCurrentUserOwner(dish.restaurantId)) {
+          // Guest viewing a dish without saved nutrition yet: compute honest on-the-fly estimate via backend
+          runNutritionAnalysisForDish(dish, cloudRestaurants[dish.restaurantId] || getActiveRestaurant(), { showToasts: false });
+        }
+      });
+    }
+  }
+
+  function closeNutritionModal(opts = null) {
+    const modal = document.getElementById("nutritionModal");
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    activeNutritionDishId = null;
+    popModalHistoryIfTop("nutritionModal", opts);
+    syncBodyModalLock();
+  }
+
+  function renderNutritionModal() {
+    const dish = getDishByIdAny(activeNutritionDishId);
+    if (!dish) return;
+    const nut = restaurantNutrition[dish.id];
+    const isLoading = nutritionInFlightIds.has(dish.id);
+    const errMsg = nutritionFailedIds.get(dish.id) || "";
+    const ownerMode = isCurrentUserOwner(dish.restaurantId || getActiveRestaurant().id);
+
+    document.getElementById("nutritionModalTitle").textContent = dish.name;
+    document.getElementById("nutritionModalMeta").textContent = `${dish.category} · Nutrition & Ingredients`;
+    const dietBadge = document.getElementById("nutritionDietBadge");
+    if (dietBadge) {
+      dietBadge.textContent = dish.diet === "non-veg" ? "Non-Veg" : "Veg";
+      dietBadge.classList.toggle("is-nonveg", dish.diet === "non-veg");
+    }
+
+    const statusBadge = document.getElementById("nutritionStatusBadge");
+    if (statusBadge) {
+      statusBadge.className = "nut-status-badge";
+      if (isLoading) {
+        statusBadge.textContent = "Analyzing…";
+      } else if (nut) {
+        if (nut.verificationStatus === "verified") {
+          statusBadge.textContent = "✓ Kitchen Verified";
+          statusBadge.classList.add("is-verified");
+        } else if (nut.verificationStatus === "owner-edited") {
+          statusBadge.textContent = "Owner Recipe";
+          statusBadge.classList.add("is-owner-edited");
+        } else {
+          statusBadge.textContent = "≈ Estimated";
+        }
+      } else {
+        statusBadge.textContent = errMsg ? "Failed" : "Not analyzed";
+      }
+    }
+
+    const editBtn = document.getElementById("nutEditOwnerBtn");
+    const recalcBtn = document.getElementById("nutRecalcOwnerBtn");
+    if (editBtn) editBtn.hidden = !ownerMode;
+    if (recalcBtn) recalcBtn.hidden = !ownerMode;
+
+    const loadEl = document.getElementById("nutLoadingState");
+    const errEl = document.getElementById("nutErrorState");
+    const wrapEl = document.getElementById("nutContentWrap");
+
+    loadEl.hidden = !isLoading;
+    if (isLoading) {
+      errEl.hidden = true;
+      wrapEl.hidden = true;
+      return;
+    }
+
+    if (!nut) {
+      errEl.hidden = false;
+      wrapEl.hidden = true;
+      document.getElementById("nutErrorTitle").textContent = errMsg ? "Analysis failed" : "Nutrition not analyzed yet";
+      document.getElementById("nutErrorMsg").textContent = errMsg || "Tap below to detect likely ingredients & calculate nutrition.";
+      return;
+    }
+
+    errEl.hidden = true;
+    wrapEl.hidden = false;
+
+    const baseGrams = Math.max(10, Number(nut.servingSizeGrams) || 100);
+    let targetGrams = 100;
+    let portionText = "100g";
+    let scaleFromServing = 100 / baseGrams;
+
+    if (activeNutritionPortion === "1x") {
+      targetGrams = baseGrams;
+      portionText = `1 serving (${Math.round(baseGrams)}g)`;
+      scaleFromServing = 1;
+    } else if (activeNutritionPortion === "2x") {
+      targetGrams = baseGrams * 2;
+      portionText = `2 servings (${Math.round(baseGrams * 2)}g)`;
+      scaleFromServing = 2;
+    } else if (activeNutritionPortion === "custom") {
+      const cVal = Math.max(10, Math.min(5000, Number(document.getElementById("nutCustomGramsInput")?.value) || 150));
+      targetGrams = cVal;
+      portionText = `Custom (${Math.round(cVal)}g)`;
+      scaleFromServing = cVal / baseGrams;
+    }
+
+    document.querySelectorAll(".nut-portion-pill").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.portion === activeNutritionPortion);
+    });
+    const customWrap = document.getElementById("nutCustomQtyWrap");
+    if (customWrap) customWrap.hidden = activeNutritionPortion !== "custom";
+
+    document.getElementById("nutCurrentPortionLabel").textContent = portionText;
+    document.getElementById("nutFactsSub").textContent = `for ${portionText}`;
+
+    const base = nut.perServing || nut.per100g || {};
+    const fmt1 = v => String(Math.round((Number(v) || 0) * scaleFromServing * 10) / 10);
+    const fmt0 = v => String(Math.round((Number(v) || 0) * scaleFromServing));
+    const approxPrefix = nut.verificationStatus === "verified" ? "" : "≈ ";
+
+    document.getElementById("nutValCalories").textContent = `${approxPrefix}${fmt0(base.calories)}`;
+    document.getElementById("nutValProtein").textContent = fmt1(base.protein);
+    document.getElementById("nutValSugar").textContent = fmt1(base.sugar);
+    document.getElementById("nutValFat").textContent = fmt1(base.fat);
+    document.getElementById("nutValSatFat").textContent = fmt1(base.saturatedFat);
+    document.getElementById("nutValCarbs").textContent = fmt1(base.carbs);
+    document.getElementById("nutValFiber").textContent = fmt1(base.fiber);
+    document.getElementById("nutValSodium").textContent = fmt0(base.sodium);
+
+    const warnRow = document.getElementById("nutWarningsRow");
+    const warnings = Array.isArray(nut.warnings) ? nut.warnings : [];
+    if (warnings.length) {
+      warnRow.hidden = false;
+      warnRow.innerHTML = warnings.map(w => `<span class="nut-warning-pill">${escapeHtml(NUT_WARNING_LABELS[w] || w)}</span>`).join("");
+    } else {
+      warnRow.hidden = true;
+      warnRow.innerHTML = "";
+    }
+
+    const allList = document.getElementById("nutAllergensList");
+    const allergens = Array.isArray(nut.allergens) ? nut.allergens : [];
+    const allLabel = document.getElementById("nutAllergenVerifyLabel");
+    if (allLabel) allLabel.textContent = nut.allergenVerified ? "Kitchen Confirmed" : "Estimated";
+    allList.innerHTML = allergens.length
+      ? allergens.map(a => `<span class="nut-allergen-chip">${escapeHtml(a)}</span>`).join("")
+      : `<span class="nut-allergen-chip is-none">${nut.allergenVerified ? "None reported by kitchen" : "None detected (unverified)"}</span>`;
+
+    const allNote = document.getElementById("nutAllergenNote");
+    if (allNote) {
+      allNote.textContent = nut.allergenVerified
+        ? "Allergen details were confirmed by the restaurant owner. Always inform staff about severe allergies."
+        : "Estimated from detected ingredients only. This dish is NOT guaranteed allergen-free unless verified by the kitchen.";
+    }
+
+    document.getElementById("nutIngredientServingTag").textContent = `scaled to ${Math.round(targetGrams)}g`;
+    const ingList = document.getElementById("nutIngredientsList");
+    const ings = Array.isArray(nut.ingredients) ? nut.ingredients : [];
+    ingList.innerHTML = ings.length
+      ? ings.map(it => {
+          const scaledQty = Math.round((Number(it.quantity) || 0) * scaleFromServing * 10) / 10;
+          return `<li><span>${escapeHtml(it.name)}</span><span>${scaledQty} ${escapeHtml(it.unit || "g")}</span></li>`;
+        }).join("")
+      : `<li><span>Other ingredients</span><span>Recipe dependent</span></li>`;
+
+    document.getElementById("nutDisclaimerText").textContent = nut.disclaimer || "Approximate estimate based on generic recipe data. Actual values depend on the recipe and portion size.";
+    const updatedStr = nut.updatedAt ? new Date(nut.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+    document.getElementById("nutSourceMeta").textContent =
+      `Source: ${nut.sourceLabel || nut.source || "reference-db"}${nut.recipeLabel ? ` · ${nut.recipeLabel}` : ""}${updatedStr ? ` · Updated ${updatedStr}` : ""}`;
+  }
+
+  function addNutIngredientRow(item = { name: "", quantity: 50, unit: "g" }) {
+    const list = document.getElementById("nutEditIngredientsList");
+    if (!list) return;
+    if (list.children.length >= 30) {
+      showToast("Maximum 30 ingredients per dish.", "info");
+      return;
+    }
+    const row = document.createElement("div");
+    row.className = "nut-ing-row";
+    row.innerHTML = `
+      <input type="text" class="nut-ing-name" maxlength="60" placeholder="Ingredient (e.g. Milk)" value="${escapeHtml(item.name || "")}">
+      <input type="number" class="nut-ing-qty" min="0" max="5000" step="0.5" value="${escapeHtml(String(item.quantity ?? 50))}">
+      <select class="nut-ing-unit">
+        ${["g", "ml", "tbsp", "tsp", "cup", "oz", "pcs"].map(u => `<option value="${u}" ${(item.unit || "g") === u ? "selected" : ""}>${u}</option>`).join("")}
+      </select>
+      <button type="button" class="btn-danger-ghost nut-ing-del" aria-label="Remove ingredient">×</button>
+    `;
+    row.querySelector(".nut-ing-del").addEventListener("click", () => row.remove());
+    list.appendChild(row);
+  }
+
+  function collectNutEditIngredients() {
+    const rows = Array.from(document.querySelectorAll("#nutEditIngredientsList .nut-ing-row"));
+    return rows.map(r => ({
+      name: r.querySelector(".nut-ing-name").value.trim().slice(0, 60),
+      quantity: Math.max(0, Math.min(5000, Number(r.querySelector(".nut-ing-qty").value) || 0)),
+      unit: r.querySelector(".nut-ing-unit").value || "g"
+    })).filter(i => i.name && i.quantity > 0);
+  }
+
+  function renderNutEditAllergensPicker() {
+    const wrap = document.getElementById("nutEditAllergensPicker");
+    if (!wrap) return;
+    wrap.innerHTML = NUT_ALLERGEN_LIST.map(a => `
+      <button type="button" class="chip-btn ${nutEditAllergens.has(a) ? "active" : ""}" data-nut-allergen="${escapeHtml(a)}">${escapeHtml(a)}</button>
+    `).join("");
+  }
+
+  function populateNutEditMacros(perServing) {
+    const m = perServing || {};
+    document.getElementById("nutEditCal").value = String(Math.round(Number(m.calories) || 0));
+    document.getElementById("nutEditProtein").value = String(Number(m.protein) || 0);
+    document.getElementById("nutEditSugar").value = String(Number(m.sugar) || 0);
+    document.getElementById("nutEditFat").value = String(Number(m.fat) || 0);
+    document.getElementById("nutEditSatFat").value = String(Number(m.saturatedFat) || 0);
+    document.getElementById("nutEditCarbs").value = String(Number(m.carbs) || 0);
+    document.getElementById("nutEditFiber").value = String(Number(m.fiber) || 0);
+    document.getElementById("nutEditSodium").value = String(Math.round(Number(m.sodium) || 0));
+  }
+
+  function openNutritionEditModal(dishId) {
+    const dish = getDishByIdAny(dishId);
+    if (!dish || !isCurrentUserOwner(dish.restaurantId || getActiveRestaurant().id)) return;
+    nutEditDishId = dishId;
+    const nut = restaurantNutrition[dishId] || {};
+    document.getElementById("nutEditModalTitle").textContent = `Edit Nutrition · ${dish.name}`;
+    document.getElementById("nutEditServingInput").value = String(Math.round(Number(nut.servingSizeGrams) || 100));
+    const list = document.getElementById("nutEditIngredientsList");
+    list.innerHTML = "";
+    const ings = Array.isArray(nut.ingredients) && nut.ingredients.length ? nut.ingredients : [{ name: "", quantity: 100, unit: "g" }];
+    ings.forEach(addNutIngredientRow);
+    populateNutEditMacros(nut.perServing || {});
+    nutEditAllergens = new Set(Array.isArray(nut.allergens) ? nut.allergens : []);
+    renderNutEditAllergensPicker();
+    document.getElementById("nutEditAllergenVerified").checked = Boolean(nut.allergenVerified);
+
+    const modal = document.getElementById("nutritionEditModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    pushModalHistory("nutritionEditModal");
+    syncBodyModalLock();
+  }
+
+  function closeNutritionEditModal(opts = null) {
+    const modal = document.getElementById("nutritionEditModal");
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    nutEditDishId = null;
+    popModalHistoryIfTop("nutritionEditModal", opts);
+    syncBodyModalLock();
+  }
+
+  async function handleNutritionEditSubmit(event) {
+    event.preventDefault();
+    const dish = getDishByIdAny(nutEditDishId);
+    if (!dish) return;
+    const rest = cloudRestaurants[dish.restaurantId] || getActiveRestaurant();
+    const submitterMode = event.submitter?.dataset?.saveMode === "verified" ? "verified" : "owner-edited";
+    const servingSizeGrams = Math.max(10, Math.min(5000, Math.round(Number(document.getElementById("nutEditServingInput").value) || 100)));
+    const ingredients = collectNutEditIngredients();
+
+    const readNum = (id, roundInt = false) => {
+      const n = Math.max(0, Number(document.getElementById(id).value) || 0);
+      return roundInt ? Math.round(n) : Math.round(n * 10) / 10;
+    };
+    const fat = readNum("nutEditFat");
+    const carbs = readNum("nutEditCarbs");
+    const perServing = {
+      calories: readNum("nutEditCal", true),
+      protein: readNum("nutEditProtein"),
+      sugar: Math.min(carbs, readNum("nutEditSugar")),
+      fat,
+      saturatedFat: Math.min(fat, readNum("nutEditSatFat")),
+      carbs,
+      fiber: readNum("nutEditFiber"),
+      sodium: readNum("nutEditSodium", true)
+    };
+    const factor = 100 / servingSizeGrams;
+    const pFat = Math.min(100, Math.round(perServing.fat * factor * 10) / 10);
+    const pCarbs = Math.min(100, Math.round(perServing.carbs * factor * 10) / 10);
+    const per100g = {
+      calories: Math.min(1000, Math.round(perServing.calories * factor)),
+      protein: Math.min(100, Math.round(perServing.protein * factor * 10) / 10),
+      sugar: Math.min(pCarbs, Math.round(perServing.sugar * factor * 10) / 10),
+      fat: pFat,
+      saturatedFat: Math.min(pFat, Math.round(perServing.saturatedFat * factor * 10) / 10),
+      carbs: pCarbs,
+      fiber: Math.min(100, Math.round(perServing.fiber * factor * 10) / 10),
+      sodium: Math.min(40000, Math.round(perServing.sodium * factor))
+    };
+
+    const warnings = [];
+    if (per100g.sugar >= 15 || perServing.sugar >= 22.5) warnings.push("high-sugar");
+    if (per100g.sodium >= 400 || perServing.sodium >= 600) warnings.push("high-sodium");
+    if (per100g.saturatedFat >= 5 || perServing.saturatedFat >= 6) warnings.push("high-saturated-fat");
+
+    const allergenVerified = document.getElementById("nutEditAllergenVerified").checked;
+    const payload = {
+      dishId: dish.id,
+      restaurantId: rest.id,
+      restaurantOwnerId: dish.restaurantOwnerId || rest.ownerId,
+      isPublic: Boolean(dish.isPublic),
+      servingSizeGrams,
+      ingredients,
+      per100g,
+      perServing,
+      allergens: Array.from(nutEditAllergens),
+      warnings,
+      source: ingredients.length ? "owner-recipe" : "owner-override",
+      sourceLabel: ingredients.length ? "Owner recipe & composition DB" : "Owner-entered nutrition values",
+      verificationStatus: submitterMode,
+      allergenVerified,
+      disclaimer: submitterMode === "verified"
+        ? "Nutrition and serving size verified by the restaurant owner based on this kitchen's recipe."
+        : "Updated from the restaurant owner's recipe using standard food composition references.",
+      recipeLabel: `${dish.name} (owner recipe)`
+    };
+
+    try {
+      const saved = currentUser && activeCloudSynced && cloudRestaurants[rest.id]
+        ? await saveDishNutrition(dish, cloudRestaurants[rest.id], payload)
+        : { ...payload, updatedAt: Date.now() };
+      restaurantNutrition[dish.id] = saved;
+      closeNutritionEditModal();
+      if (activeNutritionDishId === dish.id) renderNutritionModal();
+      renderMenu();
+      if (activeView === "menu") renderMenuManager();
+      showToast(
+        submitterMode === "verified" ? `Marked "${dish.name}" nutrition as Verified!` : `Saved "${dish.name}" recipe & nutrition.`,
+        "success"
+      );
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || "Could not save nutrition data.", "error");
+    }
+  }
+
   /* =========================== EVENT WIRING =========================== */
 
   function bindEvents() {
@@ -4505,6 +5124,14 @@ import {
         } else if (target) {
           switchView(target);
         }
+        return;
+      }
+
+      const nutBtn = event.target.closest("[data-open-nutrition]");
+      if (nutBtn) {
+        event.stopPropagation();
+        const did = nutBtn.dataset.openNutrition;
+        if (did) openNutritionModal(did);
         return;
       }
 
@@ -6039,16 +6666,50 @@ import {
     }
   }
 
+  function stopNutritionListener() {
+    if (unsubNutrition) {
+      unsubNutrition();
+      unsubNutrition = null;
+    }
+  }
+
+  function attachNutritionListener(restId, isOwner) {
+    stopNutritionListener();
+    if (!restId) {
+      restaurantNutrition = {};
+      return;
+    }
+    unsubNutrition = subscribeRestaurantNutrition(
+      restId,
+      currentUser,
+      Boolean(isOwner && currentUser),
+      map => {
+        restaurantNutrition = map || {};
+        renderMenu();
+        if (isCurrentUserOwner() && activeView === "menu") renderMenuManager();
+        if (activeNutritionDishId && isModalVisible("nutritionModal")) renderNutritionModal();
+        if (modalDishId && isModalVisible("ratingModal")) {
+          const rest = getActiveRestaurant();
+          const f = rest.foods.find(x => x.id === modalDishId) || allPublicDishesList.find(x => x.id === modalDishId);
+          if (f) renderRatingNutritionStrip(f);
+        }
+      },
+      err => console.warn("Nutrition listener warning:", err?.code || err)
+    );
+  }
+
   function stopPublicMenuListener() {
     if (unsubPublicMenu) {
       unsubPublicMenu();
       unsubPublicMenu = null;
     }
+    stopNutritionListener();
   }
 
   function attachPublicMenuListener() {
     stopPublicMenuListener();
     const restId = getActiveRestaurant().id;
+    attachNutritionListener(restId, false);
     unsubPublicMenu = subscribePublicMenu(
       restId,
       cloudRest => {
@@ -6109,6 +6770,7 @@ import {
   function attachActiveCloudListener() {
     stopPublicMenuListener();
     stopOrderListeners();
+    stopNutritionListener();
     if (unsubActiveData) {
       unsubActiveData();
       unsubActiveData = null;
@@ -6154,6 +6816,7 @@ import {
     reviewsBaselineMs = notifSessionStartMs - 15000;
     ordersBaselineMs = notifSessionStartMs - 15000;
     const isOwner = cloudRest.ownerId === currentUser.uid;
+    attachNutritionListener(restId, isOwner);
 
     if (isOwner) {
       let ordersInitialized = false;
@@ -6317,6 +6980,9 @@ import {
         unsubActiveData = null;
       }
       stopOrderListeners();
+      stopNutritionListener();
+      restaurantNutrition = {};
+      nutritionFailedIds.clear();
       if (unsubMyAccess) {
         unsubMyAccess();
         unsubMyAccess = null;
@@ -7901,6 +8567,116 @@ import {
         btn.disabled = false;
       }
     });
+
+    // Food Nutrition Analyzer bindings
+    document.getElementById("openFullNutritionBtn")?.addEventListener("click", () => {
+      if (modalDishId) openNutritionModal(modalDishId);
+    });
+    document.getElementById("closeNutritionModal")?.addEventListener("click", () => closeNutritionModal());
+    document.getElementById("nutritionModal")?.addEventListener("click", e => {
+      if (e.target.id === "nutritionModal") closeNutritionModal();
+    });
+    document.getElementById("migrateNutritionBtn")?.addEventListener("click", migrateMissingNutrition);
+    document.getElementById("nutRetryBtn")?.addEventListener("click", () => {
+      const dish = getDishByIdAny(activeNutritionDishId);
+      if (!dish) return;
+      runNutritionAnalysisForDish(dish, cloudRestaurants[dish.restaurantId] || getActiveRestaurant(), { showToasts: true });
+    });
+    document.getElementById("nutRecalcOwnerBtn")?.addEventListener("click", () => {
+      const dish = getDishByIdAny(activeNutritionDishId);
+      if (!dish) return;
+      runNutritionAnalysisForDish(dish, cloudRestaurants[dish.restaurantId] || getActiveRestaurant(), { showToasts: true });
+    });
+    document.getElementById("nutEditOwnerBtn")?.addEventListener("click", () => {
+      if (activeNutritionDishId) openNutritionEditModal(activeNutritionDishId);
+    });
+    document.getElementById("nutRateFromHereBtn")?.addEventListener("click", () => {
+      const targetId = activeNutritionDishId;
+      closeNutritionModal({ skipHistoryPop: true });
+      if (targetId) openRatingModal(targetId);
+    });
+    document.querySelectorAll(".nut-portion-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeNutritionPortion = btn.dataset.portion || "100g";
+        renderNutritionModal();
+      });
+    });
+    document.getElementById("nutCustomGramsInput")?.addEventListener("input", () => {
+      if (activeNutritionPortion === "custom") renderNutritionModal();
+    });
+
+    // Owner Nutrition Editor bindings
+    document.getElementById("closeNutEditModal")?.addEventListener("click", () => closeNutritionEditModal());
+    document.getElementById("nutritionEditModal")?.addEventListener("click", e => {
+      if (e.target.id === "nutritionEditModal") closeNutritionEditModal();
+    });
+    document.getElementById("nutAddIngredientRowBtn")?.addEventListener("click", () => addNutIngredientRow());
+    document.getElementById("nutEditAllergensPicker")?.addEventListener("click", e => {
+      const chip = e.target.closest("[data-nut-allergen]");
+      if (!chip) return;
+      const a = chip.dataset.nutAllergen;
+      if (nutEditAllergens.has(a)) nutEditAllergens.delete(a);
+      else nutEditAllergens.add(a);
+      renderNutEditAllergensPicker();
+    });
+    document.getElementById("nutRecalculateFromIngBtn")?.addEventListener("click", async () => {
+      const dish = getDishByIdAny(nutEditDishId);
+      if (!dish) return;
+      const ingredients = collectNutEditIngredients();
+      if (!ingredients.length) {
+        showToast("Add at least one ingredient with a quantity first.", "info");
+        return;
+      }
+      const servingSizeGrams = Number(document.getElementById("nutEditServingInput").value) || 0;
+      const btn = document.getElementById("nutRecalculateFromIngBtn");
+      btn.disabled = true;
+      try {
+        const res = await callNutritionAnalyzeApi({
+          name: dish.name,
+          description: dish.description || "",
+          category: dish.category,
+          diet: dish.diet,
+          servingSizeGrams,
+          ingredients
+        });
+        document.getElementById("nutEditServingInput").value = String(res.servingSizeGrams);
+        populateNutEditMacros(res.perServing);
+        nutEditAllergens = new Set(Array.isArray(res.allergens) ? res.allergens : []);
+        renderNutEditAllergensPicker();
+        showToast("Recalculated nutrition from your ingredients!", "success");
+      } catch (err) {
+        showToast(err?.message || "Could not recalculate nutrition.", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    document.getElementById("nutEditAutoDetectBtn")?.addEventListener("click", async () => {
+      const dish = getDishByIdAny(nutEditDishId);
+      if (!dish) return;
+      const btn = document.getElementById("nutEditAutoDetectBtn");
+      btn.disabled = true;
+      try {
+        const res = await callNutritionAnalyzeApi({
+          name: dish.name,
+          description: dish.description || "",
+          category: dish.category,
+          diet: dish.diet
+        });
+        document.getElementById("nutEditServingInput").value = String(res.servingSizeGrams);
+        const list = document.getElementById("nutEditIngredientsList");
+        list.innerHTML = "";
+        (res.ingredients || []).forEach(addNutIngredientRow);
+        populateNutEditMacros(res.perServing);
+        nutEditAllergens = new Set(Array.isArray(res.allergens) ? res.allergens : []);
+        renderNutEditAllergensPicker();
+        showToast("Auto-detected generic recipe — please review before saving.", "info");
+      } catch (err) {
+        showToast(err?.message || "Auto-detect failed.", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    document.getElementById("nutritionEditForm")?.addEventListener("submit", handleNutritionEditSubmit);
 
     // Global delegated clicks for v32 controls
     document.addEventListener("click", async e => {

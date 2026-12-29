@@ -4,6 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const { analyzeDishNutrition, getNutritionProviderStatus } = require("./nutrition-engine");
 
 // Load local .env safely if present (excluded from git & Cloud Run uploads)
 try {
@@ -432,6 +433,34 @@ async function handleApiRecommendations(req, res) {
   }
 }
 
+async function handleApiNutritionAnalyze(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`nut:${ip}`, 60, 60000)) {
+    sendJson(res, 429, { error: "Too many nutrition analysis requests. Please wait a minute." });
+    return;
+  }
+  let body;
+  try {
+    body = await readJsonBody(req, 65536);
+  } catch (err) {
+    sendJson(res, err.statusCode || 400, { error: err.message || "Bad request." });
+    return;
+  }
+  try {
+    const result = await analyzeDishNutrition({
+      name: body?.name,
+      description: body?.description,
+      category: body?.category,
+      diet: body?.diet,
+      servingSizeGrams: body?.servingSizeGrams,
+      ingredients: body?.ingredients
+    });
+    sendJson(res, 200, result);
+  } catch (err) {
+    sendJson(res, err.statusCode || 500, { error: err.message || "Nutrition analysis failed." });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
@@ -470,6 +499,16 @@ const server = http.createServer((req, res) => {
       aiConfigured: Boolean(process.env.GEMINI_API_KEY),
       engine: process.env.GEMINI_API_KEY ? "gemini" : "rules"
     });
+    return;
+  }
+
+  if (pathname === "/api/nutrition/status" && reqMethod === "GET") {
+    sendJson(res, 200, getNutritionProviderStatus());
+    return;
+  }
+
+  if (pathname === "/api/nutrition/analyze" && reqMethod === "POST") {
+    handleApiNutritionAnalyze(req, res);
     return;
   }
 

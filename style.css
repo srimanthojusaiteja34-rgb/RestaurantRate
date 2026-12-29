@@ -6884,3 +6884,524 @@ code {
     transition: none !important;
   }
 }
+
+/* ================================================================
+   v36: Food Nutrition Analyzer System (Dark & Light Themes)
+   Zero backdrop-filter blur for smooth Android 60fps performance
+   ================================================================ */
+
+.food-nut-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 201, 138, 0.32);
+  background: rgba(56, 201, 138, 0.10);
+  color: #5EEAD4;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.food-nut-chip:hover {
+  background: rgba(56, 201, 138, 0.18);
+  border-color: rgba(56, 201, 138, 0.55);
+}
+
+.food-nut-chip:active {
+  transform: scale(0.95);
+}
+
+.food-nut-chip.is-pending {
+  border-color: rgba(255, 181, 71, 0.35);
+  background: rgba(255, 181, 71, 0.10);
+  color: var(--accent);
+}
+
+:root[data-theme="light"] .food-nut-chip {
+  background: rgba(5, 150, 105, 0.10);
+  border-color: rgba(5, 150, 105, 0.28);
+  color: #047857;
+}
+
+:root[data-theme="light"] .food-nut-chip.is-pending {
+  background: rgba(217, 119, 6, 0.10);
+  border-color: rgba(217, 119, 6, 0.30);
+  color: #B45309;
+}
+
+.rating-nut-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(56, 201, 138, 0.28);
+  background: rgba(56, 201, 138, 0.08);
+  margin-bottom: 12px;
+}
+
+.rating-nut-copy strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.rating-nut-copy span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+:root[data-theme="light"] .rating-nut-strip {
+  background: #ECFDF5;
+  border-color: rgba(5, 150, 105, 0.25);
+}
+
+.nut-recipe-details {
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.nut-recipe-details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.nut-recipe-inner {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-mgr-head-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nut-migration-status {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 181, 71, 0.12);
+  border: 1px solid rgba(255, 181, 71, 0.30);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.nut-sheet,
+.nut-edit-sheet {
+  max-width: 560px;
+}
+
+.nut-head-copy h2 {
+  margin: 2px 0 6px;
+}
+
+.nut-head-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nut-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 181, 71, 0.14);
+  color: var(--accent);
+  border: 1px solid rgba(255, 181, 71, 0.35);
+}
+
+.nut-status-badge.is-verified {
+  background: rgba(56, 201, 138, 0.16);
+  color: #38C98A;
+  border-color: rgba(56, 201, 138, 0.4);
+}
+
+.nut-status-badge.is-owner-edited {
+  background: rgba(96, 165, 250, 0.16);
+  color: #60A5FA;
+  border-color: rgba(96, 165, 250, 0.38);
+}
+
+.nut-diet-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(56, 201, 138, 0.14);
+  color: #38C98A;
+}
+
+.nut-diet-pill.is-nonveg {
+  background: rgba(255, 92, 92, 0.14);
+  color: #FF5C5C;
+}
+
+.nut-body,
+.nut-edit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nut-state-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.nut-state-box p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.nut-state-box.is-error {
+  border-color: rgba(255, 92, 92, 0.38);
+  background: rgba(255, 92, 92, 0.08);
+}
+
+.nut-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 181, 71, 0.25);
+  border-top-color: var(--accent);
+  animation: nutSpin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes nutSpin {
+  to { transform: rotate(360deg); }
+}
+
+.nut-calc-card,
+.nut-facts-card,
+.nut-section-card,
+.nut-edit-section {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle, rgba(255, 255, 255, 0.03));
+}
+
+:root[data-theme="light"] .nut-calc-card,
+:root[data-theme="light"] .nut-facts-card,
+:root[data-theme="light"] .nut-section-card,
+:root[data-theme="light"] .nut-edit-section {
+  background: #F8FAFC;
+  border-color: var(--border);
+}
+
+.nut-calc-head,
+.nut-facts-head,
+.nut-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.nut-facts-head h3,
+.nut-section-head h3,
+.nut-edit-section h3 {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.nut-mini-tag {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.nut-portion-pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.nut-portion-pill {
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nut-portion-pill.active {
+  background: rgba(255, 181, 71, 0.16);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.nut-custom-qty {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.nut-custom-qty input {
+  width: 110px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.nut-warnings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nut-warning-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(255, 92, 92, 0.14);
+  color: #FF7A7A;
+  border: 1px solid rgba(255, 92, 92, 0.35);
+}
+
+:root[data-theme="light"] .nut-warning-pill {
+  color: #B91C1C;
+  background: #FEF2F2;
+  border-color: #FECACA;
+}
+
+.nut-hero-cal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 181, 71, 0.10);
+  border: 1px solid rgba(255, 181, 71, 0.28);
+  margin-bottom: 10px;
+}
+
+.nut-hero-cal span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.nut-hero-cal strong {
+  font-size: 24px;
+  color: var(--accent);
+}
+
+.nut-hero-cal small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.nut-macro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.nut-macro-tile {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.nut-macro-tile.is-wide {
+  grid-column: span 2;
+}
+
+.nut-macro-tile span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.nut-macro-tile strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.nut-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nut-allergen-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(255, 181, 71, 0.12);
+  color: var(--accent);
+  border: 1px solid rgba(255, 181, 71, 0.30);
+}
+
+.nut-allergen-chip.is-none {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-muted);
+  border-color: var(--border);
+}
+
+.nut-allergen-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.nut-ingredients-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nut-ingredients-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.nut-ingredients-list li span:last-child {
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.nut-disclaimer-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-strong);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.nut-disclaimer-box p {
+  margin: 0;
+}
+
+.nut-source-meta {
+  margin-top: 5px !important;
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.nut-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.nut-edit-ing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.nut-ing-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) 74px 70px 32px;
+  gap: 6px;
+  align-items: center;
+}
+
+.nut-ing-row input,
+.nut-ing-row select {
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+.nut-edit-macro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.nut-edit-auto-wrap {
+  justify-content: flex-end;
+}
+
+.nut-verify-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.menu-mgr-nut-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+

@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=35" as="style">
-  <link rel="stylesheet" href="/style.css?v=35">
+  <link rel="preload" href="/style.css?v=36" as="style">
+  <link rel="stylesheet" href="/style.css?v=36">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -569,13 +569,32 @@
             </div>
           </div>
 
+          <details class="nut-recipe-details" id="dishRecipeDetails">
+            <summary>Optional: Serving size &amp; ingredients (for exact nutrition)</summary>
+            <div class="nut-recipe-inner">
+              <label class="field">
+                <span>Serving Size (grams or ml)</span>
+                <input id="dishServingInput" type="number" min="10" max="5000" step="5" placeholder="Auto (e.g. 250)">
+              </label>
+              <label class="field">
+                <span>Ingredients (one per line or comma-separated)</span>
+                <textarea id="dishIngredientsInput" rows="2" maxlength="600" placeholder="e.g. Milk 50ml, Sugar 15g, Cream 25g, Vanilla 1g"></textarea>
+              </label>
+              <p class="field-hint">Leave blank to auto-detect likely ingredients &amp; estimate nutrition on save (always marked approximate until verified).</p>
+            </div>
+          </details>
+
           <button type="submit" class="btn btn-primary btn-block" id="dishSubmitBtn">Add Dish to Menu</button>
         </form>
 
         <section class="panel" aria-labelledby="currentMenuListHeading">
-          <div class="panel-head">
+          <div class="panel-head menu-mgr-head-wrap">
             <h3 id="currentMenuListHeading">Current Menu (<span id="menuMgrCount">0</span>)</h3>
+            <button type="button" class="btn btn-secondary btn-sm" id="migrateNutritionBtn" title="Auto-analyze nutrition for existing dishes missing data">
+              ⚡ Analyze Missing Nutrition
+            </button>
           </div>
+          <div id="nutritionMigrationStatus" class="nut-migration-status" hidden></div>
           <div id="menuMgrList" class="menu-mgr-list"></div>
         </section>
       </div>
@@ -1300,6 +1319,14 @@
       </div>
 
       <form id="ratingForm" class="modal-body">
+        <div id="ratingNutritionSummary" class="rating-nut-strip" hidden>
+          <div class="rating-nut-copy">
+            <strong id="ratingNutTitle">Nutrition Facts</strong>
+            <span id="ratingNutMeta">Tap for ingredients, allergens &amp; portion calculator</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="openFullNutritionBtn">View Details</button>
+        </div>
+
         <div id="ratingEditBanner" class="rating-edit-banner" hidden>
           <strong>Editing your existing review</strong> — Update your rating, text, or photos below (one review per user per dish).
         </div>
@@ -1772,6 +1799,209 @@
     </div>
   </div>
 
+  <!-- ======================= NUTRITION FACTS MODAL ======================= -->
+  <div class="modal-backdrop" id="nutritionModal" hidden aria-hidden="true">
+    <div class="modal-sheet nut-sheet" role="dialog" aria-modal="true" aria-labelledby="nutritionModalTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header nut-modal-header">
+        <div class="nut-head-copy">
+          <p class="modal-eyebrow" id="nutritionModalMeta">Nutrition &amp; Ingredients</p>
+          <h2 id="nutritionModalTitle">Dish Nutrition</h2>
+          <div class="nut-head-pills">
+            <span class="nut-status-badge" id="nutritionStatusBadge">Estimated</span>
+            <span class="nut-diet-pill" id="nutritionDietBadge">Veg</span>
+          </div>
+        </div>
+        <button type="button" class="icon-close" id="closeNutritionModal" aria-label="Close nutrition dialog">&times;</button>
+      </div>
+
+      <div class="modal-body nut-body">
+        <!-- Loading / Error / Missing states -->
+        <div id="nutLoadingState" class="nut-state-box" hidden>
+          <div class="nut-spinner" aria-hidden="true"></div>
+          <div>
+            <strong>Analyzing ingredients &amp; nutrition…</strong>
+            <p>Checking composition data for this dish.</p>
+          </div>
+        </div>
+
+        <div id="nutErrorState" class="nut-state-box is-error" hidden>
+          <div>
+            <strong id="nutErrorTitle">Nutrition data not ready yet</strong>
+            <p id="nutErrorMsg">Tap below to run automatic nutrition analysis.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="nutRetryBtn">Analyze / Retry</button>
+        </div>
+
+        <div id="nutContentWrap" hidden>
+          <!-- Portion Size Calculator -->
+          <div class="nut-calc-card">
+            <div class="nut-calc-head">
+              <strong>Portion Size Calculator</strong>
+              <span id="nutCurrentPortionLabel">100g</span>
+            </div>
+            <div class="nut-portion-pills" role="group" aria-label="Select portion size">
+              <button type="button" class="nut-portion-pill active" data-portion="100g">100g</button>
+              <button type="button" class="nut-portion-pill" data-portion="1x">1 serving</button>
+              <button type="button" class="nut-portion-pill" data-portion="2x">2 servings</button>
+              <button type="button" class="nut-portion-pill" data-portion="custom">Custom</button>
+            </div>
+            <div id="nutCustomQtyWrap" class="nut-custom-qty" hidden>
+              <label for="nutCustomGramsInput">Custom quantity (grams / ml):</label>
+              <input id="nutCustomGramsInput" type="number" min="10" max="5000" step="10" value="150">
+            </div>
+          </div>
+
+          <!-- Warnings -->
+          <div id="nutWarningsRow" class="nut-warnings-row" hidden></div>
+
+          <!-- 8 Core Nutrients Grid -->
+          <div class="nut-facts-card">
+            <div class="nut-facts-head">
+              <h3>Nutrition Facts</h3>
+              <span id="nutFactsSub">per 100g</span>
+            </div>
+            <div class="nut-hero-cal">
+              <span>Calories</span>
+              <strong><span id="nutValCalories">0</span> <small>kcal</small></strong>
+            </div>
+            <div class="nut-macro-grid">
+              <div class="nut-macro-tile">
+                <span>Protein</span>
+                <strong><span id="nutValProtein">0</span>g</strong>
+              </div>
+              <div class="nut-macro-tile">
+                <span>Total Sugar</span>
+                <strong><span id="nutValSugar">0</span>g</strong>
+              </div>
+              <div class="nut-macro-tile">
+                <span>Total Fat</span>
+                <strong><span id="nutValFat">0</span>g</strong>
+              </div>
+              <div class="nut-macro-tile">
+                <span>Saturated Fat</span>
+                <strong><span id="nutValSatFat">0</span>g</strong>
+              </div>
+              <div class="nut-macro-tile">
+                <span>Carbohydrates</span>
+                <strong><span id="nutValCarbs">0</span>g</strong>
+              </div>
+              <div class="nut-macro-tile">
+                <span>Dietary Fiber</span>
+                <strong><span id="nutValFiber">0</span>g</strong>
+              </div>
+              <div class="nut-macro-tile is-wide">
+                <span>Sodium</span>
+                <strong><span id="nutValSodium">0</span>mg</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Allergens -->
+          <div class="nut-section-card">
+            <div class="nut-section-head">
+              <h3>Allergen Information</h3>
+              <span id="nutAllergenVerifyLabel" class="nut-mini-tag">Estimated</span>
+            </div>
+            <div id="nutAllergensList" class="nut-chips-row"></div>
+            <p class="nut-allergen-note" id="nutAllergenNote">
+              Not guaranteed allergen-free unless confirmed directly by the restaurant kitchen. Cross-contact may occur.
+            </p>
+          </div>
+
+          <!-- Ingredients Breakdown -->
+          <div class="nut-section-card">
+            <div class="nut-section-head">
+              <h3>Ingredient Breakdown</h3>
+              <span id="nutIngredientServingTag" class="nut-mini-tag">per serving</span>
+            </div>
+            <ul id="nutIngredientsList" class="nut-ingredients-list"></ul>
+          </div>
+
+          <!-- Source & Disclaimer -->
+          <div class="nut-disclaimer-box">
+            <p id="nutDisclaimerText"></p>
+            <p class="nut-source-meta" id="nutSourceMeta"></p>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="nut-actions-row">
+          <button type="button" class="btn btn-secondary btn-sm" id="nutEditOwnerBtn" hidden>Edit / Verify Nutrition</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="nutRecalcOwnerBtn" hidden>Re-run Auto Analysis</button>
+          <button type="button" class="btn btn-primary btn-sm" id="nutRateFromHereBtn">Rate This Dish</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= OWNER NUTRITION EDITOR MODAL ======================= -->
+  <div class="modal-backdrop" id="nutritionEditModal" hidden aria-hidden="true">
+    <div class="modal-sheet nut-edit-sheet" role="dialog" aria-modal="true" aria-labelledby="nutEditModalTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow">Owner Recipe Controls</p>
+          <h2 id="nutEditModalTitle">Edit Nutrition</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeNutEditModal" aria-label="Close nutrition editor">&times;</button>
+      </div>
+
+      <form id="nutritionEditForm" class="modal-body nut-edit-body">
+        <div class="field-row">
+          <label class="field">
+            <span>Serving Size (g / ml) *</span>
+            <input id="nutEditServingInput" type="number" min="10" max="5000" required value="100">
+          </label>
+          <div class="field nut-edit-auto-wrap">
+            <span>Auto Tool</span>
+            <button type="button" class="btn btn-secondary btn-sm btn-block" id="nutEditAutoDetectBtn">Auto-Detect Recipe</button>
+          </div>
+        </div>
+
+        <div class="nut-edit-section">
+          <div class="nut-section-head">
+            <h3>Ingredients &amp; Quantities</h3>
+            <button type="button" class="link-btn" id="nutAddIngredientRowBtn">+ Add ingredient</button>
+          </div>
+          <div id="nutEditIngredientsList" class="nut-edit-ing-list"></div>
+          <button type="button" class="btn btn-secondary btn-sm btn-block" id="nutRecalculateFromIngBtn">Recalculate Nutrition from Ingredients</button>
+        </div>
+
+        <div class="nut-edit-section">
+          <div class="nut-section-head">
+            <h3>Values per Serving (editable)</h3>
+            <span class="nut-mini-tag">auto-syncs per 100g</span>
+          </div>
+          <div class="nut-edit-macro-grid">
+            <label class="field"><span>Calories (kcal)</span><input id="nutEditCal" type="number" min="0" max="10000" step="1"></label>
+            <label class="field"><span>Protein (g)</span><input id="nutEditProtein" type="number" min="0" max="2000" step="0.1"></label>
+            <label class="field"><span>Total Sugar (g)</span><input id="nutEditSugar" type="number" min="0" max="2000" step="0.1"></label>
+            <label class="field"><span>Total Fat (g)</span><input id="nutEditFat" type="number" min="0" max="2000" step="0.1"></label>
+            <label class="field"><span>Saturated Fat (g)</span><input id="nutEditSatFat" type="number" min="0" max="2000" step="0.1"></label>
+            <label class="field"><span>Carbs (g)</span><input id="nutEditCarbs" type="number" min="0" max="2000" step="0.1"></label>
+            <label class="field"><span>Fiber (g)</span><input id="nutEditFiber" type="number" min="0" max="2000" step="0.1"></label>
+            <label class="field"><span>Sodium (mg)</span><input id="nutEditSodium" type="number" min="0" max="50000" step="1"></label>
+          </div>
+        </div>
+
+        <div class="nut-edit-section">
+          <h3>Allergens Present</h3>
+          <div id="nutEditAllergensPicker" class="chip-picker"></div>
+          <label class="nut-verify-check">
+            <input type="checkbox" id="nutEditAllergenVerified">
+            <span>I confirm these allergen details match our kitchen recipe &amp; cross-contact practices.</span>
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button type="submit" class="btn btn-secondary" data-save-mode="owner-edited" id="nutSaveEditedBtn">Save Recipe</button>
+          <button type="submit" class="btn btn-primary" data-save-mode="verified" id="nutSaveVerifiedBtn">Save &amp; Mark Verified</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ======================= NOTIFICATIONS MODAL ======================= -->
   <div class="modal-backdrop" id="notifModal" hidden aria-hidden="true">
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle">
@@ -1854,6 +2084,6 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=35"></script>
+  <script type="module" src="/script.js?v=36"></script>
 </body>
 </html>
