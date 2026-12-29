@@ -3,7 +3,7 @@
    Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v32";
+const CACHE_NAME = "dineflow-pwa-v33";
 const OFFLINE_URL = "/offline.html";
 
 // Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
@@ -11,7 +11,7 @@ const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
-  "/style.css?v=32",
+  "/style.css?v=33",
   "/script.js?v=32",
   "/maps-shim.js",
   "/firebase.js",

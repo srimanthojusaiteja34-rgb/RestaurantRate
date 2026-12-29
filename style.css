@@ -5835,9 +5835,40 @@ code {
   border-color: var(--border);
 }
 
-:root[data-theme="light"] .hero-banner {
-  background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 55%, #F8FAFC 100%);
-  border-color: rgba(217, 119, 6, 0.22);
+:root[data-theme="light"] .hero-banner,
+:root[data-theme="light"] .welcome-empty-card {
+  background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 55%, #F8FAFC 100%) !important;
+  border-color: rgba(217, 119, 6, 0.24) !important;
+  color: var(--text);
+}
+
+:root[data-theme="light"] .panel,
+:root[data-theme="light"] .auth-card,
+:root[data-theme="light"] .modal-sheet,
+:root[data-theme="light"] .food-card,
+:root[data-theme="light"] .review-card,
+:root[data-theme="light"] .order-card,
+:root[data-theme="light"] .kpi-card {
+  background: #FFFFFF;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:root[data-theme="light"] .skeleton-shimmer {
+  background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+  background-size: 200% 100%;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty-state > span {
+  display: block;
+  max-width: 460px;
 }
 
 :root[data-theme="light"] .role-entry-btn,
