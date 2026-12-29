@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0a0f1e">
+  <meta name="theme-color" content="#0B0D10">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,12 +24,12 @@
 </head>
 <body>
 
-  <!-- Top Header -->
+  <!-- Top Header (mobile/tablet) / Left SaaS Sidebar (desktop) -->
   <header class="site-header">
     <div class="header-inner">
       <div class="brand-group">
         <a href="#rate" class="brand" id="brandHomeLink">
-          <img src="/assets/dineflow-192.png" alt="" class="brand-icon" width="24" height="24" aria-hidden="true">
+          <img src="/assets/dineflow-192.png" alt="" class="brand-icon" width="28" height="28" aria-hidden="true">
           <span class="brand-text">Dine<span>Flow</span></span>
         </a>
         <button type="button" class="restaurant-pill" id="activeRestaurantBtn" title="Switch or manage restaurant">
@@ -38,30 +38,39 @@
         </button>
       </div>
 
-      <!-- Desktop Navigation -->
+      <!-- Desktop SaaS Sidebar Navigation -->
       <nav class="desktop-nav" aria-label="Primary navigation">
+        <span class="nav-section-label">Workspace</span>
         <button type="button" class="nav-tab active" data-view="rate">
-          <span>Rate Food</span>
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
+          <span>Explore Menu</span>
         </button>
         <button type="button" class="nav-tab" data-view="insights" data-owner-only hidden>
-          <span>Owner Insights</span>
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"></path></svg>
+          <span>Dashboard</span>
           <span class="nav-badge" id="desktopAlertBadge" hidden>0</span>
         </button>
         <button type="button" class="nav-tab" data-view="orders" data-owner-only hidden>
-          <span>Orders</span>
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"></path><path d="M9 8h6M9 12h6M9 16h4"></path></svg>
+          <span>Orders &amp; Bills</span>
           <span class="nav-badge" id="desktopOrdersBadge" hidden>0</span>
         </button>
         <button type="button" class="nav-tab" data-view="menu" data-owner-only hidden>
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
           <span>Menu</span>
         </button>
         <button type="button" class="nav-tab" data-view="qr">
-          <span>QR &amp; Scan</span>
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"></path></svg>
+          <span>QR &amp; Tables</span>
         </button>
+        <span class="nav-section-label nav-section-gap">Accounts</span>
         <button type="button" class="nav-tab" data-view="customer-auth">
-          <span>Customer Login</span>
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20a8 8 0 0 1 16 0"></path></svg>
+          <span>Customer</span>
         </button>
         <button type="button" class="nav-tab" data-view="owner-auth">
-          <span>Owner Login</span>
+          <svg class="nav-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+          <span>Owner Portal</span>
         </button>
       </nav>
 
@@ -810,16 +819,16 @@
   <!-- Mobile Bottom Nav -->
   <nav class="bottom-nav" aria-label="Mobile navigation">
     <button type="button" class="bottom-tab active" data-view="rate">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-        <path d="M12 2l2.9 6.2L22 9.2l-5 4.8 1.2 6.8L12 17.5 5.8 20.8 7 14 2 9.2l7.1-1L12 2z"></path>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path>
       </svg>
-      <span>Rate</span>
+      <span>Home</span>
     </button>
     <button type="button" class="bottom-tab" data-view="insights" data-owner-only hidden>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
         <path d="M4 19V9M10 19V5M16 19v-7M22 19H2"></path>
       </svg>
-      <span>Insights</span>
+      <span>Dashboard</span>
       <span class="bottom-badge" id="mobileAlertBadge" hidden>0</span>
     </button>
     <button type="button" class="bottom-tab" data-view="orders" data-owner-only hidden>
@@ -850,24 +859,23 @@
         <circle cx="12" cy="8" r="4"></circle>
         <path d="M4 20a8 8 0 0 1 16 0"></path>
       </svg>
-      <span id="mobileAccountTabLabel">Login</span>
+      <span id="mobileAccountTabLabel">Profile</span>
     </button>
   </nav>
 
   <!-- ======================= RATING MODAL / BOTTOM SHEET ======================= -->
   <div class="modal-backdrop" id="ratingModal" hidden aria-hidden="true">
-    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="ratingModalTitle">
-      <div class="modal-handle" aria-hidden="true"></div>
-      <div class="modal-header">
-        <div class="modal-dish-meta">
-          <img id="ratingModalImg" src="" alt="" class="modal-dish-thumb">
-          <div>
-            <p class="modal-eyebrow" id="ratingModalCategory">Category</p>
-            <h2 id="ratingModalTitle">Dish Name</h2>
-            <p class="modal-price" id="ratingModalPrice">₹0</p>
-          </div>
+    <div class="modal-sheet rating-sheet" role="dialog" aria-modal="true" aria-labelledby="ratingModalTitle">
+      <div class="modal-handle rating-handle" aria-hidden="true"></div>
+      <div class="modal-header rating-hero-header">
+        <img id="ratingModalImg" src="" alt="" class="modal-dish-thumb rating-hero-img">
+        <div class="rating-hero-scrim" aria-hidden="true"></div>
+        <button type="button" class="icon-close rating-hero-close" id="closeRatingModal" aria-label="Close rating dialog">&times;</button>
+        <div class="rating-hero-meta">
+          <p class="modal-eyebrow rating-hero-eyebrow" id="ratingModalCategory">Category</p>
+          <h2 id="ratingModalTitle">Dish Name</h2>
+          <p class="modal-price" id="ratingModalPrice">₹0</p>
         </div>
-        <button type="button" class="icon-close" id="closeRatingModal" aria-label="Close rating dialog">&times;</button>
       </div>
 
       <form id="ratingForm" class="modal-body">

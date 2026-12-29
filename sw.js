@@ -1,9 +1,9 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v25)
+   DineFlow — Progressive Web App Service Worker (v26)
    Network-first for HTML/CSS/JS so updates never serve mismatched files.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v25";
+const CACHE_NAME = "dineflow-pwa-v26";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_URLS = [

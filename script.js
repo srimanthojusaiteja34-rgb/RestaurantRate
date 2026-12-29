@@ -1384,12 +1384,15 @@ import {
 
     const imgEl = document.getElementById("ratingModalImg");
     const src = safeImageUrl(food.image);
+    const heroHeader = imgEl.closest(".rating-hero-header");
     if (src) {
       imgEl.src = src;
       imgEl.alt = food.name;
       imgEl.style.display = "block";
+      if (heroHeader) heroHeader.classList.remove("has-no-img");
     } else {
       imgEl.style.display = "none";
+      if (heroHeader) heroHeader.classList.add("has-no-img");
     }
 
     document.getElementById("reviewComment").value = "";
