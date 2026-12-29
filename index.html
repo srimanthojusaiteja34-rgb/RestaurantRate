@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-title" content="DineFlow">
   <meta name="description" content="DineFlow powers table QR ordering, auto-generated bills, instant UPI payments, and private dish feedback for modern restaurants.">
   <title>DineFlow — Table Orders, Billing, UPI & Dish Feedback</title>
-  <link rel="manifest" href="/manifest.json?v=3">
-  <link rel="icon" type="image/png" sizes="192x192" href="/assets/dineflow-192.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/dineflow-apple-touch.png">
+  <link rel="manifest" href="/manifest.json?v=4">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/dineflow-cloche-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/dineflow-cloche-apple-touch.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,12 +24,27 @@
 </head>
 <body>
 
+  <!-- Premium Animated Splash Screen (runs once per session, zero startup delay) -->
+  <div id="dfSplash" class="df-splash" aria-hidden="true">
+    <div class="df-splash-glow" aria-hidden="true"></div>
+    <div class="df-splash-streaks" aria-hidden="true">
+      <span></span>
+      <span></span>
+      <span></span>
+    </div>
+    <div class="df-splash-content">
+      <img src="/assets/dineflow-cloche-full.png" alt="DineFlow" class="df-splash-logo" width="176" height="176" decoding="async">
+      <p class="df-splash-tagline">Order · Bill · Pay · Rate</p>
+      <div class="df-splash-bar"><span></span></div>
+    </div>
+  </div>
+
   <!-- Top Header (mobile/tablet) / Left SaaS Sidebar (desktop) -->
   <header class="site-header">
     <div class="header-inner">
       <div class="brand-group">
         <a href="#rate" class="brand" id="brandHomeLink">
-          <img src="/assets/dineflow-192.png" alt="" class="brand-icon" width="28" height="28" aria-hidden="true">
+          <img src="/assets/dineflow-cloche-192.png" alt="" class="brand-icon" width="30" height="30" aria-hidden="true">
           <span class="brand-text">Dine<span>Flow</span></span>
         </a>
         <button type="button" class="restaurant-pill" id="activeRestaurantBtn" title="Switch or manage restaurant">
@@ -116,7 +131,7 @@
   <!-- Install App Banner (Android Chrome / iOS Safari tip) -->
   <div class="install-banner" id="pwaInstallBanner" hidden>
     <div class="install-banner-inner">
-      <img src="/assets/dineflow-192.png" alt="" class="install-banner-icon" width="36" height="36" aria-hidden="true">
+      <img src="/assets/dineflow-cloche-192.png" alt="" class="install-banner-icon" width="36" height="36" aria-hidden="true">
       <div class="install-banner-copy">
         <strong>Install DineFlow</strong>
         <span id="pwaInstallBannerText">Add to your phone's home screen for fast, full-screen access.</span>

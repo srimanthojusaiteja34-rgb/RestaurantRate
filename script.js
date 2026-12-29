@@ -759,6 +759,12 @@ import {
     span.textContent = message;
     toast.appendChild(span);
 
+    const dismiss = () => {
+      if (toast.classList.contains("is-leaving")) return;
+      toast.classList.add("is-leaving");
+      setTimeout(() => toast.remove(), 220);
+    };
+
     if (actionLabel && typeof onAction === "function") {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -766,13 +772,61 @@ import {
       btn.textContent = actionLabel;
       btn.addEventListener("click", () => {
         onAction();
-        toast.remove();
+        dismiss();
       });
       toast.appendChild(btn);
     }
 
     region.appendChild(toast);
-    setTimeout(() => toast.remove(), 4200);
+    setTimeout(dismiss, 4000);
+  }
+
+  function animateNumberEl(el, target, { decimals = 0, duration = 520 } = {}) {
+    if (!el) return;
+    if (!Number.isFinite(target)) {
+      el.textContent = "—";
+      return;
+    }
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || target === 0) {
+      el.textContent = target.toFixed(decimals);
+      return;
+    }
+    const startVal = 0;
+    const startTime = performance.now();
+    const tick = now => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const current = startVal + (target - startVal) * eased;
+      el.textContent = current.toFixed(decimals);
+      if (t < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        el.textContent = target.toFixed(decimals);
+      }
+    };
+    requestAnimationFrame(tick);
+  }
+
+  function initSplashScreen() {
+    const splash = document.getElementById("dfSplash");
+    if (!splash) return;
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem("df_splash_seen_v27") === "1";
+    } catch (_) {}
+    if (reduced || seen) {
+      splash.remove();
+      return;
+    }
+    try {
+      sessionStorage.setItem("df_splash_seen_v27", "1");
+    } catch (_) {}
+    setTimeout(() => {
+      splash.classList.add("is-leaving");
+      setTimeout(() => splash.remove(), 340);
+    }, 760);
   }
 
   function dishInitials(name) {
@@ -1248,11 +1302,16 @@ import {
 
     if (!items.length) {
       if (billFocusActive && !rest.foods.length) {
-        grid.innerHTML = `
-          <div class="empty-state">
-            <strong>Loading dishes from your bill…</strong>
-            Please wait a moment while we fetch the items you ordered.
-          </div>`;
+        grid.innerHTML = [0, 1, 2].map(() => `
+          <div class="skeleton-card" aria-hidden="true">
+            <div class="skeleton-media skeleton-shimmer"></div>
+            <div class="skeleton-body">
+              <div class="skeleton-line is-title skeleton-shimmer"></div>
+              <div class="skeleton-line is-sub skeleton-shimmer"></div>
+              <div class="skeleton-line is-wide skeleton-shimmer"></div>
+              <div class="skeleton-line is-btn skeleton-shimmer"></div>
+            </div>
+          </div>`).join("");
         return;
       }
       if (billFocusActive) {
@@ -1274,7 +1333,7 @@ import {
       return;
     }
 
-    grid.innerHTML = items.map(food => {
+    grid.innerHTML = items.map((food, idx) => {
       const pubRating = getPublicDishRating(food, ownerMode, statMap);
       const hasRatings = pubRating.count > 0 && pubRating.avg !== null;
       const avgLabel = hasRatings ? pubRating.avg.toFixed(1) : "New";
@@ -1331,8 +1390,9 @@ import {
         }
       }
 
+      const staggerIdx = Math.min(idx, 10);
       return `
-        <article class="food-card" data-dish-id="${escapeHtml(food.id)}">
+        <article class="food-card" data-dish-id="${escapeHtml(food.id)}" style="--card-idx:${staggerIdx}">
           <div class="food-media">
             ${dishMediaHtml(food, "", "food-fallback-art")}
             <span class="diet-badge ${food.diet === "non-veg" ? "non-veg" : ""}" title="${food.diet === "non-veg" ? "Non-Vegetarian" : "Vegetarian"}"></span>
@@ -1715,9 +1775,12 @@ import {
     const hasSample = rest.reviews.some(r => r.isSample);
     document.getElementById("sampleDataBanner").hidden = !hasSample;
 
-    // KPIs
-    document.getElementById("kpiOverall").textContent =
-      analysis.overallAvg !== null ? analysis.overallAvg.toFixed(1) : "—";
+    // KPIs (animated count-up on real data)
+    animateNumberEl(
+      document.getElementById("kpiOverall"),
+      analysis.overallAvg !== null ? analysis.overallAvg : NaN,
+      { decimals: 1 }
+    );
     document.getElementById("kpiOverallStatus").textContent =
       analysis.overallAvg === null
         ? "No reviews yet"
@@ -1727,10 +1790,10 @@ import {
             ? "Good, targeted improvements ready"
             : "Needs immediate kitchen focus";
 
-    document.getElementById("kpiTotalReviews").textContent = String(analysis.totalReviews);
+    animateNumberEl(document.getElementById("kpiTotalReviews"), analysis.totalReviews, { decimals: 0 });
     document.getElementById("kpiDishesCovered").textContent =
       `${analysis.dishesRated} of ${rest.foods.length} dishes rated`;
-    document.getElementById("kpiNeedsAttention").textContent = String(analysis.dishesNeedingFocus);
+    animateNumberEl(document.getElementById("kpiNeedsAttention"), analysis.dishesNeedingFocus, { decimals: 0 });
 
     if (analysis.weakestOverallAspect) {
       document.getElementById("kpiWeakestAspect").textContent = analysis.weakestOverallAspect.label;
@@ -2671,8 +2734,8 @@ import {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     const options = {
       body: String(body || "").slice(0, 180),
-      icon: "/assets/dineflow-192.png",
-      badge: "/assets/dineflow-192.png",
+      icon: "/assets/dineflow-cloche-192.png",
+      badge: "/assets/dineflow-cloche-192.png",
       tag: tag || `foodrate-${view || "alert"}-${Date.now()}`,
       renotify: true,
       vibrate: notifPrefs.vibrate ? [120, 60, 120] : undefined,
@@ -6015,6 +6078,7 @@ import {
   /* =========================== INIT =========================== */
 
   function init() {
+    initSplashScreen();
     const params = new URLSearchParams(window.location.search);
     const paramRestId = params.get("restaurant");
     const paramTable = (params.get("table") || "").trim().slice(0, 12);

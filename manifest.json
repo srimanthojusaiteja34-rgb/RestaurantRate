@@ -15,25 +15,25 @@
   "categories": ["food", "lifestyle", "business"],
   "icons": [
     {
-      "src": "/assets/dineflow-192.png",
+      "src": "/assets/dineflow-cloche-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/dineflow-512.png",
+      "src": "/assets/dineflow-cloche-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/dineflow-maskable-192.png",
+      "src": "/assets/dineflow-cloche-maskable-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/assets/dineflow-maskable-512.png",
+      "src": "/assets/dineflow-cloche-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -45,14 +45,14 @@
       "short_name": "Menu",
       "description": "Browse menu, order from your table, and rate dishes",
       "url": "/#rate",
-      "icons": [{ "src": "/assets/dineflow-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/assets/dineflow-cloche-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Owner Insights",
       "short_name": "Insights",
       "description": "Manage orders, bills, and private kitchen feedback",
       "url": "/#insights",
-      "icons": [{ "src": "/assets/dineflow-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/assets/dineflow-cloche-192.png", "sizes": "192x192" }]
     }
   ]
 }

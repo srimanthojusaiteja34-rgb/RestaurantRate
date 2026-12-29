@@ -97,7 +97,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === "/favicon.ico") {
-    pathname = "/assets/dineflow-192.png";
+    pathname = "/assets/dineflow-cloche-192.png";
   }
 
   if (pathname === "/") pathname = "/index.html";
