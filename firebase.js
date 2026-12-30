@@ -247,10 +247,10 @@ export async function upsertRestaurant(id, name, isPublic = true, knownExisting 
   const ref = doc(db, "restaurants", id);
 
   const hasUpiUpdate = upiDetails && typeof upiDetails === "object";
-  const nextUpiId = hasUpiUpdate
+  const nextUpiId = (hasUpiUpdate && upiDetails.upiId !== undefined)
     ? sanitizeUpiId(upiDetails.upiId)
     : sanitizeUpiId(knownExisting?.upiId || "");
-  const nextUpiPayeeName = hasUpiUpdate
+  const nextUpiPayeeName = (hasUpiUpdate && upiDetails.upiPayeeName !== undefined)
     ? sanitizeUpiPayeeName(upiDetails.upiPayeeName)
     : sanitizeUpiPayeeName(knownExisting?.upiPayeeName || "");
 

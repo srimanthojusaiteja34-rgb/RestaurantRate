@@ -6336,6 +6336,106 @@ code {
   background: var(--surface-elevated);
 }
 
+/* Owner Pin Restaurant Location Panel (inside #view-map) */
+.owner-map-panel {
+  margin-bottom: 14px;
+  border-color: rgba(255, 181, 71, 0.28);
+  background:
+    radial-gradient(ellipse 90% 180px at 0% 0%, rgba(255, 181, 71, 0.08), transparent 70%),
+    var(--surface);
+}
+
+.owner-map-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.owner-map-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.owner-map-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.owner-map-sub a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.owner-map-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.owner-map-controls > .field {
+  min-width: 190px;
+  flex: 1 1 190px;
+}
+
+.owner-map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.owner-map-actions .btn.is-picking {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(255, 181, 71, 0.12);
+}
+
+.owner-pick-bar {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 181, 71, 0.35);
+  background: rgba(255, 181, 71, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.nearby-map-canvas.is-pick-mode {
+  cursor: crosshair;
+}
+
+@media (max-width: 680px) {
+  .owner-map-actions {
+    width: 100%;
+  }
+  .owner-map-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .owner-pick-bar .btn-row {
+    width: 100%;
+  }
+  .owner-pick-bar .btn-row .btn {
+    flex: 1 1 0;
+  }
+}
+
 /* Photo Reviews Upload & Public Gallery */
 .photo-upload-btn {
   display: inline-flex;

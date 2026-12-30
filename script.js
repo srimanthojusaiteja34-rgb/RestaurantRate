@@ -115,6 +115,10 @@ import {
   let gmapInfoWindow = null;
   let gmapLoaded = false;
   let gmapErrorMsg = "";
+  let ownerMapSelectedRestId = "";
+  let ownerMapPickMode = false;
+  let draftPickedLocation = null; // { lat, lng }
+  let ownerDraftMarker = null;
   const RECENT_SEARCHES_KEY = "dineflow_recentSearches_v1";
   const THEME_KEY = "dineflow_theme_v1";
   let ownerOrders = [];
@@ -8250,6 +8254,17 @@ import {
       });
       gmapInstance._dfMarkerLib = { AdvancedMarkerElement, PinElement };
       gmapInfoWindow = new (await importLibrary("maps")).InfoWindow();
+      gmapInstance.addListener("click", ev => {
+        if (!ownerMapPickMode || !ev?.latLng) return;
+        const lat = Number(ev.latLng.lat().toFixed(6));
+        const lng = Number(ev.latLng.lng().toFixed(6));
+        draftPickedLocation = { lat, lng };
+        updateOwnerDraftMarker(gmapInstance, draftPickedLocation);
+        const status = document.getElementById("ownerPickPinStatus");
+        if (status) status.textContent = `Pinned: ${lat.toFixed(6)}, ${lng.toFixed(6)} — tap Save Pin to confirm.`;
+        const saveBtn = document.getElementById("ownerSavePickedPinBtn");
+        if (saveBtn) saveBtn.disabled = false;
+      });
       gmapLoaded = true;
       showMapError("");
       return gmapInstance;
@@ -8259,7 +8274,175 @@ import {
     }
   }
 
+  function getOwnedCloudRestaurants() {
+    if (!currentUser) return [];
+    return Object.values(cloudRestaurants).filter(r => r && r.id && r.ownerId === currentUser.uid);
+  }
+
+  function getSelectedOwnerMapRestaurant() {
+    const owned = getOwnedCloudRestaurants();
+    if (!owned.length) return null;
+    if (ownerMapSelectedRestId) {
+      const found = owned.find(r => r.id === ownerMapSelectedRestId);
+      if (found) return found;
+    }
+    const active = getActiveRestaurant();
+    if (active) {
+      const activeOwned = owned.find(r => r.id === active.id);
+      if (activeOwned) {
+        ownerMapSelectedRestId = activeOwned.id;
+        return activeOwned;
+      }
+    }
+    ownerMapSelectedRestId = owned[0].id;
+    return owned[0];
+  }
+
+  function renderOwnerMapLocationPanel() {
+    const panel = document.getElementById("ownerMapLocationPanel");
+    if (!panel) return;
+    const owned = getOwnedCloudRestaurants();
+    if (!owned.length) {
+      panel.hidden = true;
+      if (ownerMapPickMode) setOwnerPickMode(false);
+      return;
+    }
+    panel.hidden = false;
+    const selected = getSelectedOwnerMapRestaurant();
+    const selEl = document.getElementById("ownerMapRestSelect");
+    const selWrap = document.getElementById("ownerMapRestSelectWrap");
+    if (selEl) {
+      const nextSig = owned.map(r => `${r.id}:${r.name}`).join("|");
+      if (selEl.dataset.sig !== nextSig) {
+        selEl.innerHTML = owned.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name || r.id)}</option>`).join("");
+        selEl.dataset.sig = nextSig;
+      }
+      if (selected && selEl.value !== selected.id) selEl.value = selected.id;
+    }
+    if (selWrap) selWrap.hidden = owned.length <= 1;
+
+    const badge = document.getElementById("ownerMapVisBadge");
+    if (badge && selected) {
+      const isPub = selected.isPublic !== false;
+      badge.hidden = false;
+      badge.textContent = isPub ? "Public" : "Private";
+      badge.classList.toggle("is-public", isPub);
+    }
+
+    const coordsEl = document.getElementById("ownerMapSavedCoords");
+    if (coordsEl && selected) {
+      const loc = selected.location;
+      if (loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng))) {
+        const lat = Number(loc.lat);
+        const lng = Number(loc.lng);
+        const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
+        const visNote = selected.isPublic === false
+          ? " · Currently Private (only you see this pin — switch to Public in Edit Details for customers)."
+          : " · Visible to customers on the map.";
+        coordsEl.innerHTML = `Saved: <strong>${lat.toFixed(6)}, ${lng.toFixed(6)}</strong> · <a href="${escapeHtml(mapLink)}" target="_blank" rel="noopener noreferrer">Open in Maps</a>${visNote}`;
+      } else {
+        coordsEl.textContent = `Not pinned yet for "${selected.name}". Stand at your restaurant and tap Pin My Current GPS & Save, or tap Pick on Map.`;
+      }
+    }
+
+    const pickBtn = document.getElementById("ownerPickOnMapBtn");
+    const pickBar = document.getElementById("ownerPickPinBar");
+    const canvas = document.getElementById("nearbyMapCanvas");
+    if (pickBtn) {
+      pickBtn.classList.toggle("is-picking", ownerMapPickMode);
+      pickBtn.textContent = ownerMapPickMode ? "Picking on Map..." : "Pick on Map";
+    }
+    if (pickBar) pickBar.hidden = !ownerMapPickMode;
+    if (canvas) canvas.classList.toggle("is-pick-mode", ownerMapPickMode);
+  }
+
+  function clearOwnerDraftMarker() {
+    if (ownerDraftMarker) {
+      try { ownerDraftMarker.map = null; } catch (_) {}
+      ownerDraftMarker = null;
+    }
+  }
+
+  function updateOwnerDraftMarker(map, pos) {
+    if (!map || !pos || !map._dfMarkerLib) return;
+    const { AdvancedMarkerElement, PinElement } = map._dfMarkerLib;
+    if (!AdvancedMarkerElement || !PinElement) return;
+    clearOwnerDraftMarker();
+    const pin = new PinElement({
+      background: "#38C98A",
+      borderColor: "#062116",
+      glyphColor: "#062116",
+      glyphText: "NEW"
+    });
+    ownerDraftMarker = new AdvancedMarkerElement({
+      map,
+      position: { lat: Number(pos.lat), lng: Number(pos.lng) },
+      title: "New restaurant pin (tap Save Pin)",
+      content: pin.element
+    });
+  }
+
+  function setOwnerPickMode(enabled) {
+    ownerMapPickMode = Boolean(enabled);
+    if (!ownerMapPickMode) {
+      draftPickedLocation = null;
+      clearOwnerDraftMarker();
+      const saveBtn = document.getElementById("ownerSavePickedPinBtn");
+      if (saveBtn) saveBtn.disabled = true;
+      const status = document.getElementById("ownerPickPinStatus");
+      if (status) status.textContent = "Tap anywhere on the map below to place your restaurant pin.";
+    } else if (mapViewMode !== "map") {
+      mapViewMode = "map";
+    }
+    renderOwnerMapLocationPanel();
+  }
+
+  async function saveOwnerRestaurantLocation(restId, lat, lng) {
+    const cloudRest = cloudRestaurants[restId];
+    if (!cloudRest || !currentUser || cloudRest.ownerId !== currentUser.uid) {
+      showToast("Sign in as the owner of this restaurant to save its map location.", "error");
+      return false;
+    }
+    const cleanLat = Number(Number(lat).toFixed(6));
+    const cleanLng = Number(Number(lng).toFixed(6));
+    if (!Number.isFinite(cleanLat) || Math.abs(cleanLat) > 90 || !Number.isFinite(cleanLng) || Math.abs(cleanLng) > 180) {
+      showToast("Invalid GPS coordinates.", "error");
+      return false;
+    }
+
+    const location = { lat: cleanLat, lng: cleanLng };
+    const saved = await upsertRestaurant(
+      restId,
+      cloudRest.name || state.restaurants[restId]?.name || restId,
+      cloudRest.isPublic !== false,
+      cloudRest,
+      {
+        upiId: cloudRest.upiId || "",
+        upiPayeeName: cloudRest.upiPayeeName || "",
+        location
+      }
+    );
+    if (saved) cloudRestaurants[restId] = saved;
+    if (state.restaurants[restId]) {
+      state.restaurants[restId].location = location;
+    }
+    const pubIdx = publicRestaurantsList.findIndex(r => r.id === restId);
+    if (pubIdx >= 0) {
+      publicRestaurantsList[pubIdx] = { ...publicRestaurantsList[pubIdx], location };
+    }
+    saveState();
+    setOwnerPickMode(false);
+    await renderMapView();
+    if (gmapInstance) {
+      gmapInstance.setCenter(location);
+      gmapInstance.setZoom(16);
+    }
+    showToast(`Saved "${cloudRest.name}" location (${cleanLat.toFixed(6)}, ${cleanLng.toFixed(6)})!`, "success");
+    return true;
+  }
+
   async function renderMapView() {
+    renderOwnerMapLocationPanel();
     const { rests } = getDiscoveryEnrichedData();
     const radiusKm = Number(document.getElementById("mapRadiusSelect")?.value || 0);
     const canvasWrap = document.getElementById("mapCanvasWrap");
@@ -8298,18 +8481,38 @@ import {
 
     const { AdvancedMarkerElement, PinElement } = map._dfMarkerLib || {};
     if (!AdvancedMarkerElement || !PinElement) return;
-    const withCoords = items.filter(r => r.location && Number.isFinite(Number(r.location.lat)) && Number.isFinite(Number(r.location.lng)));
+
+    // Include owner's selected restaurant on the map even if it is Private so owners can verify their pin.
+    const selectedOwned = getSelectedOwnerMapRestaurant();
+    const markerItems = [...items];
+    if (
+      selectedOwned &&
+      selectedOwned.location &&
+      Number.isFinite(Number(selectedOwned.location.lat)) &&
+      Number.isFinite(Number(selectedOwned.location.lng)) &&
+      !markerItems.some(r => r.id === selectedOwned.id)
+    ) {
+      markerItems.push({
+        ...selectedOwned,
+        avgRating: null,
+        distKm: userLocation ? haversineKm(userLocation.lat, userLocation.lng, Number(selectedOwned.location.lat), Number(selectedOwned.location.lng)) : null,
+        _ownerPrivatePreview: true
+      });
+    }
+
+    const withCoords = markerItems.filter(r => r.location && Number.isFinite(Number(r.location.lat)) && Number.isFinite(Number(r.location.lng)));
     const { LatLngBounds } = await window.google.maps.importLibrary("core");
     const bounds = new LatLngBounds();
 
     withCoords.forEach(r => {
       const pos = { lat: Number(r.location.lat), lng: Number(r.location.lng) };
       bounds.extend(pos);
+      const isMine = Boolean(selectedOwned && r.id === selectedOwned.id);
       const pin = new PinElement({
-        background: "#FFB547",
-        borderColor: "#120D04",
-        glyphColor: "#120D04",
-        glyphText: r.avgRating !== null ? r.avgRating.toFixed(1) : "DF"
+        background: isMine ? "#38C98A" : "#FFB547",
+        borderColor: isMine ? "#062116" : "#120D04",
+        glyphColor: isMine ? "#062116" : "#120D04",
+        glyphText: r._ownerPrivatePreview ? "MY" : (r.avgRating !== null ? r.avgRating.toFixed(1) : (isMine ? "MY" : "DF"))
       });
       const marker = new AdvancedMarkerElement({
         map,
@@ -8322,10 +8525,16 @@ import {
         const wrap = document.createElement("div");
         wrap.style.color = "#0F172A";
         wrap.style.fontFamily = "system-ui, sans-serif";
-        wrap.style.maxWidth = "220px";
+        wrap.style.maxWidth = "230px";
+        const metaLine = [
+          r._ownerPrivatePreview ? "Private (only you)" : "",
+          r.cuisine,
+          r.avgRating !== null ? `★ ${r.avgRating.toFixed(1)}` : (r._ownerPrivatePreview ? "" : "New"),
+          r.distKm !== null ? `${r.distKm.toFixed(1)} km` : ""
+        ].filter(Boolean).join(" · ");
         wrap.innerHTML = `
           <strong style="font-size:14px;">${escapeHtml(r.name)}</strong>
-          <div style="font-size:12px;color:#475569;margin:3px 0;">${escapeHtml([r.cuisine, r.avgRating !== null ? `★ ${r.avgRating.toFixed(1)}` : "New", r.distKm !== null ? `${r.distKm.toFixed(1)} km` : ""].filter(Boolean).join(" · "))}</div>
+          <div style="font-size:12px;color:#475569;margin:3px 0;">${escapeHtml(metaLine)}</div>
           <div style="display:flex;gap:8px;margin-top:6px;">
             <a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" style="color:#B45309;font-size:12px;font-weight:700;">Directions</a>
             <button type="button" data-map-open="${escapeHtml(r.id)}" style="background:#120D04;color:#FFB547;border:none;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600;cursor:pointer;">Open Menu</button>
@@ -8340,14 +8549,23 @@ import {
       gmapMarkers.push(marker);
     });
 
-    if (userLocation) {
+    if (ownerMapPickMode && draftPickedLocation) {
+      updateOwnerDraftMarker(map, draftPickedLocation);
+    }
+
+    if (ownerMapPickMode) {
+      // Keep owner's current map framing steady while picking a pin.
+    } else if (userLocation) {
       map.setCenter({ lat: userLocation.lat, lng: userLocation.lng });
       map.setZoom(12);
     } else if (withCoords.length > 1) {
       map.fitBounds(bounds, 48);
     } else if (withCoords.length === 1) {
       map.setCenter({ lat: Number(withCoords[0].location.lat), lng: Number(withCoords[0].location.lng) });
-      map.setZoom(14);
+      map.setZoom(15);
+    } else if (selectedOwned?.location && Number.isFinite(Number(selectedOwned.location.lat)) && Number.isFinite(Number(selectedOwned.location.lng))) {
+      map.setCenter({ lat: Number(selectedOwned.location.lat), lng: Number(selectedOwned.location.lng) });
+      map.setZoom(15);
     }
   }
 
@@ -8396,6 +8614,38 @@ import {
         showToast("Location permission denied. Pick a city manually instead.", "info");
       },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
+  }
+
+  function requestExactDeviceGps(onDone, onError) {
+    if (!navigator.geolocation) {
+      const msg = "GPS is not supported on this device. Use Pick on Map or enter coordinates manually.";
+      showToast(msg, "info");
+      if (onError) onError(msg);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const coords = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          accuracy: Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null
+        };
+        if (onDone) onDone(coords);
+      },
+      err => {
+        let msg = "Could not get GPS location. Try Pick on Map instead.";
+        if (err && err.code === 1) {
+          msg = "Location permission denied. Allow Location in Android Settings or use Pick on Map.";
+        } else if (err && err.code === 2) {
+          msg = "GPS signal unavailable. Turn on device Location/GPS or use Pick on Map.";
+        } else if (err && err.code === 3) {
+          msg = "GPS timed out. Move near a window/open area and try again, or use Pick on Map.";
+        }
+        showToast(msg, "info");
+        if (onError) onError(msg);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   }
 
@@ -8472,6 +8722,87 @@ import {
     document.getElementById("mapViewToggle")?.addEventListener("click", () => { mapViewMode = "map"; renderMapView(); });
     document.getElementById("listViewToggle")?.addEventListener("click", () => { mapViewMode = "list"; renderMapView(); });
 
+    // Owner restaurant location pinning controls inside #view-map
+    document.getElementById("ownerMapRestSelect")?.addEventListener("change", e => {
+      ownerMapSelectedRestId = e.target.value;
+      setOwnerPickMode(false);
+      renderMapView();
+    });
+    document.getElementById("ownerPinCurrentGpsBtn")?.addEventListener("click", () => {
+      const target = getSelectedOwnerMapRestaurant();
+      if (!target) {
+        showToast("Sign in as a restaurant owner first.", "info");
+        return;
+      }
+      const btn = document.getElementById("ownerPinCurrentGpsBtn");
+      const origText = btn ? btn.textContent : "";
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Getting GPS…";
+      }
+      requestExactDeviceGps(
+        async coords => {
+          try {
+            if (btn) btn.textContent = "Saving…";
+            await saveOwnerRestaurantLocation(target.id, coords.lat, coords.lng);
+          } catch (err) {
+            showToast(err?.message || "Could not save restaurant location.", "error");
+          } finally {
+            if (btn) {
+              btn.disabled = false;
+              btn.textContent = origText || "Pin My Current GPS & Save";
+            }
+          }
+        },
+        () => {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText || "Pin My Current GPS & Save";
+          }
+        }
+      );
+    });
+    document.getElementById("ownerPickOnMapBtn")?.addEventListener("click", async () => {
+      if (!getSelectedOwnerMapRestaurant()) {
+        showToast("Sign in as a restaurant owner first.", "info");
+        return;
+      }
+      const nextMode = !ownerMapPickMode;
+      setOwnerPickMode(nextMode);
+      if (nextMode) {
+        await renderMapView();
+        const selected = getSelectedOwnerMapRestaurant();
+        if (gmapInstance && selected?.location && Number.isFinite(Number(selected.location.lat)) && Number.isFinite(Number(selected.location.lng))) {
+          gmapInstance.setCenter({ lat: Number(selected.location.lat), lng: Number(selected.location.lng) });
+          gmapInstance.setZoom(16);
+        }
+        showToast("Tap anywhere on the map to drop your restaurant pin.", "info");
+      }
+    });
+    document.getElementById("ownerSavePickedPinBtn")?.addEventListener("click", async () => {
+      const target = getSelectedOwnerMapRestaurant();
+      if (!target || !draftPickedLocation) {
+        showToast("Tap on the map first to place your pin.", "info");
+        return;
+      }
+      const btn = document.getElementById("ownerSavePickedPinBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
+      try {
+        await saveOwnerRestaurantLocation(target.id, draftPickedLocation.lat, draftPickedLocation.lng);
+      } catch (err) {
+        showToast(err?.message || "Could not save pinned location.", "error");
+      } finally {
+        if (btn) { btn.disabled = !draftPickedLocation; btn.textContent = "Save Pin"; }
+      }
+    });
+    document.getElementById("ownerCancelPickPinBtn")?.addEventListener("click", () => {
+      setOwnerPickMode(false);
+    });
+    document.getElementById("ownerMapEditRestBtn")?.addEventListener("click", () => {
+      const target = getSelectedOwnerMapRestaurant();
+      if (target) openEditRestaurantModal(target.id);
+    });
+
     // Review multi-photo upload
     document.getElementById("reviewPhotosInput")?.addEventListener("change", async e => {
       const files = Array.from(e.target.files || []);
@@ -8541,10 +8872,19 @@ import {
       }
     });
     document.getElementById("useRestGpsBtn")?.addEventListener("click", () => {
-      requestBrowserGps(loc => {
-        document.getElementById("editRestLat").value = String(loc.lat);
-        document.getElementById("editRestLng").value = String(loc.lng);
-      });
+      const btn = document.getElementById("useRestGpsBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "Getting GPS…"; }
+      requestExactDeviceGps(
+        loc => {
+          document.getElementById("editRestLat").value = String(loc.lat);
+          document.getElementById("editRestLng").value = String(loc.lng);
+          showToast(`GPS captured (${loc.lat.toFixed(6)}, ${loc.lng.toFixed(6)}). Tap Save Changes!`, "success");
+          if (btn) { btn.disabled = false; btn.textContent = "Use Current GPS"; }
+        },
+        () => {
+          if (btn) { btn.disabled = false; btn.textContent = "Use Current GPS"; }
+        }
+      );
     });
 
     // Report Modal handlers

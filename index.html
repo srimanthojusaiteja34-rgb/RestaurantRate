@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=38" as="style">
-  <link rel="stylesheet" href="/style.css?v=38">
+  <link rel="preload" href="/style.css?v=39" as="style">
+  <link rel="stylesheet" href="/style.css?v=39">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -1122,6 +1122,35 @@
         <p class="map-location-status" id="mapLocationStatus">Showing all public restaurants with coordinates. Allow GPS or select a city to sort by distance.</p>
       </article>
 
+      <div id="ownerMapLocationPanel" class="panel owner-map-panel" hidden>
+        <div class="owner-map-head">
+          <div>
+            <p class="page-eyebrow" style="margin-bottom:4px;">Owner Location Setup</p>
+            <strong class="owner-map-title">Add My Restaurant Location on Map</strong>
+            <p class="owner-map-sub" id="ownerMapSavedCoords">Not pinned yet. Stand at your restaurant and tap Pin My Current GPS &amp; Save, or tap Pick on Map.</p>
+          </div>
+          <span class="approval-status-pill" id="ownerMapVisBadge" hidden>Private</span>
+        </div>
+        <div class="owner-map-controls">
+          <label class="field" id="ownerMapRestSelectWrap">
+            <span>Restaurant</span>
+            <select id="ownerMapRestSelect"></select>
+          </label>
+          <div class="owner-map-actions">
+            <button type="button" class="btn btn-primary" id="ownerPinCurrentGpsBtn">Pin My Current GPS &amp; Save</button>
+            <button type="button" class="btn btn-secondary" id="ownerPickOnMapBtn">Pick on Map</button>
+            <button type="button" class="btn btn-ghost" id="ownerMapEditRestBtn">Edit Details</button>
+          </div>
+        </div>
+        <div id="ownerPickPinBar" class="owner-pick-bar" hidden>
+          <span id="ownerPickPinStatus">Tap anywhere on the map below to place your restaurant pin.</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm btn-primary" id="ownerSavePickedPinBtn" disabled>Save Pin</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="ownerCancelPickPinBtn">Cancel</button>
+          </div>
+        </div>
+      </div>
+
       <div id="mapErrorBanner" class="map-error-banner" role="alert" hidden></div>
 
       <div id="mapCanvasWrap" class="panel map-canvas-panel">
@@ -2084,6 +2113,6 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=39"></script>
+  <script type="module" src="/script.js?v=40"></script>
 </body>
 </html>
