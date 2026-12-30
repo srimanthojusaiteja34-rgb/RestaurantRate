@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "distribution/**"
+      - "app-version.json"
       - ".github/workflows/publish-release.yml"
   workflow_dispatch:
 
@@ -20,17 +21,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify APK exists
+      - name: Verify APK exists & read version
+        id: ver
         run: |
           test -f distribution/DineFlow.apk
+          VER=$(node -e "console.log(require('./app-version.json').apkVersionName)")
+          echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
           ls -lh distribution/
 
-      - name: Create or update "DineFlow Android App" release
+      - name: Create or update DineFlow Android App release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          TAG="v2.1.0"
-          TITLE="DineFlow Android App"
+          TITLE="DineFlow Android App (${TAG})"
           ASSETS=("distribution/DineFlow.apk" "distribution/SHA256SUMS.txt")
           if [ -f distribution/DineFlow-APK-QR.png ]; then
             ASSETS+=("distribution/DineFlow-APK-QR.png")

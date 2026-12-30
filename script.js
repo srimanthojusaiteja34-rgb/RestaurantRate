@@ -1159,7 +1159,8 @@ import {
     "reportModal",
     "navDrawer",
     "nutritionModal",
-    "nutritionEditModal"
+    "nutritionEditModal",
+    "appUpdateModal"
   ];
   let openModalStack = [];
   let navSuppressPush = false;
@@ -1236,6 +1237,7 @@ import {
       case "navDrawer": closeNavDrawer(closeOpts); break;
       case "nutritionModal": closeNutritionModal(closeOpts); break;
       case "nutritionEditModal": closeNutritionEditModal(closeOpts); break;
+      case "appUpdateModal": closeAppUpdateModal(closeOpts); break;
       default: break;
     }
   }
@@ -7363,7 +7365,13 @@ import {
               if (!newWorker) return;
               newWorker.addEventListener("statechange", () => {
                 if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-                  newWorker.postMessage({ type: "SKIP_WAITING" });
+                  openAppUpdateModal({
+                    kind: "web",
+                    key: `sw:${Date.now()}`,
+                    versionLabel: "New Update",
+                    releaseNotes: "A fresh version of DineFlow was just downloaded in the background. Tap Refresh & Update to apply it immediately.",
+                    forceUpdate: false
+                  });
                 }
               });
             });
@@ -9458,6 +9466,317 @@ import {
 
   /* =========================== INIT =========================== */
 
+  /* =========================== IN-APP UPDATE SYSTEM =========================== */
+
+  const CURRENT_WEB_VERSION = "42";
+  const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
+  let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
+  let activeUpdateIsForced = false;
+  let waitingPermissionResume = false;
+  let lastVersionCheckMs = 0;
+
+  function parseSemverTuple(v) {
+    return String(v || "0.0.0")
+      .replace(/^v/i, "")
+      .split(".")
+      .map(n => {
+        const num = parseInt(n, 10);
+        return Number.isFinite(num) ? num : 0;
+      });
+  }
+
+  function compareSemver(a, b) {
+    const pa = parseSemverTuple(a);
+    const pb = parseSemverTuple(b);
+    for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+      const da = pa[i] || 0;
+      const db = pb[i] || 0;
+      if (da < db) return -1;
+      if (da > db) return 1;
+    }
+    return 0;
+  }
+
+  function getInstalledApkInfo() {
+    if (window.DineFlowUpdater && typeof window.DineFlowUpdater.getInstalledVersionCode === "function") {
+      try {
+        return {
+          isApk: true,
+          hasNativeUpdater: true,
+          versionCode: Number(window.DineFlowUpdater.getInstalledVersionCode()) || 0,
+          versionName: String(window.DineFlowUpdater.getInstalledVersionName() || "0.0.0")
+        };
+      } catch (_) {}
+    }
+    const ua = navigator.userAgent || "";
+    const m = ua.match(/DineFlowAndroid\/(\d+\.\d+\.\d+)/i);
+    if (m) {
+      return {
+        isApk: true,
+        hasNativeUpdater: false,
+        versionCode: 0,
+        versionName: m[1]
+      };
+    }
+    return { isApk: false, hasNativeUpdater: false, versionCode: 0, versionName: "" };
+  }
+
+  function refreshDrawerVersionLabel() {
+    const label = document.getElementById("drawerVersionLabel");
+    if (!label) return;
+    const apk = getInstalledApkInfo();
+    label.textContent = apk.isApk
+      ? `App v${apk.versionName} · Web v${CURRENT_WEB_VERSION}`
+      : `Web v${CURRENT_WEB_VERSION}`;
+  }
+
+  function setUpdateProgressUi(percent, status, message) {
+    const wrap = document.getElementById("updateProgressWrap");
+    const fill = document.getElementById("updateProgressFill");
+    const text = document.getElementById("updateProgressText");
+    const btn = document.getElementById("appUpdateNowBtn");
+    if (wrap) wrap.hidden = false;
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, Number(percent) || 0))}%`;
+    if (text && message) text.textContent = message;
+
+    if (btn) {
+      if (status === "downloading" || status === "busy") {
+        btn.disabled = true;
+        btn.textContent = `Downloading ${Math.round(Number(percent) || 0)}%…`;
+      } else if (status === "permission_required") {
+        btn.disabled = false;
+        btn.textContent = "Allow Install Permission";
+        waitingPermissionResume = true;
+      } else if (status === "ready") {
+        btn.disabled = false;
+        btn.textContent = "Open Installer Again";
+      } else if (status === "error") {
+        btn.disabled = false;
+        btn.textContent = "Retry Update";
+      }
+    }
+  }
+
+  function openAppUpdateModal(info) {
+    const modal = document.getElementById("appUpdateModal");
+    if (!modal || !info) return;
+    pendingUpdateInfo = info;
+    activeUpdateIsForced = Boolean(info.forceUpdate);
+
+    const eyebrow = document.getElementById("appUpdateEyebrow");
+    const title = document.getElementById("appUpdateTitle");
+    const pill = document.getElementById("appUpdateVersionPill");
+    const notes = document.getElementById("appUpdateNotes");
+    const safeNote = document.getElementById("appUpdateSafeNote");
+    const laterBtn = document.getElementById("appUpdateLaterBtn");
+    const nowBtn = document.getElementById("appUpdateNowBtn");
+    const progWrap = document.getElementById("updateProgressWrap");
+
+    if (eyebrow) eyebrow.textContent = activeUpdateIsForced ? "Required Update" : "Update Available";
+    if (title) title.textContent = info.kind === "apk" ? "Update DineFlow App" : "New Version Ready";
+    if (pill) pill.textContent = info.versionLabel || "New";
+    if (notes) notes.textContent = info.releaseNotes || "A newer version of DineFlow is available with improvements and fixes.";
+    if (safeNote) {
+      safeNote.textContent = info.kind === "apk"
+        ? "Updates directly in place — do NOT uninstall DineFlow. Your login and saved data stay safe."
+        : "Reloads instantly with the latest features — no uninstall or reinstall needed.";
+    }
+    if (laterBtn) laterBtn.hidden = activeUpdateIsForced;
+    if (progWrap) progWrap.hidden = true;
+    if (nowBtn) {
+      nowBtn.disabled = false;
+      nowBtn.textContent = info.kind === "apk" ? "Update Now" : "Refresh & Update";
+    }
+
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    syncBodyModalLock();
+    pushModalHistory("appUpdateModal");
+  }
+
+  function closeAppUpdateModal(opts = null) {
+    if (activeUpdateIsForced && !(opts && opts.allowForceClose)) return;
+    const modal = document.getElementById("appUpdateModal");
+    if (!modal) return;
+    modal.hidden = true;
+    modal.setAttribute("aria-hidden", "true");
+    syncBodyModalLock();
+    popModalHistoryIfTop("appUpdateModal", opts);
+  }
+
+  function startApkInAppUpdate(apkUrl, fallbackMirrorUrl) {
+    const targetUrl = apkUrl || fallbackMirrorUrl;
+    if (!targetUrl) {
+      showToast("Update download link unavailable right now.", "error");
+      return;
+    }
+    if (window.DineFlowUpdater && typeof window.DineFlowUpdater.downloadAndInstallUpdate === "function") {
+      try {
+        if (!window.DineFlowUpdater.canRequestPackageInstalls()) {
+          setUpdateProgressUi(0, "permission_required", "Tap Allow Install Permission, enable DineFlow, then return here to install.");
+          window.DineFlowUpdater.openInstallPermissionSettings();
+          return;
+        }
+        setUpdateProgressUi(2, "downloading", "Connecting to update server…");
+        window.DineFlowUpdater.downloadAndInstallUpdate(targetUrl);
+      } catch (err) {
+        setUpdateProgressUi(0, "error", err?.message || "Could not start in-app update.");
+      }
+      return;
+    }
+    // Older v2.1.0 APK without native DineFlowUpdater bridge: download directly via release link
+    setUpdateProgressUi(100, "ready", "Download started — open DineFlow.apk and tap Update (do NOT uninstall).");
+    window.location.href = targetUrl;
+  }
+
+  async function applyWebUpdateNow() {
+    const nowBtn = document.getElementById("appUpdateNowBtn");
+    if (nowBtn) { nowBtn.disabled = true; nowBtn.textContent = "Updating…"; }
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update().catch(() => {});
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: "SKIP_WAITING" });
+          }
+        }
+      }
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+    } catch (_) {}
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("updated", String(Date.now()));
+    window.location.replace(nextUrl.toString());
+  }
+
+  async function checkForAppUpdates(manual = false) {
+    const now = Date.now();
+    if (!manual && now - lastVersionCheckMs < 60000) return;
+    lastVersionCheckMs = now;
+    if (manual) showToast("Checking for updates…", "info");
+
+    try {
+      const res = await fetch(`/api/app-version?t=${now}`, { cache: "no-store" });
+      if (!res.ok) {
+        if (manual) showToast("Could not check for updates right now.", "info");
+        return;
+      }
+      const data = await res.json();
+      const apk = getInstalledApkInfo();
+      const latestApkCode = Number(data.apkVersionCode) || 0;
+      const latestApkName = String(data.apkVersionName || "");
+      const latestWeb = String(data.webVersion || "");
+      const force = Boolean(data.forceUpdate || (apk.isApk && apk.versionCode > 0 && data.minSupportedVersionCode && apk.versionCode < Number(data.minSupportedVersionCode)));
+
+      let dismissedId = "";
+      try { dismissedId = sessionStorage.getItem(UPDATE_DISMISS_KEY) || ""; } catch (_) {}
+
+      const needsApkUpdate = apk.isApk && (
+        (apk.versionCode > 0 && latestApkCode > apk.versionCode) ||
+        (latestApkName && compareSemver(apk.versionName, latestApkName) < 0)
+      );
+      if (needsApkUpdate) {
+        const updateKey = `apk:${latestApkName}:${latestApkCode}`;
+        if (!manual && !force && dismissedId === updateKey) return;
+        openAppUpdateModal({
+          kind: "apk",
+          key: updateKey,
+          versionLabel: `v${latestApkName}`,
+          versionCode: latestApkCode,
+          apkUrl: data.apkUrl,
+          mirrorUrl: data.apkMirrorUrl,
+          releaseNotes: data.releaseNotes,
+          forceUpdate: force
+        });
+        return;
+      }
+
+      const needsWebUpdate = latestWeb && latestWeb !== CURRENT_WEB_VERSION;
+      if (needsWebUpdate) {
+        const updateKey = `web:${latestWeb}`;
+        if (!manual && !force && dismissedId === updateKey) return;
+        openAppUpdateModal({
+          kind: "web",
+          key: updateKey,
+          versionLabel: `Web v${latestWeb}`,
+          releaseNotes: data.releaseNotes,
+          forceUpdate: force
+        });
+        return;
+      }
+
+      if (manual) {
+        const curLabel = apk.isApk ? `DineFlow v${apk.versionName} (Web v${CURRENT_WEB_VERSION})` : `DineFlow Web v${CURRENT_WEB_VERSION}`;
+        showToast(`You're up to date! (${curLabel})`, "success");
+      }
+    } catch (_) {
+      if (manual) showToast("Offline — could not check for updates.", "info");
+    }
+  }
+
+  function initInAppUpdater() {
+    refreshDrawerVersionLabel();
+
+    window.__dfUpdateProgress = (percent, status, message) => {
+      setUpdateProgressUi(percent, status, message);
+    };
+    window.__dfTriggerInAppApkUpdate = url => {
+      const apk = getInstalledApkInfo();
+      openAppUpdateModal({
+        kind: "apk",
+        key: `manual-apk:${Date.now()}`,
+        versionLabel: apk.isApk ? `Update from v${apk.versionName}` : "Latest APK",
+        apkUrl: url,
+        mirrorUrl: url,
+        releaseNotes: "Ready to download and install directly inside DineFlow without uninstalling.",
+        forceUpdate: false
+      });
+      startApkInAppUpdate(url, url);
+    };
+    window.__dfOnNativeResume = () => {
+      if (waitingPermissionResume && window.DineFlowUpdater?.canRequestPackageInstalls?.() && pendingUpdateInfo?.kind === "apk") {
+        waitingPermissionResume = false;
+        startApkInAppUpdate(pendingUpdateInfo.apkUrl, pendingUpdateInfo.mirrorUrl);
+      } else {
+        checkForAppUpdates(false);
+      }
+    };
+
+    document.getElementById("drawerCheckUpdateBtn")?.addEventListener("click", () => {
+      closeNavDrawer();
+      checkForAppUpdates(true);
+    });
+    document.getElementById("appUpdateLaterBtn")?.addEventListener("click", () => {
+      if (pendingUpdateInfo?.key) {
+        try { sessionStorage.setItem(UPDATE_DISMISS_KEY, pendingUpdateInfo.key); } catch (_) {}
+      }
+      closeAppUpdateModal();
+    });
+    document.getElementById("appUpdateNowBtn")?.addEventListener("click", () => {
+      if (!pendingUpdateInfo) return;
+      if (pendingUpdateInfo.kind === "apk") {
+        startApkInAppUpdate(pendingUpdateInfo.apkUrl, pendingUpdateInfo.mirrorUrl);
+      } else {
+        applyWebUpdateNow();
+      }
+    });
+    document.getElementById("appUpdateModal")?.addEventListener("click", e => {
+      if (e.target.id === "appUpdateModal" && !activeUpdateIsForced) {
+        closeAppUpdateModal();
+      }
+    });
+
+    // Check automatically after launch, on tab resume, and every 30 min
+    setTimeout(() => checkForAppUpdates(false), 2500);
+    setInterval(() => checkForAppUpdates(false), 30 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkForAppUpdates(false);
+    });
+  }
+
   function init() {
     window.addEventListener("error", evt => {
       if (evt && evt.error) {
@@ -9500,6 +9819,7 @@ import {
     loadNotifPrefs();
     bindEvents();
     initV32Features();
+    initInAppUpdater();
     renderAuthButton();
     renderCloudStrip();
     renderHeaderAndBadges();

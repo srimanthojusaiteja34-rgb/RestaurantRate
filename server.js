@@ -634,6 +634,23 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === "/api/app-version" && reqMethod === "GET") {
+    const versionFile = path.join(ROOT, "app-version.json");
+    fs.readFile(versionFile, "utf8", (err, raw) => {
+      if (err) {
+        sendJson(res, 500, { error: "Version info unavailable." });
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        sendJson(res, 200, parsed);
+      } catch (_) {
+        sendJson(res, 500, { error: "Invalid version metadata." });
+      }
+    });
+    return;
+  }
+
   if (pathname === "/api/nutrition/status" && reqMethod === "GET") {
     sendJson(res, 200, getNutritionProviderStatus());
     return;

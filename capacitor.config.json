@@ -23,7 +23,7 @@
     "allowMixedContent": false,
     "captureInput": false,
     "webContentsDebuggingEnabled": false,
-    "appendUserAgent": "DineFlowAndroid/2.1.0"
+    "appendUserAgent": "DineFlowAndroid/2.2.0"
   },
   "plugins": {
     "SplashScreen": {
