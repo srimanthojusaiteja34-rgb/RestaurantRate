@@ -64,6 +64,10 @@
 html {
   color-scheme: dark;
   background: var(--bg);
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -78,6 +82,9 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: clip;
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   padding-bottom: calc(92px + env(safe-area-inset-bottom));
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -7405,3 +7412,49 @@ code {
   margin-top: 6px;
 }
 
+/* ================================================================
+   v38: Global Zoom Lock — Fixed Scale Across All Devices
+   Preserves scrolling, swiping, clicking, and mobile responsiveness.
+   ================================================================ */
+
+button,
+a,
+input,
+select,
+textarea,
+label,
+summary,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+/* Prevent accidental double-tap zoom on media/cards while allowing scroll & swipe */
+img,
+svg,
+canvas,
+.food-card,
+.panel,
+.modal-sheet,
+.hero-banner,
+.nav-drawer-panel {
+  touch-action: pan-x pan-y;
+}
+
+/* Prevent mobile browsers (iOS Safari / WebView) from auto-zooming on input focus */
+@media (max-width: 899px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .nut-ing-row {
+    grid-template-columns: minmax(0, 1.4fr) 68px 64px 32px;
+  }
+
+  .nut-ing-row input,
+  .nut-ing-row select {
+    padding: 6px 6px;
+    font-size: 16px;
+  }
+}

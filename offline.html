@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0B0D10">
   <title>Offline — DineFlow</title>
   <link rel="icon" type="image/png" href="/assets/dineflow-cloche-192.png">
@@ -17,6 +17,12 @@
       --accent-ink: #120D04;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      touch-action: pan-x pan-y;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+      overflow-x: clip;
+    }
     body {
       min-height: 100vh;
       min-height: 100dvh;
@@ -105,6 +111,23 @@
     });
     window.addEventListener("online", function () {
       window.location.href = "/";
+    });
+    document.addEventListener("touchstart", function (e) {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener("touchmove", function (e) {
+      if ((e.touches && e.touches.length > 1) || (e.scale && e.scale !== 1)) e.preventDefault();
+    }, { passive: false });
+    ["gesturestart", "gesturechange", "gestureend"].forEach(function (evt) {
+      document.addEventListener(evt, function (e) { e.preventDefault(); }, { passive: false });
+    });
+    document.addEventListener("wheel", function (e) {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && (["+", "-", "=", "_", "0"].includes(e.key) || ["Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Digit0", "Numpad0"].includes(e.code))) {
+        e.preventDefault();
+      }
     });
   </script>
 </body>

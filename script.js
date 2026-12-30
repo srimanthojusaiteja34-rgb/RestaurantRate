@@ -8927,5 +8927,62 @@ import {
     initPwa();
   }
 
+  function initZoomLock() {
+    if (window.__dfZoomLockBound) return;
+    window.__dfZoomLockBound = true;
+
+    // 1. Block two-finger pinch-to-zoom (Android Chrome, WebView, iOS Safari)
+    document.addEventListener("touchstart", e => {
+      if (e.touches && e.touches.length > 1) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    document.addEventListener("touchmove", e => {
+      if ((e.touches && e.touches.length > 1) || (typeof e.scale === "number" && e.scale !== 1)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    // 2. Block iOS/WebKit gesture zoom events
+    ["gesturestart", "gesturechange", "gestureend"].forEach(evt => {
+      document.addEventListener(evt, e => {
+        e.preventDefault();
+      }, { passive: false });
+    });
+
+    // 3. Block double-tap zoom on non-interactive surfaces (buttons/inputs use touch-action: manipulation so rapid taps like + qty still work)
+    let lastTouchEndMs = 0;
+    document.addEventListener("touchend", e => {
+      const now = Date.now();
+      const target = e.target;
+      const isInteractive = target && typeof target.closest === "function" && target.closest(
+        'button, a, input, select, textarea, label, summary, [role="button"], [data-view], [data-open-nutrition], [data-quick-rate], .inline-star-btn'
+      );
+      if (now - lastTouchEndMs <= 300 && !isInteractive && (!e.touches || e.touches.length === 0)) {
+        e.preventDefault();
+      }
+      lastTouchEndMs = now;
+    }, { passive: false });
+
+    // 4. Block Ctrl/Cmd + mouse wheel or trackpad pinch zoom
+    document.addEventListener("wheel", e => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    // 5. Block manual Ctrl/Cmd + (+ / - / = / 0) keyboard zoom
+    document.addEventListener("keydown", e => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const zoomKeys = ["+", "-", "=", "_", "0"];
+      const zoomCodes = ["Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Digit0", "Numpad0"];
+      if (zoomKeys.includes(e.key) || zoomCodes.includes(e.code)) {
+        e.preventDefault();
+      }
+    });
+  }
+
+  initZoomLock();
   init();
 })();
