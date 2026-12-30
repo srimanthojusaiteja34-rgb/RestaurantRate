@@ -3471,16 +3471,22 @@ import {
   }
 
   function buildUpiUri({ upiId, payeeName, amount, note }) {
-    const params = new URLSearchParams();
-    params.set("pa", upiId);
-    params.set("pn", payeeName || "DineFlow");
+    const cleanPa = String(upiId || "").trim();
+    const cleanPn = String(payeeName || "DineFlow").replace(/[^a-zA-Z0-9 .,'&-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 50) || "DineFlow";
+    const parts = [
+      `pa=${encodeURIComponent(cleanPa)}`,
+      `pn=${encodeURIComponent(cleanPn)}`
+    ];
     const num = Number(amount);
     if (Number.isFinite(num) && num > 0) {
-      params.set("am", (Math.round(num * 100) / 100).toFixed(2).replace(/\.00$/, ""));
+      parts.push(`am=${(Math.round(num * 100) / 100).toFixed(2)}`);
     }
-    params.set("cu", "INR");
-    if (note) params.set("tn", String(note).replace(/[\r\n]+/g, " ").trim().slice(0, 50));
-    return `upi://pay?${params.toString()}`;
+    parts.push("cu=INR");
+    if (note) {
+      const cleanNote = String(note).replace(/[^a-zA-Z0-9 .,'&-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 45);
+      if (cleanNote) parts.push(`tn=${encodeURIComponent(cleanNote)}`);
+    }
+    return `upi://pay?${parts.join("&")}`;
   }
 
   function renderUpiQrInto(container, uri, size = 184, correctLevel = null) {
@@ -5537,6 +5543,42 @@ import {
       if (e.target.id === "payModal") closePayModal();
     });
     document.getElementById("payAmountInput").addEventListener("input", renderPayModalQr);
+    document.getElementById("downloadPayQrBtn")?.addEventListener("click", () => {
+      const box = document.getElementById("payUpiQrBox");
+      if (!box) return;
+      const srcCanvas = box.querySelector("canvas");
+      const srcImg = box.querySelector("img");
+      const exportFromDrawable = (drawable, w, h) => {
+        const pad = 28;
+        const out = document.createElement("canvas");
+        out.width = w + pad * 2;
+        out.height = h + pad * 2;
+        const ctx = out.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.drawImage(drawable, pad, pad, w, h);
+        const a = document.createElement("a");
+        a.href = out.toDataURL("image/png");
+        a.download = "DineFlow-UPI-QR.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast("QR image saved! Open GPay/PhonePe/Paytm → Scan from Gallery.", "success");
+      };
+      if (srcCanvas && srcCanvas.width > 0) {
+        exportFromDrawable(srcCanvas, srcCanvas.width, srcCanvas.height);
+      } else if (srcImg && srcImg.src) {
+        const a = document.createElement("a");
+        a.href = srcImg.src;
+        a.download = "DineFlow-UPI-QR.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast("QR image saved! Open GPay/PhonePe/Paytm → Scan from Gallery.", "success");
+      } else {
+        showToast("QR code is still loading. Try Copy UPI ID instead.", "info");
+      }
+    });
     document.getElementById("copyUpiIdBtn").addEventListener("click", async () => {
       const upi = getActiveUpiDetails();
       if (!upi.upiId) return;
@@ -9585,7 +9627,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "44";
+  const CURRENT_WEB_VERSION = "45";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

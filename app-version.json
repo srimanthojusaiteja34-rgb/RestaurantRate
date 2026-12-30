@@ -1,11 +1,11 @@
 {
-  "webVersion": "44",
+  "webVersion": "45",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Hid the Direct Bank UPI Payment banner from the customer home screen (owner-only now). Customers can still pay via Pay Bill / Orders when ready.",
+  "releaseNotes": "Improved UPI payment URI formatting (%20 & 2-decimal amount), added Save QR Image button for gallery scanning, and added clear guidance when personal UPI IDs decline direct app links.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-30"
