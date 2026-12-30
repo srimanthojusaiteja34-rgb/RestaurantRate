@@ -1,0 +1,58 @@
+name: Publish DineFlow Android Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "distribution/**"
+      - ".github/workflows/publish-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    name: Create/Update GitHub Release with APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify APK exists
+        run: |
+          test -f distribution/DineFlow.apk
+          ls -lh distribution/
+
+      - name: Create or update "DineFlow Android App" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v2.1.0"
+          TITLE="DineFlow Android App"
+          ASSETS=("distribution/DineFlow.apk" "distribution/SHA256SUMS.txt")
+          if [ -f distribution/DineFlow-APK-QR.png ]; then
+            ASSETS+=("distribution/DineFlow-APK-QR.png")
+          fi
+          if [ -f distribution/DineFlow-APK-QR-Card.png ]; then
+            ASSETS+=("distribution/DineFlow-APK-QR-Card.png")
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $TAG..."
+            gh release edit "$TAG" \
+              --title "$TITLE" \
+              --notes-file distribution/RELEASE_NOTES.md \
+              --latest
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            echo "Creating release $TAG..."
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --target main \
+              --title "$TITLE" \
+              --notes-file distribution/RELEASE_NOTES.md \
+              --latest
+          fi
+
+          gh release view "$TAG" --json name,tagName,url,assets
