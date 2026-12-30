@@ -24,6 +24,9 @@ import {
   createOrder,
   updateOrderStatus,
   markOrderPayment,
+  isValidUtrFormat,
+  claimOrderUpiPayment,
+  rejectOrderUpiClaim,
   deleteOrderDoc,
   subscribeOwnerOrders,
   subscribeCustomerOrders,
@@ -1357,7 +1360,9 @@ import {
 
   function updateOrderBadges() {
     const ownerMode = isCurrentUserOwner();
-    const pendingCount = ownerMode ? ownerOrders.filter(o => o.status === "pending").length : 0;
+    const pendingCount = ownerMode
+      ? ownerOrders.filter(o => o.status === "pending" || isOrderClaimed(o)).length
+      : 0;
     ["desktopOrdersBadge", "mobileOrdersBadge", "drawerOrdersBadge"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -3510,8 +3515,33 @@ import {
     }
   }
 
+  let payTargetOrderId = null;
+
   function isOrderPaid(order) {
     return Boolean(order && order.paymentStatus === "paid");
+  }
+
+  function isOrderClaimed(order) {
+    return Boolean(order && order.paymentStatus === "claimed");
+  }
+
+  function normalizePaymentStatus(order) {
+    if (isOrderPaid(order)) return "paid";
+    if (isOrderClaimed(order)) return "claimed";
+    return "unpaid";
+  }
+
+  function maskUpiRef(ref) {
+    const clean = String(ref || "").replace(/\s+/g, "").trim();
+    if (!clean) return "";
+    if (clean.length <= 4) return clean;
+    return `••••${clean.slice(-4)}`;
+  }
+
+  function formatUtrDisplay(ref) {
+    const clean = String(ref || "").replace(/[^0-9]/g, "").slice(0, 12);
+    if (!clean) return "";
+    return clean.replace(/(\d{4})(?=\d)/g, "$1 ");
   }
 
   function formatPaymentMethodLabel(method) {
@@ -3524,26 +3554,40 @@ import {
     if (isOrderPaid(order)) {
       return `✓ Payment Done · ${formatPaymentMethodLabel(order.paymentMethod)}`;
     }
+    if (isOrderClaimed(order)) {
+      return "UPI Claimed";
+    }
     return "Payment Pending";
   }
 
-  function getSuggestedPayAmount() {
+  function computeOrderDisplayTotal(order) {
     const rest = getActiveRestaurant();
     const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
-    const activeUnpaid = customerOrders.filter(o => o.status !== "cancelled" && !isOrderPaid(o));
+    const items = Array.isArray(order?.items) ? order.items : [];
+    const total = items.reduce((s, it) => {
+      const dish = foodMap.get(it.dishId);
+      const unit = dish ? (Number(dish.price) || 0) : (Number(it.price) || 0);
+      return s + unit * (Number(it.qty) || 1);
+    }, 0);
+    return Math.round(total * 100) / 100;
+  }
+
+  function getPayableCustomerOrders() {
+    return customerOrders.filter(o => o.status !== "cancelled" && normalizePaymentStatus(o) === "unpaid");
+  }
+
+  function getSuggestedPayAmount(targetOrderId = null) {
+    if (targetOrderId) {
+      const target = customerOrders.find(o => o.id === targetOrderId);
+      if (target) return computeOrderDisplayTotal(target);
+    }
+    const activeUnpaid = getPayableCustomerOrders();
     if (activeUnpaid.length > 0) {
-      return activeUnpaid.reduce((sum, o) => {
-        const items = Array.isArray(o.items) ? o.items : [];
-        return sum + items.reduce((s, it) => {
-          const dish = foodMap.get(it.dishId);
-          const unit = dish ? (Number(dish.price) || 0) : (Number(it.price) || 0);
-          return s + unit * (Number(it.qty) || 1);
-        }, 0);
-      }, 0);
+      return Math.round(activeUnpaid.reduce((sum, o) => sum + computeOrderDisplayTotal(o), 0) * 100) / 100;
     }
     const cartItems = getCartItems();
     if (cartItems.length > 0) {
-      return cartItems.reduce((s, it) => s + it.price * it.qty, 0);
+      return Math.round(cartItems.reduce((s, it) => s + it.price * it.qty, 0) * 100) / 100;
     }
     return 0;
   }
@@ -3594,7 +3638,8 @@ import {
     const rawAmount = document.getElementById("payAmountInput").value;
     const rawNum = Number(rawAmount);
     const amount = Number.isFinite(rawNum) && rawNum > 0 ? Math.min(1000000, rawNum) : 0;
-    const tbl = qrTableParam || state.reviewerPrefs?.table || "";
+    const targetOrder = payTargetOrderId ? customerOrders.find(o => o.id === payTargetOrderId) : null;
+    const tbl = targetOrder?.table || qrTableParam || state.reviewerPrefs?.table || "";
     const note = tbl ? `${upi.restName} Table ${tbl}` : `${upi.restName} Bill`;
     const uri = buildUpiUri({
       upiId: upi.upiId,
@@ -3610,12 +3655,115 @@ import {
       : "Open UPI App (GPay / PhonePe / Paytm)";
   }
 
-  function openPayModal(presetAmount = null) {
+  function renderPayUtrSection() {
+    const section = document.getElementById("payUtrClaimSection");
+    const form = document.getElementById("payUtrForm");
+    const selectField = document.getElementById("payOrderSelectField");
+    const selectEl = document.getElementById("payOrderSelect");
+    const summaryEl = document.getElementById("payUtrTargetSummary");
+    const noteEl = document.getElementById("payUtrNoOrdersNote");
+    if (!section || !form || !selectField || !selectEl || !summaryEl || !noteEl) return;
+
+    const payable = getPayableCustomerOrders();
+    if (!currentUser) {
+      form.hidden = true;
+      noteEl.hidden = false;
+      noteEl.textContent = "Sign in with Google and place a table order to link your 12-digit UPI UTR receipt directly to your order.";
+      payTargetOrderId = null;
+      return;
+    }
+
+    if (!payable.length) {
+      form.hidden = true;
+      noteEl.hidden = false;
+      const hasClaimed = customerOrders.some(o => o.status !== "cancelled" && isOrderClaimed(o));
+      const hasPaid = customerOrders.some(o => isOrderPaid(o));
+      noteEl.textContent = hasClaimed
+        ? "Your UTR claim is already submitted! The restaurant will confirm Payment Done shortly — check My Orders for live status."
+        : hasPaid
+          ? "All your active table orders are already marked Payment Done."
+          : "Place a table order first, or show your UPI payment receipt to staff at the counter.";
+      payTargetOrderId = null;
+      return;
+    }
+
+    if (!payTargetOrderId || !payable.some(o => o.id === payTargetOrderId)) {
+      payTargetOrderId = payable[0].id;
+    }
+
+    form.hidden = false;
+    noteEl.hidden = true;
+
+    if (payable.length > 1) {
+      selectField.hidden = false;
+      selectEl.innerHTML = payable.map(o => {
+        const amt = computeOrderDisplayTotal(o);
+        const shortId = String(o.id || "").slice(-5).toUpperCase();
+        return `<option value="${escapeHtml(o.id)}"${o.id === payTargetOrderId ? " selected" : ""}>Table ${escapeHtml(o.table)} · #${escapeHtml(shortId)} · ₹${amt}</option>`;
+      }).join("");
+    } else {
+      selectField.hidden = true;
+      selectEl.innerHTML = "";
+    }
+
+    const activeOrder = payable.find(o => o.id === payTargetOrderId) || payable[0];
+    const activeAmt = computeOrderDisplayTotal(activeOrder);
+    const shortId = String(activeOrder.id || "").slice(-5).toUpperCase();
+    summaryEl.textContent = `Linking UTR to Table ${activeOrder.table} · Order #${shortId} · ₹${activeAmt}`;
+  }
+
+  async function handlePayUtrSubmit(e) {
+    e.preventDefault();
+    if (!currentUser) {
+      showToast("Please sign in with Google to submit your UPI payment reference.", "error");
+      return;
+    }
+    const payable = getPayableCustomerOrders();
+    const selectEl = document.getElementById("payOrderSelect");
+    const targetId = (selectEl && !document.getElementById("payOrderSelectField").hidden && selectEl.value)
+      ? selectEl.value
+      : (payTargetOrderId || payable[0]?.id || "");
+    if (!targetId) {
+      showToast("No unpaid active order found to link this UTR.", "info");
+      return;
+    }
+    const utrInput = document.getElementById("payUtrInput");
+    const cleanUtr = String(utrInput?.value || "").replace(/\D+/g, "").slice(0, 12);
+    if (!isValidUtrFormat(cleanUtr)) {
+      showToast("Please enter the exact 12-digit numeric UTR / UPI Ref No.", "error");
+      if (utrInput) utrInput.focus();
+      return;
+    }
+    const submitBtn = document.getElementById("submitUtrClaimBtn");
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Submitting UTR...";
+    try {
+      await claimOrderUpiPayment(targetId, cleanUtr);
+      if (utrInput) utrInput.value = "";
+      closePayModal({ skipHistoryPop: true });
+      showToast(
+        `UTR ••••${cleanUtr.slice(-4)} sent! Waiting for owner to confirm Paid via UPI.`,
+        "success",
+        "My Orders",
+        () => openMyOrdersModal()
+      );
+      openMyOrdersModal();
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || "Could not submit UTR — check the order is still unpaid and active.", "error");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "I've Paid · Submit UTR";
+    }
+  }
+
+  function openPayModal(presetAmount = null, targetOrderId = null) {
     const rest = getActiveRestaurant();
     if (rest.isEmpty) {
       showToast("Please scan a restaurant QR code first.", "info");
       return;
     }
+    payTargetOrderId = targetOrderId || null;
     const upi = getActiveUpiDetails();
     document.getElementById("payModalRestName").textContent = upi.restName;
 
@@ -3628,8 +3776,11 @@ import {
       missingWrap.hidden = true;
       document.getElementById("payUpiIdText").textContent = upi.upiId;
       document.getElementById("payPayeeNameText").textContent = `Payee: ${upi.payeeName}`;
-      const amt = presetAmount !== null ? Number(presetAmount) : getSuggestedPayAmount();
+      renderPayUtrSection();
+      const amt = presetAmount !== null ? Number(presetAmount) : getSuggestedPayAmount(payTargetOrderId);
       document.getElementById("payAmountInput").value = amt > 0 ? String(Math.round(amt * 100) / 100) : "";
+      const utrInput = document.getElementById("payUtrInput");
+      if (utrInput) utrInput.value = "";
       renderPayModalQr();
     } else {
       configuredWrap.hidden = true;
@@ -3645,6 +3796,7 @@ import {
   }
 
   function closePayModal(opts) {
+    payTargetOrderId = null;
     const modal = document.getElementById("payModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
@@ -3785,7 +3937,6 @@ import {
     const countMismatch = Boolean(
       order?.hasSubItems
       && Number.isFinite(Number(order.itemCount))
-      && lines.length > 0
       && lines.length !== Number(order.itemCount)
     );
     return {
@@ -3824,15 +3975,31 @@ import {
     statusPill.textContent = orderStatusLabel(order.status);
 
     const paid = isOrderPaid(order);
+    const claimed = isOrderClaimed(order);
+    const payStatus = normalizePaymentStatus(order);
     const payMethodLabel = formatPaymentMethodLabel(order.paymentMethod);
     const payBadge = document.getElementById("billPaymentBadge");
     if (payBadge) {
-      if (order.status === "cancelled" && !paid) {
+      if (order.status === "cancelled" && !paid && !claimed) {
         payBadge.hidden = true;
       } else {
         payBadge.hidden = false;
-        payBadge.className = `pay-status-pill ${paid ? "is-paid" : "is-unpaid"}`;
+        payBadge.className = `pay-status-pill is-${payStatus}`;
         payBadge.textContent = formatPaymentBadgeText(order);
+      }
+    }
+    const payMeta = document.getElementById("billPaymentMeta");
+    if (payMeta) {
+      if (paid && order.upiRef) {
+        const paidTime = order.paidAt ? ` · ${formatBillDateTime(order.paidAt)}` : "";
+        payMeta.hidden = false;
+        payMeta.textContent = `Verified ${payMethodLabel} · UTR ${formatUtrDisplay(order.upiRef)}${paidTime}`;
+      } else if (claimed && order.upiRef) {
+        payMeta.hidden = false;
+        payMeta.textContent = `UPI Claimed · UTR ${formatUtrDisplay(order.upiRef)} (awaiting owner check)`;
+      } else {
+        payMeta.hidden = true;
+        payMeta.textContent = "";
       }
     }
     const paidStamp = document.getElementById("billPaidStamp");
@@ -3856,7 +4023,8 @@ import {
         paidControls.hidden = !paid;
         if (paid && paidText) {
           const paidTime = order.paidAt ? ` · ${formatBillDateTime(order.paidAt)}` : "";
-          paidText.textContent = `✓ Payment Done via ${payMethodLabel}${paidTime}`;
+          const refPart = order.upiRef ? ` · UTR ${formatUtrDisplay(order.upiRef)}` : "";
+          paidText.textContent = `✓ Payment Done via ${payMethodLabel}${refPart}${paidTime}`;
         }
       }
     }
@@ -3994,9 +4162,12 @@ import {
       .map(l => `• ${l.qty}× ${l.name} — ${l.amount !== null ? `₹${l.amount}` : "?"}`)
       .join("\n");
     const paid = isOrderPaid(order);
+    const claimed = isOrderClaimed(order);
     const payLine = paid
-      ? `\nPayment: PAID (${formatPaymentMethodLabel(order.paymentMethod)})`
-      : `\nPayment: Pending`;
+      ? `\nPayment: PAID (${formatPaymentMethodLabel(order.paymentMethod)}${order.upiRef ? ` · UTR ${maskUpiRef(order.upiRef)}` : ""})`
+      : claimed
+        ? `\nPayment: UPI Claimed${order.upiRef ? ` (UTR ${maskUpiRef(order.upiRef)}, awaiting check)` : ""}`
+        : `\nPayment: Pending`;
     const upiLine = !paid && upi.upiId ? `\nPay via UPI: ${upi.upiId}` : "";
     const shareText = `${upi.restName} — Bill #${shortBillNo}${order.table ? ` (Table ${order.table})` : ""}\n${linesText}\nTotal: ₹${bill.verifiedTotal}${bill.hasUnverified ? "+" : ""}${payLine}${upiLine}\nRate your food: ${ratingUrl}`;
 
@@ -4020,13 +4191,14 @@ import {
     const el = document.getElementById("myOrdersList");
     const payRow = document.getElementById("myOrdersPayRow");
     if (!el) return;
+    const upi = getActiveUpiDetails();
     if (payRow) {
-      const upi = getActiveUpiDetails();
+      const payable = getPayableCustomerOrders();
       const suggested = getSuggestedPayAmount();
-      if (upi.upiId && customerOrders.some(o => o.status !== "cancelled" && !isOrderPaid(o))) {
+      if (upi.upiId && payable.length > 0) {
         payRow.hidden = false;
         document.getElementById("myOrdersPayLabel").textContent = suggested > 0 ? `Pay ₹${Math.round(suggested * 100) / 100} via UPI` : "Pay Bill via UPI";
-        document.getElementById("myOrdersPaySub").textContent = `${upi.payeeName} · ${upi.upiId}`;
+        document.getElementById("myOrdersPaySub").textContent = `${upi.payeeName} · ${upi.upiId} · Submit UTR after paying`;
       } else {
         payRow.hidden = true;
       }
@@ -4059,9 +4231,22 @@ import {
         return s + unit * (Number(it.qty) || 1);
       }, 0);
       const paid = isOrderPaid(o);
-      const payBadgeHtml = o.status === "cancelled" && !paid
+      const claimed = isOrderClaimed(o);
+      const payStatus = normalizePaymentStatus(o);
+      const payBadgeHtml = o.status === "cancelled" && !paid && !claimed
         ? ""
-        : `<span class="pay-status-pill ${paid ? "is-paid" : "is-unpaid"}">${escapeHtml(formatPaymentBadgeText(o))}</span>`;
+        : `<span class="pay-status-pill is-${payStatus}">${escapeHtml(formatPaymentBadgeText(o))}</span>`;
+      let paymentStrip = "";
+      if (claimed) {
+        paymentStrip = `<div class="utr-verify-strip is-customer"><span class="utr-verify-note">UPI claim sent${o.upiRef ? ` · UTR <strong>${escapeHtml(maskUpiRef(o.upiRef))}</strong>` : ""} · Waiting for restaurant to confirm Payment Done.</span></div>`;
+      } else if (paid) {
+        const paidTime = o.paidAt ? ` · ${escapeHtml(formatBillDateTime(o.paidAt))}` : "";
+        const refPart = o.upiRef ? ` · UTR ${escapeHtml(maskUpiRef(o.upiRef))}` : "";
+        paymentStrip = `<div class="utr-paid-strip">✓ Payment Done via ${escapeHtml(formatPaymentMethodLabel(o.paymentMethod))}${refPart}${paidTime}</div>`;
+      }
+      const canClaim = o.status !== "cancelled" && payStatus === "unpaid" && Boolean(upi.upiId);
+      const canCancel = o.status === "pending" && payStatus === "unpaid";
+      const footerActions = `${canClaim ? `<button type="button" class="btn btn-sm btn-primary" data-claim-upi-order="${escapeHtml(o.id)}">Pay &amp; Submit UTR</button>` : ""}${canCancel ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}`;
       return `
         <article class="order-card is-${escapeHtml(o.status || "pending")}">
           <div class="order-card-head">
@@ -4075,11 +4260,12 @@ import {
             </div>
           </div>
           <ul class="order-items-ul">${renderedItems}</ul>
+          ${paymentStrip}
           ${hasUnverified ? `<div class="order-note-box">Some items are no longer on the current menu — confirm total with staff.</div>` : ""}
           ${o.note ? `<div class="order-note-box">Note: ${escapeHtml(o.note)}</div>` : ""}
           <div class="order-card-foot">
             <span class="order-card-total">Total: ₹${computedTotal}</span>
-            ${o.status === "pending" && !paid ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}
+            <div class="order-card-actions">${footerActions}</div>
           </div>
         </article>`;
     }).join("");
@@ -4092,14 +4278,24 @@ import {
 
     const rest = getActiveRestaurant();
     const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
-    const activeOrders = ownerOrders.filter(o => o.status === "pending" || o.status === "preparing" || o.status === "ready");
+    const activeOrders = ownerOrders.filter(
+      o => o.status === "pending" || o.status === "preparing" || o.status === "ready" || isOrderClaimed(o)
+    );
     if (activeCountEl) activeCountEl.textContent = String(activeOrders.length);
+
+    const utrCounts = new Map();
+    ownerOrders.forEach(o => {
+      const ref = String(o.upiRef || "").trim();
+      if (ref && (isOrderClaimed(o) || isOrderPaid(o))) {
+        utrCounts.set(ref, (utrCounts.get(ref) || 0) + 1);
+      }
+    });
 
     let list = [...ownerOrders];
     if (orderFilter === "active") {
       list = activeOrders;
     } else if (orderFilter === "done") {
-      list = list.filter(o => o.status === "served" || o.status === "cancelled");
+      list = list.filter(o => (o.status === "served" || o.status === "cancelled") && !isOrderClaimed(o));
     } else if (orderFilter === "unpaid") {
       list = list.filter(o => o.status !== "cancelled" && !isOrderPaid(o));
     } else if (orderFilter === "paid") {
@@ -4135,12 +4331,38 @@ import {
         return `<li><span><strong>${qty}×</strong> ${escapeHtml(it.name)} <em style="color:var(--warn);font-size:11px;">(unverified — check price)</em></span><span>?</span></li>`;
       }).join("");
       const paid = isOrderPaid(o);
-      const payBadgeHtml = o.status === "cancelled" && !paid
+      const claimed = isOrderClaimed(o);
+      const payStatus = normalizePaymentStatus(o);
+      const payBadgeHtml = o.status === "cancelled" && !paid && !claimed
         ? ""
-        : `<span class="pay-status-pill ${paid ? "is-paid" : "is-unpaid"}">${escapeHtml(formatPaymentBadgeText(o))}</span>`;
+        : `<span class="pay-status-pill is-${payStatus}">${escapeHtml(formatPaymentBadgeText(o))}</span>`;
+      let paymentBlock = "";
+      if (claimed) {
+        const rawRef = String(o.upiRef || "").trim();
+        const refFormatted = formatUtrDisplay(rawRef);
+        const isDuplicateUtr = Boolean(rawRef && (utrCounts.get(rawRef) || 0) > 1);
+        const canConfirm = o.status !== "cancelled";
+        paymentBlock = `
+          <div class="utr-verify-strip">
+            <div class="utr-verify-meta">
+              <span><strong>Verify UPI Payment</strong> — check bank app / SMS</span>
+              ${refFormatted ? `<code class="utr-ref-code">UTR ${escapeHtml(refFormatted)}</code>` : ""}
+            </div>
+            ${isDuplicateUtr ? `<div class="utr-dup-warning">Duplicate UTR detected — this reference already appears on another order. Check bank statement before confirming.</div>` : ""}
+            <div class="utr-verify-actions">
+              ${canConfirm ? `<button type="button" class="btn btn-sm btn-paid-confirm" data-mark-pay="${escapeHtml(o.id)}" data-pay-method="upi">Confirm Paid (UPI)</button>` : ""}
+              ${rawRef ? `<button type="button" class="btn btn-sm btn-secondary" data-copy-utr="${escapeHtml(rawRef)}">Copy UTR</button>` : ""}
+              <button type="button" class="btn-danger-ghost" data-reject-claim="${escapeHtml(o.id)}">Not Received</button>
+            </div>
+          </div>`;
+      } else if (paid) {
+        const refText = o.upiRef ? ` · UTR ${escapeHtml(formatUtrDisplay(o.upiRef))}` : "";
+        const timeText = o.paidAt ? ` · ${escapeHtml(formatBillDateTime(o.paidAt))}` : "";
+        paymentBlock = `<div class="utr-paid-strip">✓ Verified Payment Done via ${escapeHtml(formatPaymentMethodLabel(o.paymentMethod))}${refText}${timeText}</div>`;
+      }
       const customerLabel = o.customerName ? ` · ${escapeHtml(o.customerName)}` : "";
       let actions = `<button type="button" class="btn btn-sm btn-secondary" data-view-bill="${escapeHtml(o.id)}">Bill</button>`;
-      if (o.status !== "cancelled" && !paid) {
+      if (o.status !== "cancelled" && !paid && !claimed) {
         actions += `
           <button type="button" class="btn btn-sm btn-pay-done" data-mark-pay="${escapeHtml(o.id)}" data-pay-method="upi">✓ Paid UPI</button>
           <button type="button" class="btn btn-sm btn-pay-done" data-mark-pay="${escapeHtml(o.id)}" data-pay-method="cash">✓ Paid Cash</button>`;
@@ -4174,6 +4396,7 @@ import {
             </div>
           </div>
           <ul class="order-items-ul">${itemsHtml}</ul>
+          ${paymentBlock}
           ${hasUnverified ? `<div class="order-note-box">Unverified/removed dish detected — confirm item &amp; price before preparing.</div>` : ""}
           ${o.note ? `<div class="order-note-box">Note: ${escapeHtml(o.note)}</div>` : ""}
           <div class="order-card-foot">
@@ -5543,6 +5766,24 @@ import {
       if (e.target.id === "payModal") closePayModal();
     });
     document.getElementById("payAmountInput").addEventListener("input", renderPayModalQr);
+    document.getElementById("payUtrForm")?.addEventListener("submit", handlePayUtrSubmit);
+    const payOrderSelectEl = document.getElementById("payOrderSelect");
+    if (payOrderSelectEl) {
+      payOrderSelectEl.addEventListener("change", () => {
+        payTargetOrderId = payOrderSelectEl.value || null;
+        renderPayUtrSection();
+        const amt = getSuggestedPayAmount(payTargetOrderId);
+        document.getElementById("payAmountInput").value = amt > 0 ? String(Math.round(amt * 100) / 100) : "";
+        renderPayModalQr();
+      });
+    }
+    const payUtrInputEl = document.getElementById("payUtrInput");
+    if (payUtrInputEl) {
+      payUtrInputEl.addEventListener("input", () => {
+        const cleaned = payUtrInputEl.value.replace(/\D+/g, "").slice(0, 12);
+        if (payUtrInputEl.value !== cleaned) payUtrInputEl.value = cleaned;
+      });
+    }
     document.getElementById("downloadPayQrBtn")?.addEventListener("click", () => {
       const box = document.getElementById("payUpiQrBox");
       if (!box) return;
@@ -5714,6 +5955,41 @@ import {
           showToast("Could not mark payment done.", "error");
         } finally {
           markPayBtn.disabled = false;
+        }
+        return;
+      }
+      const claimUpiBtn = e.target.closest("[data-claim-upi-order]");
+      if (claimUpiBtn) {
+        const orderId = claimUpiBtn.dataset.claimUpiOrder;
+        closeMyOrdersModal({ skipHistoryPop: true });
+        openPayModal(null, orderId);
+        return;
+      }
+      const rejectClaimBtn = e.target.closest("[data-reject-claim]");
+      if (rejectClaimBtn) {
+        const oid = rejectClaimBtn.dataset.rejectClaim;
+        const found = ownerOrders.find(o => o.id === oid);
+        if (!found || !isCurrentUserOwner(found.restaurantId)) return;
+        rejectClaimBtn.disabled = true;
+        try {
+          await rejectOrderUpiClaim(oid);
+          showToast("UTR claim cleared — customer can resubmit.", "info");
+        } catch (err) {
+          console.error(err);
+          showToast("Could not clear UTR claim.", "error");
+        } finally {
+          rejectClaimBtn.disabled = false;
+        }
+        return;
+      }
+      const copyUtrBtn = e.target.closest("[data-copy-utr]");
+      if (copyUtrBtn) {
+        const ref = copyUtrBtn.dataset.copyUtr;
+        try {
+          await navigator.clipboard.writeText(ref);
+          showToast(`Copied UTR: ${formatUtrDisplay(ref)}`, "success");
+        } catch (_) {
+          showToast(`UTR: ${formatUtrDisplay(ref)}`, "info");
         }
         return;
       }
@@ -6853,13 +7129,43 @@ import {
     }
 
     // Customer's own orders for this restaurant (strictly scoped to customerId == currentUser.uid)
+    let custOrdersInitialized = false;
+    let knownPaidIds = new Set();
+    let knownClaimedIds = new Set();
     unsubCustomerOrders = subscribeCustomerOrders(
       restId,
       currentUser,
       list => {
+        if (custOrdersInitialized) {
+          list.forEach(o => {
+            if (isOrderPaid(o) && !knownPaidIds.has(o.id)) {
+              showToast(
+                `Payment confirmed (${formatPaymentMethodLabel(o.paymentMethod)}) for Table ${o.table}!`,
+                "success",
+                "View Order",
+                () => openMyOrdersModal()
+              );
+            } else if (normalizePaymentStatus(o) === "unpaid" && knownClaimedIds.has(o.id) && o.status !== "cancelled") {
+              showToast(
+                `Couldn't match your UPI UTR for Table ${o.table}. Please check & resubmit.`,
+                "error",
+                "Retry UTR",
+                () => openPayModal(null, o.id)
+              );
+            }
+          });
+        }
+        knownPaidIds = new Set(list.filter(o => isOrderPaid(o)).map(o => o.id));
+        knownClaimedIds = new Set(list.filter(o => isOrderClaimed(o)).map(o => o.id));
+        custOrdersInitialized = true;
         customerOrders = list;
         updateOrderBadges();
         if (!document.getElementById("myOrdersModal").hidden) renderMyOrdersList();
+        const payModalEl = document.getElementById("payModal");
+        const payConfigEl = document.getElementById("payConfiguredWrap");
+        if (payModalEl && !payModalEl.hidden && payConfigEl && !payConfigEl.hidden) {
+          renderPayUtrSection();
+        }
       },
       err => {
         console.warn("Customer orders listener warning:", err?.code || err);
@@ -6885,11 +7191,14 @@ import {
     if (isOwner) {
       let ordersInitialized = false;
       let knownPendingIds = new Set();
+      let knownClaimedKeys = new Set();
       unsubOwnerOrders = subscribeOwnerOrders(
         restId,
         currentUser,
         list => {
           const pendingNow = list.filter(o => o.status === "pending");
+          const claimedNow = list.filter(o => isOrderClaimed(o));
+          const claimedKeysNow = claimedNow.map(o => `${o.id}:${o.upiRef || ""}`);
           if (ordersInitialized) {
             const newOrders = pendingNow.filter(o =>
               !knownPendingIds.has(o.id)
@@ -6921,10 +7230,36 @@ import {
                 showToast(`New order from Table ${newOrder.table}!`, "success", "View Orders", () => switchView("orders"));
               }
             });
+
+            const newClaims = claimedNow.filter(o => {
+              const k = `${o.id}:${o.upiRef || ""}`;
+              return !knownClaimedKeys.has(k) && !hasSeenNotifKey("upiClaims", k);
+            });
+            newClaims.forEach(claimedOrder => {
+              const refText = claimedOrder.upiRef ? formatUtrDisplay(claimedOrder.upiRef) : "No UTR";
+              const totalAmt = computeOrderDisplayTotal(claimedOrder);
+              const pushed = pushNotification({
+                type: "order",
+                title: `UPI Payment Claimed · Table ${claimedOrder.table}`,
+                body: `UTR ${refText} · ₹${totalAmt} — verify & confirm Paid in 1 tap`,
+                view: "orders",
+                tag: `foodrate-upi-${claimedOrder.id}-${claimedOrder.upiRef || "ref"}`
+              });
+              if (pushed) {
+                showToast(
+                  `UPI payment claimed · Table ${claimedOrder.table} (${maskUpiRef(claimedOrder.upiRef)})`,
+                  "info",
+                  "Verify",
+                  () => switchView("orders")
+                );
+              }
+            });
           }
           const allOrderIds = pendingNow.map(o => o.id);
           knownPendingIds = new Set(allOrderIds);
+          knownClaimedKeys = new Set(claimedKeysNow);
           markSeenNotifKeys("orders", allOrderIds);
+          markSeenNotifKeys("upiClaims", claimedKeysNow);
           ordersInitialized = true;
           ownerOrders = list;
           updateOrderBadges();

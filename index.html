@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=42" as="style">
-  <link rel="stylesheet" href="/style.css?v=42">
+  <link rel="preload" href="/style.css?v=46" as="style">
+  <link rel="stylesheet" href="/style.css?v=46">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -653,7 +653,7 @@
               </div>
               <label class="field">
                 <span>Your UPI ID</span>
-                <input id="restaurantUpiId" type="text" maxlength="80" placeholder="e.g. yourname@okaxis or 9876543210@ybl">
+                <input id="restaurantUpiId" type="text" maxlength="80" placeholder="e.g. yourrestaurant@okaxis or spicegarden@ybl">
               </label>
               <label class="field">
                 <span>Payee / Bank Name</span>
@@ -1654,7 +1654,7 @@
           </div>
           <label class="field">
             <span>UPI ID (leave blank to hide Pay QR)</span>
-            <input id="editRestUpiId" type="text" maxlength="80" placeholder="e.g. yourname@okaxis or 9876543210@ybl">
+            <input id="editRestUpiId" type="text" maxlength="80" placeholder="e.g. yourrestaurant@okaxis or spicegarden@ybl">
           </label>
           <label class="field">
             <span>Payee / Bank Holder Name</span>
@@ -1793,6 +1793,27 @@
           <button type="button" class="btn btn-secondary btn-block" id="downloadPayQrBtn" style="margin-top:8px;">Save QR Image (Scan from Gallery)</button>
           <p class="upi-safe-note" style="margin-top:10px;color:#FFB547;">If a UPI app says <strong>“declined for security reasons”</strong>, personal UPI IDs block direct app links. Use <strong>Copy UPI ID</strong>, scan this QR from another phone, or tap <strong>Save QR Image</strong> → upload it in GPay / PhonePe / Paytm.</p>
           <p class="upi-safe-note" style="margin-top:6px;">Payments go straight to the restaurant's linked bank account via your UPI app. DineFlow never handles or stores bank/card details.</p>
+
+          <div class="utr-claim-card" id="payUtrClaimSection">
+            <div class="utr-claim-head">
+              <strong>Already paid via UPI?</strong>
+              <span class="utr-free-badge">1-Tap Owner Verify</span>
+            </div>
+            <p class="utr-claim-desc">Enter the 12-digit UTR / UPI Ref ID from your GPay, PhonePe, Paytm, or BHIM receipt. The restaurant confirms it and marks your order <strong>Paid via UPI</strong>.</p>
+            <form id="payUtrForm" class="utr-claim-form" hidden>
+              <label class="field" id="payOrderSelectField" hidden>
+                <span>Select Order</span>
+                <select id="payOrderSelect"></select>
+              </label>
+              <div class="utr-target-chip" id="payUtrTargetSummary"></div>
+              <label class="field">
+                <span>12-Digit UTR / Reference No. *</span>
+                <input id="payUtrInput" type="text" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" autocomplete="off" placeholder="e.g. 436512345678" required>
+              </label>
+              <button type="submit" class="btn btn-primary btn-block" id="submitUtrClaimBtn">I've Paid · Submit UTR</button>
+            </form>
+            <p class="utr-no-orders" id="payUtrNoOrdersNote" hidden></p>
+          </div>
         </div>
 
         <div id="payMissingWrap" hidden>
@@ -1827,6 +1848,7 @@
               <span class="order-status-pill is-pending" id="billStatusPill">Pending</span>
               <span class="pay-status-pill is-unpaid" id="billPaymentBadge">Payment Pending</span>
             </div>
+            <p class="bill-payment-meta" id="billPaymentMeta" hidden></p>
           </div>
 
           <p class="bill-paid-stamp" id="billPaidStamp" hidden>PAYMENT DONE</p>
@@ -2183,6 +2205,6 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=45"></script>
+  <script type="module" src="/script.js?v=46"></script>
 </body>
 </html>

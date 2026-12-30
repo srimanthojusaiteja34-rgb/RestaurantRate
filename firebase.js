@@ -297,7 +297,70 @@ export async function adminHideRestaurantFromPublic(id, knownExisting) {
   if (!user || !isPrimaryAdminUser(user)) {
     throw new Error("Only the verified platform admin can remove restaurants from Discover & Maps.");
   }
-  return updateRestaurantLocationDetails(id, knownExisting, { isPublic: false, removeLocation: true });
+  if (!id || !knownExisting) {
+    throw new Error("Restaurant not found.");
+  }
+  const restNeedsHide = knownExisting.isPublic === true;
+  try {
+    const [dishSnap, revSnap, nutSnap] = await Promise.all([
+      getDocs(query(
+        collection(db, "dishes"),
+        where("restaurantId", "==", id),
+        where("isPublic", "==", true)
+      )),
+      getDocs(query(
+        collection(db, "reviews"),
+        where("restaurantId", "==", id),
+        where("isPublic", "==", true)
+      )),
+      getDocs(query(
+        collection(db, "dishNutrition"),
+        where("restaurantId", "==", id),
+        where("isPublic", "==", true)
+      ))
+    ]);
+
+    const coreOps = (restNeedsHide ? 1 : 0) + dishSnap.size + revSnap.size;
+    if (coreOps > 500) {
+      throw new Error("This restaurant has too many public records (>500) to unpublish in one atomic step.");
+    }
+
+    if (coreOps > 0) {
+      const batch = writeBatch(db);
+      if (restNeedsHide) {
+        batch.update(doc(db, "restaurants", id), {
+          isPublic: false,
+          location: deleteField(),
+          updatedAt: serverTimestamp()
+        });
+      }
+      dishSnap.docs.forEach(d => {
+        batch.update(d.ref, { isPublic: false, updatedAt: serverTimestamp() });
+      });
+      revSnap.docs.forEach(d => {
+        batch.update(d.ref, { isPublic: false, isPublicGallery: false });
+      });
+      await batch.commit();
+    }
+
+    // Update dishNutrition in chunks <=4 per batch to stay well below Firestore's 20-document lookup limit per batch.
+    const nutOps = nutSnap.docs.map(d => b => b.update(d.ref, {
+      isPublic: false,
+      updatedAt: serverTimestamp()
+    }));
+    if (nutOps.length) {
+      try {
+        await commitInChunks(nutOps, 4);
+      } catch (chunkErr) {
+        const msg = chunkErr?.message ? ` (${chunkErr.message})` : "";
+        throw new Error(`Restaurant hidden, but some nutrition records remained public${msg}. Run this action again to finish cleanup.`);
+      }
+    }
+    return { ...knownExisting, isPublic: false, location: null };
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `restaurants/${id}`);
+    throw err;
+  }
 }
 
 export async function upsertRestaurant(id, name, isPublic = true, knownExisting = null, upiDetails = null) {
@@ -1598,6 +1661,34 @@ export async function updateOrderStatus(orderId, status) {
   }
 }
 
+export function isValidUtrFormat(val) {
+  return /^[0-9]{12}$/.test(String(val || "").trim());
+}
+
+export async function claimOrderUpiPayment(orderId, upiRef) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  const cleanRef = String(upiRef || "").replace(/\s+/g, "").trim();
+  if (!orderId) throw new Error("Please select an order.");
+  if (!isValidUtrFormat(cleanRef)) {
+    throw new Error("Please enter a valid 12-digit UPI UTR / Reference number.");
+  }
+  try {
+    await updateDoc(doc(db, "orders", orderId), {
+      paymentStatus: "claimed",
+      paymentMethod: "upi",
+      upiRef: cleanRef,
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
+export async function rejectOrderUpiClaim(orderId) {
+  return markOrderPayment(orderId, "unpaid", null);
+}
+
 export async function markOrderPayment(orderId, paymentStatus, paymentMethod = null) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");
@@ -1609,16 +1700,19 @@ export async function markOrderPayment(orderId, paymentStatus, paymentMethod = n
   }
   try {
     if (paymentStatus === "paid") {
-      await updateDoc(doc(db, "orders", orderId), {
+      const paidPayload = {
         paymentStatus: "paid",
         paymentMethod,
         paidAt: serverTimestamp(),
         updatedAt: serverTimestamp()
-      });
+      };
+      if (paymentMethod === "cash") paidPayload.upiRef = deleteField();
+      await updateDoc(doc(db, "orders", orderId), paidPayload);
     } else {
       await updateDoc(doc(db, "orders", orderId), {
         paymentStatus: "unpaid",
         paymentMethod: deleteField(),
+        upiRef: deleteField(),
         paidAt: deleteField(),
         updatedAt: serverTimestamp()
       });
@@ -1681,6 +1775,7 @@ export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError) {
             id: d.id,
             paymentStatus: data.paymentStatus || "unpaid",
             paymentMethod: data.paymentMethod || "",
+            upiRef: data.upiRef || "",
             paidAt: data.paidAt ? toMillis(data.paidAt) : 0,
             createdAt: toMillis(data.createdAt),
             updatedAt: toMillis(data.updatedAt)
@@ -1715,6 +1810,7 @@ export function subscribeCustomerOrders(restaurantId, user, onUpdate, onError) {
             id: d.id,
             paymentStatus: data.paymentStatus || "unpaid",
             paymentMethod: data.paymentMethod || "",
+            upiRef: data.upiRef || "",
             paidAt: data.paidAt ? toMillis(data.paidAt) : 0,
             createdAt: toMillis(data.createdAt),
             updatedAt: toMillis(data.updatedAt)
@@ -2365,7 +2461,7 @@ export async function saveDishNutrition(dish, restaurant, nutritionData) {
     ? nutritionData.source
     : "reference-db";
   const cleanIngredients = Array.isArray(nutritionData?.ingredients)
-    ? nutritionData.ingredients.slice(0, 30)
+    ? nutritionData.ingredients.slice(0, 10)
         .filter(i => i && String(i.name || "").trim())
         .map(i => ({
           name: String(i.name).trim().replace(/[\r\n]+/g, " ").slice(0, 60),
@@ -2397,7 +2493,7 @@ export async function saveDishNutrition(dish, restaurant, nutritionData) {
     sourceLabel: String(nutritionData?.sourceLabel || "").trim().slice(0, 140),
     disclaimer: String(nutritionData?.disclaimer || "Approximate estimate based on generic recipe data. Actual values depend on this restaurant's recipe and portion size.").trim().slice(0, 400),
     allergenVerified: Boolean(nutritionData?.allergenVerified),
-    unmatchedIngredients: Math.max(0, Math.min(30, Math.round(Number(nutritionData?.unmatchedIngredients) || 0))),
+    unmatchedIngredients: Math.max(0, Math.min(10, Math.round(Number(nutritionData?.unmatchedIngredients) || 0))),
     updatedAt: serverTimestamp()
   };
 

@@ -47,7 +47,7 @@ rules_version = '2';
 //
 //   Collection dishNutrition/{dishId} (ID: == dishId, 1..60 chars; automatic nutrition & allergen data)
 //     - dishId, restaurantId, restaurantOwnerId, isPublic (mirrors parent dish), servingSizeGrams (10..5000)
-//     - ingredients: list (<=30 items), per100g: map (macros), perServing: map (macros)
+//     - ingredients: list (<=10 items), per100g: map (macros), perServing: map (macros)
 //     - allergens: list (<=9 standard allergens), warnings: list (<=3), source, verificationStatus (estimated|owner-edited|verified)
 //     - disclaimer, updatedAt, optional recipeLabel, sourceLabel, allergenVerified, verifiedBy, verifiedAt, unmatchedIngredients
 //
@@ -465,6 +465,15 @@ service cloud.firestore {
             && request.resource.data.updatedAt == request.time
           )
           || (
+            isAdmin()
+            && resource.data.isPublic == true
+            && request.resource.data.isPublic == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+            && request.resource.data.updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId))
+            && getAfter(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == false
+          )
+          || (
             isApprovedOwner()
             && resource.data.restaurantOwnerId == request.auth.uid
             && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
@@ -610,7 +619,7 @@ service cloud.firestore {
             || resource.data.authorId == request.auth.uid
             || isAdmin()
           ))
-        || (resource.data.isPublic == true && resource.data.isPublicGallery == true);
+        || (resource.data.isPublic == true && resource.data.get('isPublicGallery', false) == true);
 
       allow create: if isAuthenticated()
         && ('email_verified' in request.auth.token)
@@ -702,6 +711,16 @@ service cloud.firestore {
               || !('updatedAt' in request.resource.data)
               || request.resource.data.updatedAt == request.time
             )
+          )
+          // 2b. Admin cascading unpublish when hiding a restaurant from Discover & Maps
+          || (
+            isAdmin()
+            && resource.data.isPublic == true
+            && request.resource.data.isPublic == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'isPublicGallery'])
+            && request.resource.data.get('isPublicGallery', false) == false
+            && existsAfter(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId))
+            && getAfter(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == false
           )
           // 3. Author editing their own review (stars, aspects, tags, comment, photos).
           // Content edits (comment/photos/tags) on a gallery-published review reset isPublicGallery to false so the owner must re-approve.
@@ -1166,12 +1185,26 @@ service cloud.firestore {
       return (
           (!('paymentStatus' in data) || data.paymentStatus == 'unpaid')
           && !('paymentMethod' in data)
+          && !('upiRef' in data)
+          && !('paidAt' in data)
+        )
+        || (
+          ('paymentStatus' in data) && data.paymentStatus == 'claimed'
+          && ('paymentMethod' in data) && data.paymentMethod == 'upi'
+          && ('upiRef' in data) && data.upiRef is string && data.upiRef.matches('^[0-9]{12}$')
           && !('paidAt' in data)
         )
         || (
           ('paymentStatus' in data) && data.paymentStatus == 'paid'
-          && ('paymentMethod' in data) && data.paymentMethod in ['upi', 'cash']
+          && ('paymentMethod' in data) && data.paymentMethod == 'upi'
           && ('paidAt' in data) && data.paidAt is timestamp
+          && (!('upiRef' in data) || (data.upiRef is string && data.upiRef.matches('^[0-9]{12}$')))
+        )
+        || (
+          ('paymentStatus' in data) && data.paymentStatus == 'paid'
+          && ('paymentMethod' in data) && data.paymentMethod == 'cash'
+          && ('paidAt' in data) && data.paidAt is timestamp
+          && !('upiRef' in data)
         );
     }
 
@@ -1185,7 +1218,7 @@ service cloud.firestore {
           'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
           'customerName', 'table', 'note', 'items',
           'hasSubItems', 'itemCount', 'totalQty', 'total',
-          'status', 'paymentStatus', 'paymentMethod', 'paidAt',
+          'status', 'paymentStatus', 'paymentMethod', 'upiRef', 'paidAt',
           'createdAt', 'updatedAt'
         ])
         && data.id == orderId
@@ -1235,6 +1268,7 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
         && !('paymentMethod' in request.resource.data)
+        && !('upiRef' in request.resource.data)
         && !('paidAt' in request.resource.data)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
@@ -1245,6 +1279,12 @@ service cloud.firestore {
         );
 
       allow update: if isAuthenticated()
+        && isValidOrder(request.resource.data, orderId)
+        && areImmutableFieldsUnchanged([
+          'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
+          'customerName', 'table', 'note', 'items',
+          'hasSubItems', 'itemCount', 'totalQty', 'total', 'createdAt'
+        ])
         && request.resource.data.updatedAt == request.time
         && (
           (
@@ -1256,33 +1296,57 @@ service cloud.firestore {
                 && request.resource.data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
               )
               || (
-                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paymentStatus', 'paymentMethod', 'paidAt', 'updatedAt'])
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paymentStatus', 'paymentMethod', 'upiRef', 'paidAt', 'updatedAt'])
+                && resource.data.status != 'cancelled'
+                && resource.data.get('paymentStatus', 'unpaid') in ['unpaid', 'claimed']
+                && request.resource.data.get('paymentStatus', '') == 'paid'
+                && ('paidAt' in request.resource.data)
+                && request.resource.data.paidAt == request.time
                 && (
                   (
-                    resource.data.status != 'cancelled'
-                    && request.resource.data.get('paymentStatus', '') == 'paid'
-                    && ('paymentMethod' in request.resource.data)
-                    && request.resource.data.paymentMethod in ['upi', 'cash']
-                    && ('paidAt' in request.resource.data)
-                    && request.resource.data.paidAt == request.time
+                    request.resource.data.get('paymentMethod', '') == 'cash'
+                    && !('upiRef' in request.resource.data)
                   )
                   || (
-                    request.resource.data.get('paymentStatus', '') == 'unpaid'
-                    && !('paymentMethod' in request.resource.data)
-                    && !('paidAt' in request.resource.data)
+                    request.resource.data.get('paymentMethod', '') == 'upi'
+                    && !('upiRef' in request.resource.data.diff(resource.data).affectedKeys())
                   )
                 )
+              )
+              || (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paymentStatus', 'paymentMethod', 'upiRef', 'paidAt', 'updatedAt'])
+                && request.resource.data.get('paymentStatus', '') == 'unpaid'
+                && !('paymentMethod' in request.resource.data)
+                && !('upiRef' in request.resource.data)
+                && !('paidAt' in request.resource.data)
               )
             )
           )
           || (
             ('email_verified' in request.auth.token)
             && request.auth.token.email_verified == true
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
             && resource.data.customerId == request.auth.uid
-            && resource.data.status == 'pending'
-            && resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
-            && request.resource.data.status == 'cancelled'
+            && (
+              (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+                && resource.data.status == 'pending'
+                && resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
+                && request.resource.data.status == 'cancelled'
+              )
+              || (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paymentStatus', 'paymentMethod', 'upiRef', 'updatedAt'])
+                && resource.data.status != 'cancelled'
+                && resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
+                && isParentExists(resource.data.restaurantId)
+                && get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.get('upiId', '') != ''
+                && request.resource.data.get('paymentStatus', '') == 'claimed'
+                && request.resource.data.get('paymentMethod', '') == 'upi'
+                && ('upiRef' in request.resource.data)
+                && request.resource.data.upiRef is string
+                && request.resource.data.upiRef.matches('^[0-9]{12}$')
+                && !('paidAt' in request.resource.data)
+              )
+            )
           )
         );
 
@@ -1317,38 +1381,64 @@ service cloud.firestore {
       }
     }
 
-    // Kept lean (no 30-item unroll) so Firestore never hits its 1,000-expression runtime limit on writes.
+    // All 10 allowed ingredient items are validated with hoisted length & single-read helpers to stay well under Firestore's 1,000-expression limit.
+    function isValidIngredientFields(name, quantity, unit) {
+      return name is string && name.size() >= 1 && name.size() <= 60
+        && quantity is number && quantity >= 0 && quantity <= 5000
+        && unit is string && unit.size() >= 1 && unit.size() <= 12;
+    }
+
     function isValidIngredientItem(item) {
       return item is map
         && item.size() == 3
-        && item.name is string && item.name.size() >= 1 && item.name.size() <= 60
-        && item.quantity is number && item.quantity >= 0 && item.quantity <= 5000
-        && item.unit is string && item.unit.size() >= 1 && item.unit.size() <= 12;
+        && isValidIngredientFields(item.name, item.quantity, item.unit);
+    }
+
+    function isValidIngredientsWithSize(items, len) {
+      return len <= 10
+        && (len <= 0 || isValidIngredientItem(items[0]))
+        && (len <= 1 || isValidIngredientItem(items[1]))
+        && (len <= 2 || isValidIngredientItem(items[2]))
+        && (len <= 3 || isValidIngredientItem(items[3]))
+        && (len <= 4 || isValidIngredientItem(items[4]))
+        && (len <= 5 || isValidIngredientItem(items[5]))
+        && (len <= 6 || isValidIngredientItem(items[6]))
+        && (len <= 7 || isValidIngredientItem(items[7]))
+        && (len <= 8 || isValidIngredientItem(items[8]))
+        && (len <= 9 || isValidIngredientItem(items[9]));
     }
 
     function isValidIngredientsList(items) {
-      return items is list
-        && items.size() <= 30
-        && (items.size() == 0 || isValidIngredientItem(items[0]));
+      return items is list && isValidIngredientsWithSize(items, items.size());
+    }
+
+    function isValidMacroFields(cal, sugar, protein, fat, satFat, carbs, fiber, sodium, maxCal, maxMacro, maxSodium) {
+      return cal is int && cal >= 0 && cal <= maxCal
+        && sugar is number && sugar >= 0 && sugar <= maxMacro
+        && protein is number && protein >= 0 && protein <= maxMacro
+        && fat is number && fat >= 0 && fat <= maxMacro
+        && satFat is number && satFat >= 0 && satFat <= maxMacro
+        && carbs is number && carbs >= 0 && carbs <= maxMacro
+        && fiber is number && fiber >= 0 && fiber <= maxMacro
+        && sodium is int && sodium >= 0 && sodium <= maxSodium
+        && satFat <= fat
+        && sugar <= carbs;
     }
 
     function isValidMacroMap(m, maxCal, maxMacro, maxSodium) {
       return m is map
         && m.size() == 8
-        && m.calories is int && m.calories >= 0 && m.calories <= maxCal
-        && m.sugar is number && m.sugar >= 0 && m.sugar <= maxMacro
-        && m.protein is number && m.protein >= 0 && m.protein <= maxMacro
-        && m.fat is number && m.fat >= 0 && m.fat <= maxMacro
-        && m.saturatedFat is number && m.saturatedFat >= 0 && m.saturatedFat <= maxMacro
-        && m.carbs is number && m.carbs >= 0 && m.carbs <= maxMacro
-        && m.fiber is number && m.fiber >= 0 && m.fiber <= maxMacro
-        && m.sodium is int && m.sodium >= 0 && m.sodium <= maxSodium
-        && m.saturatedFat <= m.fat
-        && m.sugar <= m.carbs;
+        && isValidMacroFields(m.calories, m.sugar, m.protein, m.fat, m.saturatedFat, m.carbs, m.fiber, m.sodium, maxCal, maxMacro, maxSodium);
     }
 
     function isValidDishNutrition(data, dishId) {
-      return data.keys().hasOnly([
+      return hasRequiredFields([
+          'dishId', 'restaurantId', 'restaurantOwnerId', 'isPublic',
+          'servingSizeGrams', 'ingredients', 'per100g', 'perServing',
+          'allergens', 'warnings', 'source', 'verificationStatus',
+          'disclaimer', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
           'dishId', 'restaurantId', 'restaurantOwnerId', 'isPublic',
           'servingSizeGrams', 'ingredients', 'per100g', 'perServing',
           'allergens', 'warnings', 'source', 'verificationStatus',
@@ -1364,8 +1454,10 @@ service cloud.firestore {
         && isValidMacroMap(data.per100g, 1000, 100, 40000)
         && isValidMacroMap(data.perServing, 10000, 2000, 50000)
         && data.allergens is list && data.allergens.size() <= 9
+        && data.allergens.toSet().size() == data.allergens.size()
         && data.allergens.hasOnly(['Milk', 'Eggs', 'Peanuts', 'Tree Nuts', 'Soy', 'Gluten', 'Fish', 'Shellfish', 'Sesame'])
         && data.warnings is list && data.warnings.size() <= 3
+        && data.warnings.toSet().size() == data.warnings.size()
         && data.warnings.hasOnly(['high-sugar', 'high-sodium', 'high-saturated-fat'])
         && data.source in ['reference-db', 'gemini+reference-db', 'usda+reference-db', 'owner-recipe', 'owner-recipe+usda', 'owner-override']
         && data.verificationStatus in ['estimated', 'owner-edited', 'verified']
@@ -1373,9 +1465,9 @@ service cloud.firestore {
         && (!('recipeLabel' in data) || (data.recipeLabel is string && data.recipeLabel.size() <= 140))
         && (!('sourceLabel' in data) || (data.sourceLabel is string && data.sourceLabel.size() <= 140))
         && (!('allergenVerified' in data) || data.allergenVerified is bool)
-        && (!('unmatchedIngredients' in data) || (data.unmatchedIngredients is int && data.unmatchedIngredients >= 0 && data.unmatchedIngredients <= 30))
+        && (!('unmatchedIngredients' in data) || (data.unmatchedIngredients is int && data.unmatchedIngredients >= 0 && data.unmatchedIngredients <= 10))
         && (
-          (data.verificationStatus == 'verified' && 'verifiedBy' in data && data.verifiedBy is string && 'verifiedAt' in data && data.verifiedAt is timestamp)
+          (data.verificationStatus == 'verified' && 'verifiedBy' in data && data.verifiedBy is string && data.verifiedBy.size() >= 1 && data.verifiedBy.size() <= 128 && 'verifiedAt' in data && data.verifiedAt is timestamp)
           || (data.verificationStatus != 'verified' && !('verifiedBy' in data) && !('verifiedAt' in data))
         )
         && data.updatedAt is timestamp;
@@ -1432,28 +1524,36 @@ service cloud.firestore {
         );
 
       allow update: if isAuthenticated()
-        && isValidDishNutrition(request.resource.data, dishId)
         && areImmutableFieldsUnchanged(['dishId', 'restaurantId', 'restaurantOwnerId'])
         && request.resource.data.updatedAt == request.time
         && exists(/databases/$(database)/documents/dishes/$(dishId))
         && request.resource.data.isPublic == getAfter(/databases/$(database)/documents/dishes/$(dishId)).data.isPublic
         && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
         && (
-          request.resource.data.verificationStatus != 'verified'
-          || (
-            resource.data.get('verificationStatus', '') == 'verified'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
-            && request.resource.data.verifiedBy == resource.data.get('verifiedBy', null)
-            && request.resource.data.verifiedAt == resource.data.get('verifiedAt', null)
-          )
-          || (
-            request.resource.data.verifiedBy == request.auth.uid
-            && request.resource.data.verifiedAt == request.time
-          )
-        )
-        && (
           isAdmin()
           || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid)
+        )
+        && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+            && request.resource.data.isPublic == false
+          )
+          || (
+            isValidDishNutrition(request.resource.data, dishId)
+            && (
+              request.resource.data.verificationStatus != 'verified'
+              || (
+                resource.data.get('verificationStatus', '') == 'verified'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+                && request.resource.data.verifiedBy == resource.data.get('verifiedBy', null)
+                && request.resource.data.verifiedAt == resource.data.get('verifiedAt', null)
+              )
+              || (
+                request.resource.data.verifiedBy == request.auth.uid
+                && request.resource.data.verifiedAt == request.time
+              )
+            )
+          )
         );
 
       allow delete: if isAuthenticated()
