@@ -6440,6 +6440,16 @@ code {
   cursor: crosshair;
 }
 
+/* Admin remove-from-map/discover controls on restaurant cards */
+.discover-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
 /* In-App Update Modal & Progress Bar */
 .update-sheet {
   max-width: 440px;

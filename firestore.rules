@@ -387,7 +387,7 @@ service cloud.firestore {
           || (
             isAdmin()
             && resource.data.isPublic == true
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['address', 'city', 'location', 'updatedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'address', 'city', 'location', 'updatedAt'])
           )
         )
         && isValidRestaurant(request.resource.data, restaurantId)

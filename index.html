@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=41" as="style">
-  <link rel="stylesheet" href="/style.css?v=41">
+  <link rel="preload" href="/style.css?v=42" as="style">
+  <link rel="stylesheet" href="/style.css?v=42">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -1164,6 +1164,8 @@
           <button type="button" class="btn btn-secondary" id="ownerPinCurrentGpsBtn">Pin Current GPS &amp; Save</button>
           <button type="button" class="btn btn-secondary" id="ownerPickOnMapBtn">Pick on Map</button>
           <button type="button" class="btn btn-ghost" id="ownerMapEditRestBtn">Edit Details</button>
+          <button type="button" class="btn btn-ghost" id="ownerRemoveMapPinBtn" hidden>Remove from Map</button>
+          <button type="button" class="btn btn-danger" id="ownerHideFromDiscoverBtn" hidden>Remove from Discover &amp; Map</button>
         </div>
         <div id="ownerPickPinBar" class="owner-pick-bar" hidden>
           <span id="ownerPickPinStatus">Tap anywhere on the map below to place your restaurant pin.</span>
@@ -1355,7 +1357,7 @@
             <span>Check for Updates</span>
           </button>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v42</span>
+            <span id="drawerVersionLabel">Web v43</span>
           </div>
         </div>
       </div>
@@ -2179,6 +2181,6 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=42"></script>
+  <script type="module" src="/script.js?v=43"></script>
 </body>
 </html>

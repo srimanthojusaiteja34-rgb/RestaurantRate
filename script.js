@@ -11,6 +11,8 @@ import {
   getStandaloneUrl,
   upsertRestaurant,
   updateRestaurantLocationDetails,
+  removeRestaurantMapPin,
+  adminHideRestaurantFromPublic,
   publishStarterRestaurant,
   deleteRestaurantCascade,
   createDish,
@@ -7947,6 +7949,11 @@ import {
             <button type="button" class="btn btn-sm btn-primary" data-open-public-rest="${escapeHtml(r.id)}">View Menu &amp; Rate</button>
             ${mapsDirUrl ? `<a class="btn btn-sm btn-ghost" href="${escapeHtml(mapsDirUrl)}" target="_blank" rel="noopener noreferrer">Directions</a>` : ""}
           </div>
+          ${isPrimaryAdminUser(currentUser) ? `
+          <div class="discover-admin-actions">
+            ${mapsDirUrl ? `<button type="button" class="btn btn-sm btn-ghost" data-admin-remove-map-pin="${escapeHtml(r.id)}">Remove from Map</button>` : ""}
+            <button type="button" class="btn btn-sm btn-danger" data-admin-hide-rest="${escapeHtml(r.id)}">Remove from Discover &amp; Map</button>
+          </div>` : ""}
         </div>
       </article>`;
   }
@@ -8472,6 +8479,13 @@ import {
     const editBtn = document.getElementById("ownerMapEditRestBtn");
     if (editBtn) editBtn.hidden = !isOwnRest;
 
+    const hasSavedPin = Boolean(selected?.location && Number.isFinite(Number(selected.location.lat)) && Number.isFinite(Number(selected.location.lng)));
+    const removePinBtn = document.getElementById("ownerRemoveMapPinBtn");
+    if (removePinBtn) removePinBtn.hidden = !hasSavedPin;
+
+    const hideDiscoverBtn = document.getElementById("ownerHideFromDiscoverBtn");
+    if (hideDiscoverBtn) hideDiscoverBtn.hidden = !(isPrimaryAdminUser(currentUser) && selected && selected.isPublic !== false);
+
     hydrateOwnerMapForm(selected, false);
 
     const badge = document.getElementById("ownerMapVisBadge");
@@ -8625,6 +8639,77 @@ import {
     return true;
   }
 
+  async function handleRemoveMapPinAction(restId) {
+    const target = publicRestaurantsList.find(r => r.id === restId)
+      || cloudRestaurants[restId]
+      || getOwnedCloudRestaurants().find(r => r.id === restId);
+    if (!target) {
+      showToast("Restaurant not found.", "error");
+      return;
+    }
+    const isOwner = Boolean(currentUser && target.ownerId === currentUser.uid);
+    const isAdminUser = isPrimaryAdminUser(currentUser);
+    if (!isOwner && !(isAdminUser && target.isPublic === true)) {
+      showToast("Only the restaurant owner or verified admin can remove a map pin.", "error");
+      return;
+    }
+    if (!confirm(`Remove "${target.name}" pin from the map? (Its menu and Discover listing will stay safe.)`)) return;
+    try {
+      const saved = await removeRestaurantMapPin(restId, target);
+      if (cloudRestaurants[restId]) cloudRestaurants[restId] = { ...cloudRestaurants[restId], location: null };
+      if (state.restaurants[restId]) delete state.restaurants[restId].location;
+      const pubIdx = publicRestaurantsList.findIndex(r => r.id === restId);
+      if (pubIdx >= 0) {
+        const nextPub = { ...publicRestaurantsList[pubIdx] };
+        delete nextPub.location;
+        publicRestaurantsList[pubIdx] = nextPub;
+      }
+      if (ownerMapFormHydratedFor === restId) ownerMapFormHydratedFor = "";
+      saveState();
+      if (gmapInfoWindow) gmapInfoWindow.close();
+      renderDiscoverView();
+      await renderMapView();
+      showToast(`Removed "${saved?.name || target.name}" from the map.`, "success");
+    } catch (err) {
+      showToast(err?.message || "Could not remove restaurant pin.", "error");
+    }
+  }
+
+  async function handleAdminHideRestaurantAction(restId) {
+    if (!isPrimaryAdminUser(currentUser)) {
+      showToast("Only the verified platform admin can remove restaurants from Discover & Maps.", "error");
+      return;
+    }
+    const target = publicRestaurantsList.find(r => r.id === restId) || cloudRestaurants[restId];
+    if (!target) {
+      showToast("Restaurant not found.", "error");
+      return;
+    }
+    if (!confirm(`Remove "${target.name}" from Discover Restaurants and Maps?\n\nThis hides it from public listings and clears its map pin (the owner's menu, dishes, and reviews stay preserved and can be re-published by the owner).`)) return;
+    try {
+      await adminHideRestaurantFromPublic(restId, target);
+      publicRestaurantsList = publicRestaurantsList.filter(r => r.id !== restId);
+      if (cloudRestaurants[restId]) {
+        cloudRestaurants[restId] = { ...cloudRestaurants[restId], isPublic: false, location: null };
+      }
+      if (state.restaurants[restId]) {
+        state.restaurants[restId].isPublic = false;
+        delete state.restaurants[restId].location;
+      }
+      if (ownerMapSelectedRestId === restId) {
+        ownerMapSelectedRestId = "";
+        ownerMapFormHydratedFor = "";
+      }
+      saveState();
+      if (gmapInfoWindow) gmapInfoWindow.close();
+      renderDiscoverView();
+      await renderMapView();
+      showToast(`Removed "${target.name}" from Discover & Maps.`, "success");
+    } catch (err) {
+      showToast(err?.message || "Could not remove restaurant from Discover & Maps.", "error");
+    }
+  }
+
   async function renderMapView() {
     renderOwnerMapLocationPanel();
     const { rests } = getDiscoveryEnrichedData();
@@ -8716,16 +8801,27 @@ import {
           r.avgRating !== null ? `★ ${r.avgRating.toFixed(1)}` : (r._ownerPrivatePreview ? "" : "New"),
           r.distKm !== null ? `${r.distKm.toFixed(1)} km` : ""
         ].filter(Boolean).join(" · ");
+        const showAdminPinBtns = isPrimaryAdminUser(currentUser) && !r._ownerPrivatePreview;
         wrap.innerHTML = `
           <strong style="font-size:14px;">${escapeHtml(r.name)}</strong>
           <div style="font-size:12px;color:#475569;margin:3px 0;">${escapeHtml(metaLine)}</div>
-          <div style="display:flex;gap:8px;margin-top:6px;">
-            <a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" style="color:#B45309;font-size:12px;font-weight:700;">Directions</a>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+            <a href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" style="color:#B45309;font-size:12px;font-weight:700;align-self:center;">Directions</a>
             <button type="button" data-map-open="${escapeHtml(r.id)}" style="background:#120D04;color:#FFB547;border:none;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600;cursor:pointer;">Open Menu</button>
+            ${showAdminPinBtns ? `<button type="button" data-map-unpin="${escapeHtml(r.id)}" style="background:#F1F5F9;color:#0F172A;border:1px solid #CBD5E1;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:600;cursor:pointer;">Unpin</button>` : ""}
+            ${showAdminPinBtns ? `<button type="button" data-map-hide="${escapeHtml(r.id)}" style="background:#DC2626;color:#FFFFFF;border:none;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:600;cursor:pointer;">Remove</button>` : ""}
           </div>`;
         const openBtn = wrap.querySelector("[data-map-open]");
         if (openBtn) {
           openBtn.addEventListener("click", () => openPublicRestaurantById(r.id));
+        }
+        const unpinBtn = wrap.querySelector("[data-map-unpin]");
+        if (unpinBtn) {
+          unpinBtn.addEventListener("click", () => handleRemoveMapPinAction(r.id));
+        }
+        const hideBtn = wrap.querySelector("[data-map-hide]");
+        if (hideBtn) {
+          hideBtn.addEventListener("click", () => handleAdminHideRestaurantAction(r.id));
         }
         gmapInfoWindow.setContent(wrap);
         gmapInfoWindow.open({ anchor: marker, map });
@@ -9054,6 +9150,14 @@ import {
       const target = getSelectedOwnerMapRestaurant();
       if (target) openEditRestaurantModal(target.id);
     });
+    document.getElementById("ownerRemoveMapPinBtn")?.addEventListener("click", () => {
+      const target = getSelectedOwnerMapRestaurant();
+      if (target) handleRemoveMapPinAction(target.id);
+    });
+    document.getElementById("ownerHideFromDiscoverBtn")?.addEventListener("click", () => {
+      const target = getSelectedOwnerMapRestaurant();
+      if (target) handleAdminHideRestaurantAction(target.id);
+    });
 
     // Review multi-photo upload
     document.getElementById("reviewPhotosInput")?.addEventListener("change", async e => {
@@ -9327,6 +9431,16 @@ import {
         openPublicRestaurantById(openRest.dataset.openPublicRest);
         return;
       }
+      const adminUnpin = e.target.closest("[data-admin-remove-map-pin]");
+      if (adminUnpin) {
+        handleRemoveMapPinAction(adminUnpin.dataset.adminRemoveMapPin);
+        return;
+      }
+      const adminHide = e.target.closest("[data-admin-hide-rest]");
+      if (adminHide) {
+        handleAdminHideRestaurantAction(adminHide.dataset.adminHideRest);
+        return;
+      }
       const favRest = e.target.closest("[data-toggle-fav-rest]");
       if (favRest) {
         const r = publicRestaurantsList.find(x => x.id === favRest.dataset.toggleFavRest)
@@ -9468,7 +9582,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "42";
+  const CURRENT_WEB_VERSION = "43";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
