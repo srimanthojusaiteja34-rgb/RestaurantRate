@@ -238,6 +238,49 @@ function sanitizeUpiPayeeName(raw) {
   return String(raw || "").replace(/[\r\n@]+/g, " ").trim().slice(0, 60);
 }
 
+export async function updateRestaurantLocationDetails(id, knownExisting, { address, city, location } = {}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sign in required");
+  if (!id || !knownExisting) throw new Error("Restaurant not found.");
+  const isOwner = knownExisting.ownerId === user.uid;
+  const isAdminUser = isPrimaryAdminUser(user);
+  if (!isOwner && !(isAdminUser && knownExisting.isPublic === true)) {
+    throw new Error("Only the restaurant owner or verified platform admin can update this location.");
+  }
+
+  const patch = { updatedAt: serverTimestamp() };
+  const localUpdates = {};
+  if (address !== undefined) {
+    const cleanAddr = String(address || "").trim().slice(0, 200);
+    patch.address = cleanAddr;
+    localUpdates.address = cleanAddr;
+  }
+  if (city !== undefined) {
+    const cleanCity = String(city || "").trim().slice(0, 60);
+    patch.city = cleanCity;
+    localUpdates.city = cleanCity;
+  }
+  if (location && typeof location === "object") {
+    const lat = Number(location.lat);
+    const lng = Number(location.lng);
+    if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) {
+      throw new Error("Latitude must be -90..90 and Longitude -180..180.");
+    }
+    const cleanLoc = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+    patch.location = cleanLoc;
+    localUpdates.location = cleanLoc;
+  }
+
+  const ref = doc(db, "restaurants", id);
+  try {
+    await updateDoc(ref, patch);
+    return { ...knownExisting, ...localUpdates };
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `restaurants/${id}`);
+    throw err;
+  }
+}
+
 export async function upsertRestaurant(id, name, isPublic = true, knownExisting = null, upiDetails = null) {
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in required");

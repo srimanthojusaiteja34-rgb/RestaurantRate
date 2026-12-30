@@ -382,8 +382,14 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if isApprovedOwner()
-        && resource.data.ownerId == request.auth.uid
+      allow update: if (
+          (isApprovedOwner() && resource.data.ownerId == request.auth.uid)
+          || (
+            isAdmin()
+            && resource.data.isPublic == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['address', 'city', 'location', 'updatedAt'])
+          )
+        )
         && isValidRestaurant(request.resource.data, restaurantId)
         && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt', 'ratingCount', 'ratingSum'])
         && request.resource.data.updatedAt == request.time;

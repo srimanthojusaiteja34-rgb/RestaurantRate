@@ -461,6 +461,138 @@ async function handleApiNutritionAnalyze(req, res) {
   }
 }
 
+const ALLOWED_MAP_LINK_HOSTS = new Set([
+  "maps.app.goo.gl",
+  "goo.gl",
+  "www.google.com",
+  "google.com",
+  "maps.google.com",
+  "www.google.co.in",
+  "google.co.in",
+  "maps.google.co.in"
+]);
+
+function isValidLatLngPair(lat, lng) {
+  return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180;
+}
+
+function parseCoordsFromGoogleMapsUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+
+  // Prefer exact place pin coordinates (!3dLAT!4dLNG) when present.
+  const pinMatch = s.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (pinMatch) {
+    const lat = Number(pinMatch[1]);
+    const lng = Number(pinMatch[2]);
+    if (isValidLatLngPair(lat, lng)) return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+  }
+
+  // Standard query params (?q=lat,lng, ?ll=lat,lng, ?center=lat,lng, ?destination=lat,lng, ?query=lat,lng)
+  const qMatch = s.match(/[?&](?:q|query|ll|center|destination|daddr)=(-?\d+(?:\.\d+)?)(?:%2C|,)\s*(-?\d+(?:\.\d+)?)/i);
+  if (qMatch) {
+    const lat = Number(qMatch[1]);
+    const lng = Number(qMatch[2]);
+    if (isValidLatLngPair(lat, lng)) return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+  }
+
+  // Viewport coordinates (/@lat,lng,zoom)
+  const atMatch = s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (atMatch) {
+    const lat = Number(atMatch[1]);
+    const lng = Number(atMatch[2]);
+    if (isValidLatLngPair(lat, lng)) return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+  }
+
+  return null;
+}
+
+async function handleApiExpandMapLink(req, res, parsedUrl) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`expand-map:${ip}`, 20, 60000)) {
+    sendJson(res, 429, { error: "Too many link lookups. Please wait a minute and try again." });
+    return;
+  }
+
+  const rawLink = String(parsedUrl.searchParams.get("url") || "").trim();
+  if (!rawLink || rawLink.length > 1000) {
+    sendJson(res, 400, { error: "Please paste a valid Google Maps link." });
+    return;
+  }
+
+  let currentUrl;
+  try {
+    currentUrl = new URL(rawLink);
+  } catch (_) {
+    sendJson(res, 400, { error: "Invalid URL format." });
+    return;
+  }
+
+  const isAllowedTarget = u => {
+    if (u.protocol !== "https:") return false;
+    const host = u.hostname.toLowerCase();
+    if (!ALLOWED_MAP_LINK_HOSTS.has(host)) return false;
+    if (host === "goo.gl" && !u.pathname.startsWith("/maps/")) return false;
+    return true;
+  };
+
+  if (!isAllowedTarget(currentUrl)) {
+    sendJson(res, 400, { error: "Only Google Maps links (maps.app.goo.gl, goo.gl/maps, google.com/maps) are supported." });
+    return;
+  }
+
+  const immediate = parseCoordsFromGoogleMapsUrl(currentUrl.toString());
+  if (immediate) {
+    sendJson(res, 200, { ok: true, lat: immediate.lat, lng: immediate.lng, url: currentUrl.toString() });
+    return;
+  }
+
+  // Follow up to 5 Google-hosted redirects manually (strict SSRF allowlist).
+  let urlStr = currentUrl.toString();
+  for (let hop = 0; hop < 5; hop++) {
+    let nextRes;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      nextRes = await fetch(urlStr, {
+        method: "GET",
+        redirect: "manual",
+        signal: controller.signal,
+        headers: { "User-Agent": "DineFlowLinkParser/1.0" }
+      });
+    } catch (_) {
+      clearTimeout(timer);
+      sendJson(res, 502, { error: "Could not expand that Google Maps short link right now. Try pasting the full link or lat, lng." });
+      return;
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const loc = nextRes.headers.get("location");
+    if (!loc) break;
+    let nextUrl;
+    try {
+      nextUrl = new URL(loc, urlStr);
+    } catch (_) {
+      break;
+    }
+    const found = parseCoordsFromGoogleMapsUrl(nextUrl.toString());
+    if (found) {
+      sendJson(res, 200, { ok: true, lat: found.lat, lng: found.lng, url: nextUrl.toString() });
+      return;
+    }
+    if (!isAllowedTarget(nextUrl)) break;
+    urlStr = nextUrl.toString();
+  }
+
+  const finalFound = parseCoordsFromGoogleMapsUrl(urlStr);
+  if (finalFound) {
+    sendJson(res, 200, { ok: true, lat: finalFound.lat, lng: finalFound.lng, url: urlStr });
+    return;
+  }
+  sendJson(res, 422, { error: "No coordinates found inside that link. Open the pin in Google Maps → Share → Copy link, or tap Pick on Map." });
+}
+
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
@@ -519,6 +651,11 @@ const server = http.createServer((req, res) => {
 
   if (pathname === "/api/recommendations" && reqMethod === "POST") {
     handleApiRecommendations(req, res);
+    return;
+  }
+
+  if (pathname === "/api/expand-map-link" && reqMethod === "GET") {
+    handleApiExpandMapLink(req, res, parsedUrl);
     return;
   }
 

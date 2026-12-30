@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=39" as="style">
-  <link rel="stylesheet" href="/style.css?v=39">
+  <link rel="preload" href="/style.css?v=40" as="style">
+  <link rel="stylesheet" href="/style.css?v=40">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -1125,22 +1125,45 @@
       <div id="ownerMapLocationPanel" class="panel owner-map-panel" hidden>
         <div class="owner-map-head">
           <div>
-            <p class="page-eyebrow" style="margin-bottom:4px;">Owner Location Setup</p>
-            <strong class="owner-map-title">Add My Restaurant Location on Map</strong>
-            <p class="owner-map-sub" id="ownerMapSavedCoords">Not pinned yet. Stand at your restaurant and tap Pin My Current GPS &amp; Save, or tap Pick on Map.</p>
+            <p class="page-eyebrow" style="margin-bottom:4px;">Owner &amp; Admin Location Setup</p>
+            <strong class="owner-map-title">Add Custom Restaurant Address &amp; Location</strong>
+            <p class="owner-map-sub" id="ownerMapSavedCoords">Not pinned yet. Enter any address, paste a Google Maps link, tap Pick on Map, or use GPS.</p>
           </div>
           <span class="approval-status-pill" id="ownerMapVisBadge" hidden>Private</span>
         </div>
-        <div class="owner-map-controls">
+        <div class="owner-loc-form">
           <label class="field" id="ownerMapRestSelectWrap">
             <span>Restaurant</span>
             <select id="ownerMapRestSelect"></select>
           </label>
-          <div class="owner-map-actions">
-            <button type="button" class="btn btn-primary" id="ownerPinCurrentGpsBtn">Pin My Current GPS &amp; Save</button>
-            <button type="button" class="btn btn-secondary" id="ownerPickOnMapBtn">Pick on Map</button>
-            <button type="button" class="btn btn-ghost" id="ownerMapEditRestBtn">Edit Details</button>
+          <label class="field owner-loc-span2">
+            <span>Full Address (Street, Area, Landmark)</span>
+            <input id="ownerMapAddressInput" type="text" maxlength="190" placeholder="e.g. Plot 42, Road No. 36, Jubilee Hills, Near Metro">
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span>City</span>
+              <input id="ownerMapCityInput" type="text" maxlength="60" placeholder="e.g. Hyderabad">
+            </label>
+            <label class="field">
+              <span>Pincode</span>
+              <input id="ownerMapPincodeInput" type="text" inputmode="numeric" maxlength="10" placeholder="e.g. 500033">
+            </label>
           </div>
+          <div class="owner-link-row">
+            <label class="field" style="flex:1 1 220px;">
+              <span>Paste Google Maps Link or Coordinates (lat, lng)</span>
+              <input id="ownerMapLinkInput" type="text" maxlength="600" placeholder="https://maps.app.goo.gl/... or 17.385044, 78.486671">
+            </label>
+            <button type="button" class="btn btn-secondary" id="ownerApplyMapLinkBtn">Apply Link</button>
+          </div>
+          <p class="owner-map-note" id="ownerMapDraftCoordsNote">Coordinates are optional — you can save your address freely anytime and add or adjust the map pin whenever you want.</p>
+        </div>
+        <div class="owner-map-actions" style="margin-top:12px;">
+          <button type="button" class="btn btn-primary" id="ownerSaveCustomLocBtn">Save Address &amp; Location</button>
+          <button type="button" class="btn btn-secondary" id="ownerPinCurrentGpsBtn">Pin Current GPS &amp; Save</button>
+          <button type="button" class="btn btn-secondary" id="ownerPickOnMapBtn">Pick on Map</button>
+          <button type="button" class="btn btn-ghost" id="ownerMapEditRestBtn">Edit Details</button>
         </div>
         <div id="ownerPickPinBar" class="owner-pick-bar" hidden>
           <span id="ownerPickPinStatus">Tap anywhere on the map below to place your restaurant pin.</span>
@@ -1553,6 +1576,13 @@
         <div class="upi-edit-box">
           <div class="upi-edit-head">
             <strong>Map Location (Optional)</strong>
+          </div>
+          <div class="owner-link-row" style="margin-bottom:8px;">
+            <label class="field" style="flex:1 1 180px;">
+              <span>Paste Google Maps Link or lat, lng</span>
+              <input id="editRestMapLink" type="text" maxlength="600" placeholder="https://maps.app.goo.gl/... or 17.385044, 78.486671">
+            </label>
+            <button type="button" class="btn btn-sm btn-secondary" id="applyEditRestMapLinkBtn">Apply Link</button>
           </div>
           <div class="field-row">
             <label class="field">
@@ -2113,6 +2143,6 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=40"></script>
+  <script type="module" src="/script.js?v=41"></script>
 </body>
 </html>
