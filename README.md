@@ -3,7 +3,9 @@
 **DineFlow** (`RestaurantRate`) is a production restaurant discovery, table QR ordering, auto-billing, instant UPI payment, dish-level feedback, and nutrition analysis platform — available both as a live Cloud Run web/PWA app and as a **standalone Capacitor Android application** (`app.dineflow.restaurant`).
 
 - **Live Backend & Web App**: https://restaurant-rate-513495301489.asia-southeast1.run.app
-- **Direct APK Download**: https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk
+- **GitHub Release (`DineFlow Android App`)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.1.0
+- **Direct APK Download (GitHub Release)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.1.0/DineFlow.apk
+- **Direct APK Download (Cloud Run Mirror)**: https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk
 - **Android Package ID**: `app.dineflow.restaurant` (`v2.1.0`, `versionCode 5`)
 - **GitHub Repository**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate
 
@@ -194,15 +196,35 @@ To also produce signed release APKs in CI, add these **Repository Secrets**:
 
 ---
 
-## Install on an Android Phone (e.g., Motorola Edge 70 Fusion)
+## Download & Install on Android (QR Code & GitHub Release)
 
-1. Download **`DineFlow.apk`** from:
-   - Live link: https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk
-   - Or download the latest artifact from GitHub **Actions**
-2. Tap the downloaded `DineFlow.apk` file
-3. If prompted, allow **Install unknown apps** for your browser/Files app
-4. Tap **Install** (or **Update** if an earlier `app.dineflow.restaurant` build is installed with the same signing key)
-5. Launch **DineFlow** from your home screen or app drawer
+Scan the QR code below with any Android phone camera to download the **signed standalone DineFlow APK (`v2.1.0`, `3.1 MB`, Android 6.0+)** directly from the public GitHub Release:
+
+<p align="center">
+  <img src="distribution/DineFlow-APK-QR-Card.png" alt="Scan to Download DineFlow Android APK" width="380" />
+</p>
+
+### Direct Links
+- **GitHub Release (`DineFlow Android App`)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.1.0
+- **Direct APK Download (QR Target)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.1.0/DineFlow.apk
+- **Cloud Run APK Mirror**: https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk
+- **SHA-256 Checksum**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.1.0/SHA256SUMS.txt
+
+### Distribution Folder (`distribution/`)
+| File | Description |
+| --- | --- |
+| `distribution/DineFlow.apk` | Signed release APK (`app.dineflow.restaurant`, `v2.1.0`, `versionCode 5`, `3.1 MB`) |
+| `distribution/DineFlow-APK-QR.png` | High-contrast 1200×1200 (300 DPI) printable QR code linking directly to the GitHub Release APK |
+| `distribution/DineFlow-APK-QR-Card.png` | Branded 1200×1580 (300 DPI) printable poster card with DineFlow logo & install steps |
+| `distribution/SHA256SUMS.txt` | SHA-256 integrity hash (`0ce9b85bcaf9b94432806076b82f86c672f097898cf9e8a109cb4e8f1362bf30`) |
+| `distribution/RELEASE_NOTES.md` | Release notes used by `.github/workflows/publish-release.yml` |
+
+### Install Steps (e.g., Motorola Edge 70 Fusion & any Android phone)
+1. Scan **`DineFlow-APK-QR.png`** (or the poster card above) with your phone camera, **or** open the direct APK download link above.
+2. Tap the downloaded **`DineFlow.apk`** file from your notifications or **Files** app.
+3. If prompted, allow **Install unknown apps** for your browser or Files app.
+4. Tap **Install** (or **Update** if an earlier `app.dineflow.restaurant` build with the same signing key is installed).
+5. Launch **DineFlow** from your home screen or app drawer.
 
 > Tip: If Android shows **"App not installed as package conflicts with an existing package"**, uninstall any debug-signed build first and install the release-signed APK.
 
