@@ -874,7 +874,7 @@ function computeTotalsFromIngredients(resolvedList, servingSizeGramsOverride) {
   let matchedCount = 0;
   let unknownCount = 0;
 
-  const cleanIngredients = resolvedList.slice(0, 30).map(item => {
+  const cleanIngredients = resolvedList.slice(0, 10).map(item => {
     const qty = Math.max(0, Math.min(5000, Number(item.quantity) || 0));
     const unit = normalizeUnit(item.unit);
     const grams = toGramsEquivalent(qty, unit);
@@ -1157,7 +1157,7 @@ async function detectIngredientsWithGemini({ name, description, category, diet }
       label: String(parsed.label || `${name} (AI-estimated ingredients)`).slice(0, 120),
       servingSizeGrams: Math.max(20, Math.min(2000, Number(parsed.servingSizeGrams) || 200)),
       ingredients: parsed.ingredients
-        .slice(0, 20)
+        .slice(0, 10)
         .filter(it => it && it.name && Number(it.quantity) > 0)
         .map(it => ({
           name: String(it.name).trim().slice(0, 60),
@@ -1206,7 +1206,7 @@ async function analyzeDishNutrition(input = {}) {
   // 1. Explicit owner-provided recipe takes top priority
   if (Array.isArray(input.ingredients) && input.ingredients.length > 0) {
     rawIngredients = input.ingredients
-      .slice(0, 30)
+      .slice(0, 10)
       .filter(it => it && String(it.name || "").trim() && Number(it.quantity) > 0)
       .map(it => ({
         name: String(it.name).trim().slice(0, 60),
