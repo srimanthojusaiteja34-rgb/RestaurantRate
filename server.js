@@ -5,6 +5,16 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 const { analyzeDishNutrition, getNutritionProviderStatus } = require("./nutrition-engine");
+const {
+  getRazorpayConfigStatus,
+  verifyFirebaseIdToken,
+  isValidOrderId,
+  firestoreGetOrder,
+  createRazorpayUpiQrForOrder,
+  verifyRazorpayWebhookSignature,
+  processRazorpayWebhookEvent,
+  syncRazorpayQrPaymentStatus
+} = require("./razorpay-engine");
 
 // Load local .env safely if present (excluded from git & Cloud Run uploads)
 try {
@@ -593,6 +603,155 @@ async function handleApiExpandMapLink(req, res, parsedUrl) {
   sendJson(res, 422, { error: "No coordinates found inside that link. Open the pin in Google Maps → Share → Copy link, or tap Pick on Map." });
 }
 
+function readRawBody(req, maxBytes = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", chunk => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error("Payload too large."));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+function extractBearerToken(req) {
+  const h = String(req.headers["authorization"] || "");
+  if (!h.toLowerCase().startsWith("bearer ")) return "";
+  return h.slice(7).trim();
+}
+
+async function handleRazorpayCreateQr(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`rzp-qr:${ip}`, 20, 60000)) {
+    sendJson(res, 429, { error: "Too many QR requests. Please wait a minute." });
+    return;
+  }
+  const cfg = getRazorpayConfigStatus();
+  if (!cfg.configured) {
+    sendJson(res, 503, { error: "Razorpay keys are not configured yet.", configured: false });
+    return;
+  }
+  const idToken = extractBearerToken(req);
+  const caller = await verifyFirebaseIdToken(idToken);
+  if (!caller || !caller.emailVerified) {
+    sendJson(res, 401, { error: "Verified Google Sign-In required to generate a payment QR." });
+    return;
+  }
+  let body;
+  try {
+    const raw = await readRawBody(req, 16 * 1024);
+    body = JSON.parse(raw.toString("utf8") || "{}");
+  } catch (_) {
+    sendJson(res, 400, { error: "Invalid JSON body." });
+    return;
+  }
+  const orderId = String(body?.orderId || "").trim();
+  if (!isValidOrderId(orderId)) {
+    sendJson(res, 400, { error: "Invalid orderId." });
+    return;
+  }
+  try {
+    const orderData = await firestoreGetOrder(orderId);
+    if (!orderData) {
+      sendJson(res, 404, { error: "Order not found." });
+      return;
+    }
+    if (caller.uid !== orderData.customerId && caller.uid !== orderData.restaurantOwnerId) {
+      sendJson(res, 403, { error: "You are not authorized for this order." });
+      return;
+    }
+    const result = await createRazorpayUpiQrForOrder(orderId, orderData);
+    sendJson(res, 200, { ok: true, ...result });
+  } catch (err) {
+    sendJson(res, 500, { error: err?.message || "Could not create Razorpay QR." });
+  }
+}
+
+async function handleRazorpayQrStatus(req, res, parsedUrl) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`rzp-status:${ip}`, 40, 60000)) {
+    sendJson(res, 429, { error: "Too many status checks." });
+    return;
+  }
+  const cfg = getRazorpayConfigStatus();
+  if (!cfg.configured) {
+    sendJson(res, 503, { error: "Razorpay keys are not configured yet.", configured: false });
+    return;
+  }
+  const idToken = extractBearerToken(req);
+  const caller = await verifyFirebaseIdToken(idToken);
+  if (!caller || !caller.emailVerified) {
+    sendJson(res, 401, { error: "Verified Google Sign-In required." });
+    return;
+  }
+  const orderId = String(parsedUrl.searchParams.get("orderId") || "").trim();
+  if (!isValidOrderId(orderId)) {
+    sendJson(res, 400, { error: "Invalid orderId." });
+    return;
+  }
+  try {
+    const orderData = await firestoreGetOrder(orderId);
+    if (!orderData) {
+      sendJson(res, 404, { error: "Order not found." });
+      return;
+    }
+    if (caller.uid !== orderData.customerId && caller.uid !== orderData.restaurantOwnerId) {
+      sendJson(res, 403, { error: "Forbidden." });
+      return;
+    }
+    const status = await syncRazorpayQrPaymentStatus(orderId, orderData);
+    sendJson(res, 200, { ok: true, ...status });
+  } catch (err) {
+    sendJson(res, 500, { error: err?.message || "Could not check payment status." });
+  }
+}
+
+async function handleRazorpayWebhook(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`rzp-webhook:${ip}`, 120, 60000)) {
+    sendJson(res, 429, { error: "Too many webhook requests." });
+    return;
+  }
+  const cfg = getRazorpayConfigStatus();
+  if (!cfg.webhookConfigured) {
+    sendJson(res, 503, { error: "Webhook secret is not configured." });
+    return;
+  }
+  let raw;
+  try {
+    raw = await readRawBody(req, 512 * 1024);
+  } catch (_) {
+    sendJson(res, 400, { error: "Invalid webhook body." });
+    return;
+  }
+  const sig = req.headers["x-razorpay-signature"];
+  if (!verifyRazorpayWebhookSignature(raw, sig)) {
+    sendJson(res, 401, { error: "Invalid webhook signature." });
+    return;
+  }
+  let event;
+  try {
+    event = JSON.parse(raw.toString("utf8"));
+  } catch (_) {
+    sendJson(res, 400, { error: "Malformed JSON." });
+    return;
+  }
+  try {
+    const result = await processRazorpayWebhookEvent(event);
+    sendJson(res, 200, { ok: true, ...result });
+  } catch (err) {
+    console.error("Razorpay webhook processing error:", err?.message || err);
+    sendJson(res, 500, { error: "Webhook processing failed." });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
@@ -673,6 +832,27 @@ const server = http.createServer((req, res) => {
 
   if (pathname === "/api/expand-map-link" && reqMethod === "GET") {
     handleApiExpandMapLink(req, res, parsedUrl);
+    return;
+  }
+
+  if (pathname === "/api/payments/razorpay/status" && reqMethod === "GET") {
+    const rid = String(parsedUrl.searchParams.get("restaurantId") || "").trim();
+    sendJson(res, 200, getRazorpayConfigStatus(rid));
+    return;
+  }
+
+  if (pathname === "/api/payments/razorpay/create-qr" && reqMethod === "POST") {
+    handleRazorpayCreateQr(req, res);
+    return;
+  }
+
+  if (pathname === "/api/payments/razorpay/qr-status" && reqMethod === "GET") {
+    handleRazorpayQrStatus(req, res, parsedUrl);
+    return;
+  }
+
+  if (pathname === "/api/payments/razorpay/webhook" && reqMethod === "POST") {
+    handleRazorpayWebhook(req, res);
     return;
   }
 

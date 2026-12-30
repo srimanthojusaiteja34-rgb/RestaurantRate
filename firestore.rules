@@ -1186,6 +1186,8 @@ service cloud.firestore {
           'customerName', 'table', 'note', 'items',
           'hasSubItems', 'itemCount', 'totalQty', 'total',
           'status', 'paymentStatus', 'paymentMethod', 'paidAt',
+          'razorpayQrId', 'razorpayQrUrl', 'razorpayPaymentId',
+          'razorpayQrExpiresAt', 'razorpayQrAmountPaise',
           'createdAt', 'updatedAt'
         ])
         && data.id == orderId
@@ -1215,6 +1217,11 @@ service cloud.firestore {
         && data.total is number && data.total >= 0 && data.total <= 500000000
         && data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled']
         && isValidOrderPaymentFields(data)
+        && (!('razorpayQrId' in data) || (data.razorpayQrId is string && data.razorpayQrId.size() <= 100))
+        && (!('razorpayQrUrl' in data) || (data.razorpayQrUrl is string && data.razorpayQrUrl.size() <= 500))
+        && (!('razorpayPaymentId' in data) || (data.razorpayPaymentId is string && data.razorpayPaymentId.size() <= 100))
+        && (!('razorpayQrExpiresAt' in data) || (data.razorpayQrExpiresAt is int && data.razorpayQrExpiresAt >= 0))
+        && (!('razorpayQrAmountPaise' in data) || (data.razorpayQrAmountPaise is int && data.razorpayQrAmountPaise >= 0 && data.razorpayQrAmountPaise <= 50000000000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1236,6 +1243,11 @@ service cloud.firestore {
         && request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
         && !('paymentMethod' in request.resource.data)
         && !('paidAt' in request.resource.data)
+        && !('razorpayQrId' in request.resource.data)
+        && !('razorpayQrUrl' in request.resource.data)
+        && !('razorpayPaymentId' in request.resource.data)
+        && !('razorpayQrExpiresAt' in request.resource.data)
+        && !('razorpayQrAmountPaise' in request.resource.data)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && isParentOwnedBy(request.resource.data.restaurantId, request.resource.data.restaurantOwnerId)

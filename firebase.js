@@ -1697,6 +1697,16 @@ export function subscribeOwnerOrders(restaurantId, user, onUpdate, onError) {
   );
 }
 
+export async function getCurrentUserIdToken() {
+  const user = auth.currentUser;
+  if (!user) return "";
+  try {
+    return await user.getIdToken();
+  } catch (_) {
+    return "";
+  }
+}
+
 export function subscribeCustomerOrders(restaurantId, user, onUpdate, onError) {
   if (!restaurantId || !user) return () => {};
   const q = query(

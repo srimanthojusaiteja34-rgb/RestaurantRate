@@ -24,6 +24,7 @@ import {
   createOrder,
   updateOrderStatus,
   markOrderPayment,
+  getCurrentUserIdToken,
   deleteOrderDoc,
   subscribeOwnerOrders,
   subscribeCustomerOrders,
@@ -3522,7 +3523,8 @@ import {
 
   function formatPaymentBadgeText(order) {
     if (isOrderPaid(order)) {
-      return `✓ Payment Done · ${formatPaymentMethodLabel(order.paymentMethod)}`;
+      const autoTag = order.razorpayPaymentId ? " (Auto-verified)" : "";
+      return `✓ Payment Done · ${formatPaymentMethodLabel(order.paymentMethod)}${autoTag}`;
     }
     return "Payment Pending";
   }
@@ -3610,7 +3612,180 @@ import {
       : "Open UPI App (GPay / PhonePe / Paytm)";
   }
 
-  function openPayModal(presetAmount = null) {
+  const razorpayStatusCacheByRest = new Map();
+  let billRazorpayPollTimer = null;
+  let payRazorpayPollTimer = null;
+  let activeRazorpayBillKey = "";
+  let activeRazorpayPayKey = "";
+  let activePayOrder = null;
+
+  function stopBillRazorpayPolling() {
+    if (billRazorpayPollTimer) {
+      clearInterval(billRazorpayPollTimer);
+      billRazorpayPollTimer = null;
+    }
+    activeRazorpayBillKey = "";
+  }
+
+  function stopPayRazorpayPolling() {
+    if (payRazorpayPollTimer) {
+      clearInterval(payRazorpayPollTimer);
+      payRazorpayPollTimer = null;
+    }
+    activeRazorpayPayKey = "";
+  }
+
+  async function getRazorpayStatus(restaurantId = "", force = false) {
+    const cacheKey = String(restaurantId || "__global__");
+    if (razorpayStatusCacheByRest.has(cacheKey) && !force) {
+      return razorpayStatusCacheByRest.get(cacheKey);
+    }
+    try {
+      const qs = restaurantId ? `?restaurantId=${encodeURIComponent(restaurantId)}` : "";
+      const res = await fetch(`/api/payments/razorpay/status${qs}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        razorpayStatusCacheByRest.set(cacheKey, data);
+        return data;
+      }
+    } catch (_) {}
+    return { configured: false, webhookConfigured: false, mode: "unconfigured", restaurantAllowed: false };
+  }
+
+  async function attachRazorpayQrToSurface({
+    order,
+    qrBox,
+    qrSize,
+    captionEl,
+    deepLinkEl,
+    statusNoteEl,
+    surface, // "bill" | "pay"
+    onReady = null
+  }) {
+    const isBill = surface === "bill";
+    const key = `${order.id}:${order.razorpayQrId || ""}:${order.paymentStatus || "unpaid"}`;
+    if (isBill && activeRazorpayBillKey === key && billRazorpayPollTimer) return;
+    if (!isBill && activeRazorpayPayKey === key && payRazorpayPollTimer) return;
+
+    if (isBill) stopBillRazorpayPolling(); else stopPayRazorpayPolling();
+    if (!order || order.paymentStatus === "paid" || order.status === "cancelled") return;
+
+    const status = await getRazorpayStatus(order.restaurantId || "", false);
+    if (!status.configured || !status.restaurantAllowed) {
+      if (statusNoteEl) {
+        if (isBill && isCurrentUserOwner(order.restaurantId) && !status.configured) {
+          statusNoteEl.hidden = false;
+          statusNoteEl.style.color = "#FFB547";
+          statusNoteEl.textContent = "Auto-PAID webhook ready: add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET & RAZORPAY_WEBHOOK_SECRET on Cloud Run to switch this QR to auto-verified Razorpay UPI.";
+        } else {
+          statusNoteEl.hidden = true;
+        }
+      }
+      return;
+    }
+
+    const idToken = await getCurrentUserIdToken();
+    if (!idToken) return;
+
+    const isStillActive = () => isBill
+      ? (activeBillOrder && activeBillOrder.id === order.id)
+      : (activePayOrder && activePayOrder.id === order.id);
+
+    if (!isStillActive()) return;
+    if (isBill) activeRazorpayBillKey = key; else activeRazorpayPayKey = key;
+
+    try {
+      if (captionEl) captionEl.textContent = "Generating verified UPI QR…";
+      const res = await fetch("/api/payments/razorpay/create-qr", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ orderId: order.id })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!isStillActive()) return;
+
+      if (!res.ok || !data.ok) {
+        if (isBill) activeRazorpayBillKey = ""; else activeRazorpayPayKey = "";
+        if (statusNoteEl) {
+          statusNoteEl.hidden = false;
+          statusNoteEl.style.color = "#FFB547";
+          statusNoteEl.textContent = data.error || "Using direct UPI QR fallback right now.";
+        }
+        return;
+      }
+
+      if (data.alreadyPaid) {
+        if (typeof onReady === "function") onReady(data, status);
+        if (captionEl) captionEl.textContent = "Payment Done (UPI QR · Auto-verified)";
+        if (deepLinkEl) deepLinkEl.hidden = true;
+        if (statusNoteEl) statusNoteEl.hidden = true;
+        if (isBill) stopBillRazorpayPolling(); else stopPayRazorpayPolling();
+        return;
+      }
+
+      const boundKey = `${order.id}:${data.qrId || order.razorpayQrId || ""}:unpaid`;
+      if (isBill) activeRazorpayBillKey = boundKey; else activeRazorpayPayKey = boundKey;
+
+      if (typeof onReady === "function") onReady(data, status);
+
+      if (qrBox && data.imageUrl) {
+        qrBox.innerHTML = `<img src="${escapeHtml(data.imageUrl)}" alt="Razorpay UPI QR" style="width:${qrSize}px;height:${qrSize}px;object-fit:contain;border-radius:8px;background:#fff;display:block;margin:0 auto;">`;
+      }
+      if (captionEl) {
+        captionEl.textContent = `Razorpay UPI QR (${status.mode === "live" ? "Live" : "Test"})${data.amountInr ? ` · ₹${data.amountInr}` : ""}`;
+      }
+      if (deepLinkEl) deepLinkEl.hidden = true;
+      if (statusNoteEl) {
+        statusNoteEl.hidden = false;
+        statusNoteEl.style.color = "#38C98A";
+        statusNoteEl.textContent = "Scan with GPay / PhonePe / Paytm — automatically marks PAID (UPI) once the bank confirms.";
+      }
+
+      const timerId = setInterval(async () => {
+        if (!isStillActive()) {
+          if (isBill) stopBillRazorpayPolling(); else stopPayRazorpayPolling();
+          return;
+        }
+        const tok = await getCurrentUserIdToken();
+        if (!tok) return;
+        try {
+          const pollRes = await fetch(`/api/payments/razorpay/qr-status?orderId=${encodeURIComponent(order.id)}`, {
+            headers: { Authorization: `Bearer ${tok}` }
+          });
+          if (pollRes.ok) {
+            const pData = await pollRes.json();
+            if (pData.paid) {
+              if (isBill) stopBillRazorpayPolling(); else stopPayRazorpayPolling();
+              showToast("Payment received! Order automatically marked PAID (UPI).", "success");
+            }
+          }
+        } catch (_) {}
+      }, 5000);
+
+      if (isBill) billRazorpayPollTimer = timerId; else payRazorpayPollTimer = timerId;
+    } catch (_) {
+      if (isBill) activeRazorpayBillKey = ""; else activeRazorpayPayKey = "";
+    }
+  }
+
+  function openPayModalForOrder(order) {
+    if (!order) return;
+    activePayOrder = order;
+    const rest = getActiveRestaurant();
+    const foodMap = new Map((rest.foods || []).map(f => [f.id, f]));
+    const items = Array.isArray(order.items) ? order.items : [];
+    const amt = items.reduce((sum, it) => {
+      const dish = foodMap.get(it.dishId);
+      const unit = dish ? (Number(dish.price) || 0) : (Number(it.price) || 0);
+      return sum + unit * (Number(it.qty) || 1);
+    }, 0) || Number(order.total || 0);
+    openPayModal(amt > 0 ? amt : null, order);
+  }
+
+  function openPayModal(presetAmount = null, targetOrder = null) {
     const rest = getActiveRestaurant();
     if (rest.isEmpty) {
       showToast("Please scan a restaurant QR code first.", "info");
@@ -3623,6 +3798,12 @@ import {
     const missingWrap = document.getElementById("payMissingWrap");
     const ownerSetupBtn = document.getElementById("ownerSetupUpiBtn");
 
+    const linkedOrder = targetOrder || customerOrders.find(o => o.restaurantId === rest.id && o.status !== "cancelled" && !isOrderPaid(o)) || null;
+    activePayOrder = linkedOrder;
+
+    const rzpPayNote = document.getElementById("payRazorpayStatusNote");
+    if (rzpPayNote) rzpPayNote.hidden = true;
+
     if (upi.upiId) {
       configuredWrap.hidden = false;
       missingWrap.hidden = true;
@@ -3634,7 +3815,33 @@ import {
     } else {
       configuredWrap.hidden = true;
       missingWrap.hidden = false;
+      document.getElementById("payUpiQrBox").innerHTML = "";
+      document.getElementById("payUpiIdText").textContent = "";
       ownerSetupBtn.hidden = !isCurrentUserOwner();
+    }
+
+    if (linkedOrder && !isOrderPaid(linkedOrder) && linkedOrder.status !== "cancelled") {
+      attachRazorpayQrToSurface({
+        order: linkedOrder,
+        qrBox: document.getElementById("payUpiQrBox"),
+        qrSize: 184,
+        captionEl: document.getElementById("payPayeeNameText"),
+        deepLinkEl: document.getElementById("payUpiDeepLink"),
+        statusNoteEl: rzpPayNote,
+        surface: "pay",
+        onReady: (data) => {
+          configuredWrap.hidden = false;
+          missingWrap.hidden = true;
+          if (!upi.upiId) {
+            document.getElementById("payUpiIdText").textContent = "Razorpay Verified UPI QR";
+          }
+          if (data.amountInr) {
+            document.getElementById("payAmountInput").value = String(data.amountInr);
+          }
+        }
+      });
+    } else {
+      stopPayRazorpayPolling();
     }
 
     const modal = document.getElementById("payModal");
@@ -3645,6 +3852,8 @@ import {
   }
 
   function closePayModal(opts) {
+    stopPayRazorpayPolling();
+    activePayOrder = null;
     const modal = document.getElementById("payModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
@@ -3933,8 +4142,21 @@ import {
       } else {
         payQrBox.innerHTML = `<span style="padding:6px;text-align:center;color:#166534;font-weight:700;">Paid via ${escapeHtml(payMethodLabel)}</span>`;
       }
-      payCaption.textContent = `Payment Done (${payMethodLabel})`;
+      payCaption.textContent = order.razorpayPaymentId
+        ? `Payment Done (${payMethodLabel} · Auto-verified)`
+        : `Payment Done (${payMethodLabel})`;
       deepLink.hidden = true;
+      const rzpNote = document.getElementById("billRazorpayStatusNote");
+      if (rzpNote) {
+        if (order.razorpayPaymentId) {
+          rzpNote.hidden = false;
+          rzpNote.style.color = "#38C98A";
+          rzpNote.textContent = `Verified Razorpay Payment ID: ${order.razorpayPaymentId}`;
+        } else {
+          rzpNote.hidden = true;
+        }
+      }
+      stopBillRazorpayPolling();
     } else if (upi.upiId) {
       const clampedAmt = Math.min(1000000, Math.max(0, bill.verifiedTotal));
       const upiUri = buildUpiUri({
@@ -3950,12 +4172,30 @@ import {
       deepLink.textContent = clampedAmt > 0 && !bill.hasUnverified
         ? `Pay ₹${clampedAmt} in UPI App (GPay / PhonePe / Paytm)`
         : "Open UPI App (GPay / PhonePe / Paytm)";
+      attachRazorpayQrToSurface({
+        order,
+        qrBox: payQrBox,
+        qrSize: 114,
+        captionEl: payCaption,
+        deepLinkEl: deepLink,
+        statusNoteEl: document.getElementById("billRazorpayStatusNote"),
+        surface: "bill"
+      });
     } else {
       payQrBox.innerHTML = `<span style="padding:6px;text-align:center;">UPI ID not added yet</span>`;
       payCaption.textContent = isCurrentUserOwner()
         ? "Add UPI ID in Edit Restaurant"
         : "Ask staff for payment details";
       deepLink.hidden = true;
+      attachRazorpayQrToSurface({
+        order,
+        qrBox: payQrBox,
+        qrSize: 114,
+        captionEl: payCaption,
+        deepLinkEl: deepLink,
+        statusNoteEl: document.getElementById("billRazorpayStatusNote"),
+        surface: "bill"
+      });
     }
 
     const modal = document.getElementById("billModal");
@@ -3966,6 +4206,7 @@ import {
   }
 
   function closeBillModal(opts) {
+    stopBillRazorpayPolling();
     activeBillOrder = null;
     const modal = document.getElementById("billModal");
     modal.hidden = true;
@@ -4079,7 +4320,10 @@ import {
           ${o.note ? `<div class="order-note-box">Note: ${escapeHtml(o.note)}</div>` : ""}
           <div class="order-card-foot">
             <span class="order-card-total">Total: ₹${computedTotal}</span>
-            ${o.status === "pending" && !paid ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}
+            <div class="btn-row">
+              ${o.status !== "cancelled" && !paid ? `<button type="button" class="btn btn-sm btn-primary" data-pay-order-qr="${escapeHtml(o.id)}">Pay Order QR</button>` : ""}
+              ${o.status === "pending" && !paid ? `<button type="button" class="btn-danger-ghost" data-cancel-order="${escapeHtml(o.id)}">Cancel Order</button>` : ""}
+            </div>
           </div>
         </article>`;
     }).join("");
@@ -5771,6 +6015,13 @@ import {
         }
         return;
       }
+      const payOrdBtn = e.target.closest("[data-pay-order-qr]");
+      if (payOrdBtn) {
+        const oid = payOrdBtn.dataset.payOrderQr;
+        const found = customerOrders.find(o => o.id === oid);
+        if (found) openPayModalForOrder(found);
+        return;
+      }
       const cancelOrderBtn = e.target.closest("[data-cancel-order]");
       if (cancelOrderBtn) {
         const orderId = cancelOrderBtn.dataset.cancelOrder;
@@ -6860,6 +7111,24 @@ import {
         customerOrders = list;
         updateOrderBadges();
         if (!document.getElementById("myOrdersModal").hidden) renderMyOrdersList();
+        if (activePayOrder) {
+          const updatedPay = customerOrders.find(o => o.id === activePayOrder.id);
+          if (updatedPay && isOrderPaid(updatedPay) && !isOrderPaid(activePayOrder)) {
+            activePayOrder = updatedPay;
+            stopPayRazorpayPolling();
+            const cap = document.getElementById("payPayeeNameText");
+            const note = document.getElementById("payRazorpayStatusNote");
+            if (cap) cap.textContent = formatPaymentBadgeText(updatedPay);
+            if (note) {
+              note.hidden = false;
+              note.style.color = "#38C98A";
+              note.textContent = updatedPay.razorpayPaymentId
+                ? `Payment confirmed! Razorpay ID: ${updatedPay.razorpayPaymentId}`
+                : "Payment confirmed!";
+            }
+            showToast("Payment confirmed! Marked as PAID (UPI).", "success");
+          }
+        }
       },
       err => {
         console.warn("Customer orders listener warning:", err?.code || err);
@@ -9627,7 +9896,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "45";
+  const CURRENT_WEB_VERSION = "46";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
