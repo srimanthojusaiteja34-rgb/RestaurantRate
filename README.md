@@ -3,10 +3,10 @@
 **DineFlow** (`RestaurantRate`) is a production restaurant discovery, table QR ordering, auto-billing, instant UPI payment, dish-level feedback, and nutrition analysis platform — available both as a live Cloud Run web/PWA app and as a **standalone Capacitor Android application** (`app.dineflow.restaurant`).
 
 - **Live Backend & Web App**: https://restaurant-rate-513495301489.asia-southeast1.run.app
-- **GitHub Release (`DineFlow Android App`)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.1.0
-- **Direct APK Download (GitHub Release)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.1.0/DineFlow.apk
+- **GitHub Release (`DineFlow Android App`)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0
+- **Direct APK Download (GitHub Release)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk
 - **Direct APK Download (Cloud Run Mirror)**: https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk
-- **Android Package ID**: `app.dineflow.restaurant` (`v2.1.0`, `versionCode 5`)
+- **Android Package ID**: `app.dineflow.restaurant` (`v2.2.0`, `versionCode 6`)
 - **GitHub Repository**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate
 
 ---
@@ -93,7 +93,7 @@ RestaurantRate/
 ├── scripts/
 │   └── prepare-www.js          # Generates Capacitor www/ fallback bundle from offline.html
 ├── android/                    # Full Capacitor Gradle Android project (app.dineflow.restaurant)
-│   ├── app/build.gradle        # versionCode 5, versionName 2.1.0, env-based release signing
+│   ├── app/build.gradle        # versionCode 6, versionName 2.1.0, env-based release signing
 │   └── app/src/main/
 │       ├── AndroidManifest.xml # Permissions, intent <queries>, App Links, security flags
 │       ├── java/app/dineflow/restaurant/MainActivity.java
@@ -198,25 +198,25 @@ To also produce signed release APKs in CI, add these **Repository Secrets**:
 
 ## Download & Install on Android (QR Code & GitHub Release)
 
-Scan the QR code below with any Android phone camera to download the **signed standalone DineFlow APK (`v2.1.0`, `3.1 MB`, Android 6.0+)** directly from the public GitHub Release:
+Scan the QR code below with any Android phone camera to download the **signed standalone DineFlow APK (`v2.2.0`, `3.1 MB`, Android 6.0+)** directly from the public GitHub Release:
 
 <p align="center">
   <img src="distribution/DineFlow-APK-QR-Card.png" alt="Scan to Download DineFlow Android APK" width="380" />
 </p>
 
 ### Direct Links
-- **GitHub Release (`DineFlow Android App`)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.1.0
-- **Direct APK Download (QR Target)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.1.0/DineFlow.apk
+- **GitHub Release (`DineFlow Android App`)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0
+- **Direct APK Download (QR Target)**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk
 - **Cloud Run APK Mirror**: https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk
-- **SHA-256 Checksum**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.1.0/SHA256SUMS.txt
+- **SHA-256 Checksum**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/SHA256SUMS.txt
 
 ### Distribution Folder (`distribution/`)
 | File | Description |
 | --- | --- |
-| `distribution/DineFlow.apk` | Signed release APK (`app.dineflow.restaurant`, `v2.1.0`, `versionCode 5`, `3.1 MB`) |
+| `distribution/DineFlow.apk` | Signed release APK (`app.dineflow.restaurant`, `v2.2.0`, `versionCode 6`, `3.1 MB`) |
 | `distribution/DineFlow-APK-QR.png` | High-contrast 1200×1200 (300 DPI) printable QR code linking directly to the GitHub Release APK |
 | `distribution/DineFlow-APK-QR-Card.png` | Branded 1200×1580 (300 DPI) printable poster card with DineFlow logo & install steps |
-| `distribution/SHA256SUMS.txt` | SHA-256 integrity hash (`0ce9b85bcaf9b94432806076b82f86c672f097898cf9e8a109cb4e8f1362bf30`) |
+| `distribution/SHA256SUMS.txt` | SHA-256 integrity hash (`4c0315fea1f9835f76010f2c639ea0b5ad5174da1b3c5ede1061570fff745406`) |
 | `distribution/RELEASE_NOTES.md` | Release notes used by `.github/workflows/publish-release.yml` |
 
 ### Install Steps (e.g., Motorola Edge 70 Fusion & any Android phone)
