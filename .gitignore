@@ -1,11 +1,29 @@
 node_modules/
+www/
 .env
 .env.*
 !.env.example
 .DS_Store
 *.log
+
+# Keystores & signing secrets (never commit!)
 *.jks
 *.keystore
 keystore.env
-android/build/
 *.idsig
+
+# Android Gradle build outputs & local config
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+android/.idea/
+android/*.iml
+android/app/release/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/res/xml/config.xml
+*.apk
+!download/DineFlow.apk

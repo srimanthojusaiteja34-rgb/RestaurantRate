@@ -1,4 +1,5 @@
 .git/
+.github/
 .env*
 .venv/
 venv/
@@ -17,3 +18,8 @@ firestore.rules
 firebase-blueprint.json
 README.md
 android/
+www/
+scripts/
+capacitor.config.json
+node_modules/@capacitor/
+node_modules/@capacitor-community/

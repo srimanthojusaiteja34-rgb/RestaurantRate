@@ -1,80 +1,228 @@
-# DineFlow — Table Orders, Billing, UPI & Dish Feedback
+# DineFlow — Standalone Android App, Web Platform & Restaurant Intelligence
 
-A mobile-friendly dining feedback and improvement intelligence web app. Diners rate individual dishes with specific kitchen dimensions and quick feedback tags, while restaurant owners get an automatically ranked **Where to Improve** dashboard.
+**DineFlow** (`RestaurantRate`) is a production restaurant discovery, table QR ordering, auto-billing, instant UPI payment, dish-level feedback, and nutrition analysis platform — available both as a live Cloud Run web/PWA app and as a **standalone Capacitor Android application** (`app.dineflow.restaurant`).
 
-## What's New
+- **Live Backend & Web App**: https://restaurant-rate-513495301489.asia-southeast1.run.app
+- **Direct APK Download**: https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk
+- **Android Package ID**: `app.dineflow.restaurant` (`v2.1.0`, `versionCode 5`)
+- **GitHub Repository**: https://github.com/srimanthojusaiteja34-rgb/RestaurantRate
 
-### For Diners (**Rate Food**)
-- Search dishes by name, description, or category
-- Filter by category (`Starters`, `Biryani`, `Main Course`, `Desserts`, `Drinks`), dietary type (`Veg` / `Non-Veg`), and sort order
-- Quick 1–5 star ratings right on each dish card + full **structured feedback sheet**:
-  - Overall 1–5 star rating
-  - Optional aspect scores: **Taste & Flavor**, **Serving Temp**, **Portion Size**, **Value for Money**, **Presentation**
-  - Multi-select improvement tags (*Too salty*, *Too oily*, *Served cold*, *Small portion*, etc.) and praise tags (*Great flavor*, *Perfect spice*, *Served hot*, etc.)
-  - Written suggestion, optional name, and table number (remembered across dishes)
-- **Rate an unlisted dish** flow for items not yet on the menu
+---
 
-### For Restaurant Owners (**Owner Insights**)
-- **Sample demo reviews** included out of the box so you can preview insights immediately (one-click **Clear sample data** when going live)
-- **KPI Summary**: Overall score, total reviews, dishes needing focus, weakest kitchen area
-- **Kitchen Aspect Scores**: Visual bar breakdown across all five dining dimensions with automated coaching takeaways
-- **Top Recurring Feedback**: Clickable frequency bars for issues flagged and what diners love (tap any tag to filter reviews)
-- **Priority Action Plan**: Auto-generated, plain-English improvement diagnoses sorted by urgency, with **In Progress / Resolved** workflow tracking
-- **Dish Performance Breakdown**: Sortable side-by-side table of every menu item
-- **Customer Feedback Feed**: Filter by dish, sentiment (`Needs work ≤ 3★` / `Praise ≥ 4★`), or tag
-- **Export & Print**: Download **CSV** feedback reports, **JSON** backups, or print a clean kitchen briefing (`Print Briefing`)
+## Core Features
 
-### Menu & QR Tools
-- **Menu Manager**: Add, edit, and delete dishes with category, price (₹), Veg/Non-Veg type, description, and optional image URL
-- **Multi-Restaurant Support**: Switch between saved restaurants or create a blank restaurant workspace
-- **QR Code Generator**: Printable table-tent preview pointing to `?restaurant=<id>`, PNG download, and copy share link
-- **QR Scanner**: Camera scanner (`Html5Qrcode`) with safe `?restaurant=` link parsing plus manual Restaurant ID lookup
+### For Diners
+- **Smart Restaurant Discovery**: Search by name, cuisine, category, Veg/Non-Veg, price range, rating, and distance, with trending & top-rated rankings
+- **Nearby Restaurants Map**: Interactive Google Maps view with GPS permission fallback & manual location search (requires `GOOGLE_MAPS_CLIENT_KEY`)
+- **Table QR Ordering & Unlimited Items**: Order 15–32+ dishes in one single ticket directly from a table QR scan
+- **Auto-Generated Bills & UPI Payments**: Bill totals are generated in the Owner dashboard with linked Payment QR (`upi://` native intent) and Rate-Our-Food QR scoped to dishes from that bill
+- **Dish-Level Ratings & Photo Reviews**: 1–5★ overall + Taste, Temperature, Portion Size, Value & Presentation ratings, feedback tags, photo reviews, duplicate-review protection, and edit/delete controls
+- **Favorites & AI/Smart Recommendations**: Save restaurants/dishes and get mood- and budget-based dish recommendations
+- **Automatic Food Nutrition Analyzer**: 8 nutrients (`kcal`, sugar, protein, fat, saturated fat, carbs, fiber, sodium), ingredient breakdown, 9 allergens, high-sugar/sodium warnings, and live Portion Size Calculator (`100g`, `1 serving`, `2 servings`, `Custom`)
 
-### Cloud Sync & Google Sign-In (Firebase)
-- **Live multi-device sync**: Powered by **Firestore Enterprise** (`restaurantrate-db` in `asia-southeast1`) on free Google Cloud Starter Tier project `majestic-text-p4flp`
-- **Google Sign-In**: Popup-based authentication (`signInWithPopup`) — diners see the menu immediately without a login wall, and sign in to publish menus or submit synced reviews
-- **Least-privilege security rules**: Prototype rules deployed via `gcloud alpha firebase security-rules release` (audited **4/5**) covering `/restaurants`, `/dishes`, and PII-free `/reviews`
+### For Restaurant Owners & Admins
+- **Private Workspaces & Role-Based Access**: Separate Owner login/signup and Customer experience; ownership claims require admin approval
+- **Owner SaaS Analytics Dashboard**: Average rating, total reviews, best/lowest dishes, aspect analytics, feedback trends, improvement plan, CSV/JSON exports, and print briefing
+- **Menu & Image Management**: Add, edit, and delete restaurants and dishes with images; owners can configure restaurant UPI ID/QR
+- **Automatic Nutrition Migration & Editor**: Auto-analyzes new dishes on save without blocking menu creation; one-click batch analysis & owner ingredient/quantity editor (`dishNutrition/{dishId}`)
+- **Real-Time Alerts**: Deduplicated notifications for new ratings, table orders, and ownership requests (persistent seen IDs prevent old popups on refresh)
+- **Floating Mobile Navigation**: 5-tab rounded pill bar + right-edge slide-out drawer (`#navDrawer`) with desktop sidebar parity
 
-### Progressive Web App (PWA)
-- **Installable on Android & iPhone**: Full `manifest.json` (`name` & `short_name`: `DineFlow`, `display: "standalone"`, `#0a0f1e` theme/background), plus crisp `192×192`, `512×512`, maskable, and Apple touch PNG icons
-- **Service Worker & Offline Support**: `sw.js` caches the app shell, icons, and local food photos with network-first navigation fallback to `offline.html`, while bypassing Firebase Auth and Firestore live sync traffic
-- **In-App Install Prompt**: Captures `beforeinstallprompt` on Android Chrome/Edge and displays a home-screen tip on iOS Safari
+### Security & Stability
+- **Global Zoom Lock**: Pinch-to-zoom, double-tap zoom, iOS gesture zoom, and `Ctrl`/`Cmd` zoom disabled across HTML/CSS/JS and Android `WebSettings`
+- **Firestore Enterprise Rules**: Deployed least-privilege rules (`restaurantrate-db`, audited **4/5**) covering restaurants, dishes, orders, bills, reviews, favorites, reports, claims, and `dishNutrition`
+- **API Rate Limiting**: Sliding-window rate limiter on `/api/*` endpoints inside `server.js`
+
+---
+
+## Architecture
+
+### 1. Frontend (Vanilla Web + PWA)
+- `index.html`, `style.css`, `script.js` — Zero-build Obsidian Dark (`#0B0D10`) + Amber (`#FFB547`) UI with ES Modules
+- `firebase.js` — Firebase Web SDK v11 (Google Sign-In + Firestore Enterprise real-time sync)
+- `manifest.json`, `sw.js`, `offline.html` — PWA manifest, service worker, and offline fallback
+- `maps-shim.js` — Google Maps JS loader bridge served with `/vendor/js-api-loader/index.js`
+
+### 2. Backend (`server.js` — Node.js 22 on Cloud Run)
+`server.js` stays hosted on **Google Cloud Run** (Node.js cannot run directly inside Android WebView). It serves static assets and exposes:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/maps-config` | Supplies public client Maps key & Map ID (`DEMO_MAP_ID`) |
+| `GET /api/ai-status` | Reports whether Gemini AI key is configured |
+| `GET /api/nutrition/status` | Reports nutrition engine provider & ingredient/template counts |
+| `POST /api/nutrition/analyze` | 3-tier nutrition analyzer (Recipe/USDA/Gemini fallback + 91-ingredient DB) |
+| `GET /api/geocode` | Server-side geocoding proxy (`GOOGLE_MAPS_API_KEY`) |
+| `POST /api/recommendations` | Personalized Gemini AI or Smart Rule Engine recommendations |
+| `GET /.well-known/assetlinks.json` | Android App Links verification for `app.dineflow.restaurant` |
+| `GET /download/DineFlow.apk` | Direct standalone APK download |
+
+### 3. Standalone Android App (Capacitor 7)
+- Wraps DineFlow inside **Capacitor 7 (`BridgeActivity`)** using the Android system WebView — **no Chrome or Chrome Custom Tabs dependency** for normal app navigation
+- Loads the live Cloud Run origin (`https://restaurant-rate-513495301489.asia-southeast1.run.app`) so menu/UI/security updates ship instantly without requiring users to reinstall the APK
+- Bundles `www/offline.html` + `assets/dineflow-cloche-192.png` via `server.errorPath` for full offline handling
+- Custom `MainActivity.java`:
+  - Subclasses `BridgeWebViewClient` (keeps `window.Capacitor` intact) with `onRenderProcessGone` crash recovery
+  - Enforces native zoom lock (`setSupportZoom(false)`, `setBuiltInZoomControls(false)`, `setTextZoom(100)`)
+  - Cleans User-Agent (`; wv` stripped) and persists cookies across launches
+  - Opens Firebase/Google OAuth popups in an **in-app `Dialog` WebView** (never Chrome)
+  - Routes `upi:`, `tel:`, `mailto:`, `geo:`, `whatsapp:`, `wa.me`, and Google Maps to native Android intents
+  - Wires hardware/gesture **Back button** (`OnBackPressedCallback`) to `window.__dfHandleNativeBack()` with double-back-to-exit at root Home
+  - Requests runtime `POST_NOTIFICATIONS` permission on Android 13+
+  - Declares verified Android App Links (`android:autoVerify="true"`)
+
+---
 
 ## Project Structure
 
-```
+```text
 RestaurantRate/
-├── index.html                  # Semantic layout, PWA meta tags, auth strip & modals
-├── style.css                   # Warm obsidian culinary design system & print styles
-├── script.js                   # App controller, insights, realtime wiring & PWA install
-├── firebase.js                 # Firebase Auth (Google Sign-In) & Firestore CRUD/listeners
-├── manifest.json               # Web App Manifest (standalone, icons, shortcuts)
-├── sw.js                       # Service worker (app shell cache + offline fallback)
+├── index.html                  # Main UI, PWA tags & modals
+├── style.css                   # Obsidian Dark + Amber responsive design system & zoom lock
+├── script.js                   # App controller, ordering, billing, nutrition, back-nav hook
+├── firebase.js                 # Firebase Auth (Google Sign-In) & Firestore listeners/CRUD
+├── nutrition-engine.js         # 91-ingredient & 35-template Food Nutrition Analyzer engine
+├── server.js                   # Node.js 22 Cloud Run HTTP server & /api/* routes
+├── maps-shim.js                # Google Maps Platform loader shim
+├── manifest.json               # Web App Manifest (standalone)
+├── sw.js                       # Service worker & offline cache
 ├── offline.html                # Branded offline fallback page
-├── server.js                   # Zero-dependency Node.js static server for Cloud Run
-├── package.json                # Node.js >=22 runtime config
-├── .gcloudignore               # Compact Cloud Run deploy ignore rules
-├── firebase-applet-config.json # Firebase Web App config + firestoreDatabaseId
+├── capacitor.config.json       # Capacitor 7 Android configuration
+├── scripts/
+│   └── prepare-www.js          # Generates Capacitor www/ fallback bundle from offline.html
+├── android/                    # Full Capacitor Gradle Android project (app.dineflow.restaurant)
+│   ├── app/build.gradle        # versionCode 5, versionName 2.1.0, env-based release signing
+│   └── app/src/main/
+│       ├── AndroidManifest.xml # Permissions, intent <queries>, App Links, security flags
+│       ├── java/app/dineflow/restaurant/MainActivity.java
+│       └── res/                # Adaptive icons (mdpi–xxxhdpi), splash_logo.png & Obsidian theme
+├── download/
+│   └── DineFlow.apk            # Signed standalone release APK served at /download/DineFlow.apk
+├── .github/workflows/
+│   └── build-apk.yml           # GitHub Actions CI workflow (debug + optional signed release APK)
+├── .env.example                # Safe environment variable template (no real secrets)
+├── .gitignore                  # Excludes secrets, keystores, node_modules, www & Gradle build dirs
+├── .gcloudignore               # Keeps Cloud Run deploy uploads compact
+├── firestore.rules             # Least-privilege Firestore security rules
 ├── firebase-blueprint.json     # Firestore data model schema
-├── firestore.rules             # Deployed least-privilege Firestore security rules
-├── .firebaserc                 # Bound Google Cloud project (majestic-text-p4flp)
-├── assets/                     # Local food photos + 192/512/maskable/Apple PNG icons
-└── README.md
+├── firebase-applet-config.json # Public Firebase Web App config + database ID
+├── assets/                     # Food photos & DineFlow icons
+└── package.json                # Node >=22 + Capacitor build scripts
 ```
 
-## Technologies
-- HTML5, CSS3 (Vanilla responsive design + safe-area mobile insets + print stylesheet)
-- Vanilla JavaScript (ES6 modules, zero build step)
-- Progressive Web App (`manifest.json`, Service Worker `sw.js`, `offline.html`)
-- Firebase Web SDK v11 (Firestore Enterprise + Google Sign-In)
-- LocalStorage fallback for offline/pre-sign-in preview
-- QRCode.js & HTML5 QR Code (via CDN, with graceful offline fallbacks)
+---
 
-## Install on Android (Chrome)
-1. Open the live app: https://restaurant-rate-513495301489.asia-southeast1.run.app
-2. Tap **Install** in the app header/banner — or tap Chrome's **⋮** menu → **Install app** / **Add to Home screen** → **Install**.
-3. Launch **DineFlow** from your home screen in full-screen standalone mode!
+## Setup & Local Development
 
-## How to Run
-1. Serve the folder over HTTP (`node server.js` or `python3 -m http.server 8090`) or deploy to HTTPS (Cloud Run). ES modules and Service Workers require HTTP/HTTPS (`localhost` or HTTPS).
-2. Sign in with Google on the live HTTPS URL, tap **Publish to Cloud**, and share your generated table QR link so diners' reviews appear live in **Owner Insights**.
+### Prerequisites
+- **Node.js 22+** and `npm`
+- For Android APK builds: **JDK 21** + **Android SDK (API 35)** or **Android Studio**
+
+### Run the Web App / Backend Locally
+```bash
+git clone https://github.com/srimanthojusaiteja34-rgb/RestaurantRate.git
+cd RestaurantRate
+npm install
+cp .env.example .env   # Fill in any optional keys you want locally
+npm start              # Starts http://localhost:8080
+```
+
+### Environment Variables (`.env.example`)
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `GOOGLE_MAPS_CLIENT_KEY` | Optional | Public referrer-restricted Maps JS key for Nearby Map |
+| `GOOGLE_MAPS_MAP_ID` | Optional | Google Maps Map ID (default: `DEMO_MAP_ID`) |
+| `GOOGLE_MAPS_API_KEY` | Optional | Server-only Geocoding proxy key (`/api/geocode`) |
+| `GEMINI_API_KEY` | Optional | Gemini API key for AI recommendations & nutrition detection (rule-based fallback works without it) |
+| `GEMINI_MODEL` | Optional | Default: `gemini-2.0-flash` |
+| `USDA_FDC_API_KEY` | Optional | Optional USDA FoodData Central enrichment for nutrition analysis |
+| `PORT` | Optional | Default: `8080` |
+
+> Never commit `.env`, `*.jks`, `*.keystore`, `keystore.env`, or API keys.
+
+---
+
+## Capacitor Android Build Instructions
+
+### npm Scripts
+```bash
+npm run build:www          # Builds www/ offline fallback bundle
+npm run cap:sync           # Rebuilds www/ and syncs Capacitor plugins into android/
+npm run cap:open           # Opens android/ in Android Studio
+npm run cap:build:debug    # Syncs & builds debug APK
+npm run cap:build:release  # Syncs & builds release APK (signed if env vars are set)
+```
+
+### Build via Command Line (Linux/macOS)
+```bash
+export JAVA_HOME=/path/to/jdk-21
+export ANDROID_HOME=/path/to/android-sdk
+
+npm ci
+npm run cap:sync
+cd android
+./gradlew assembleDebug
+```
+Debug APK output:
+`android/app/build/outputs/apk/debug/app-debug.apk`
+
+### Build a Signed Release APK
+Supply your release keystore strictly via environment variables (never hardcoded):
+```bash
+export KEYSTORE_PATH=/secure/path/to/dineflow-release.jks
+export KEYSTORE_PASS="your-store-password"
+export KEY_ALIAS="your-key-alias"
+
+cd android
+./gradlew assembleRelease
+```
+Signed release APK output:
+`android/app/build/outputs/apk/release/app-release.apk`
+
+### Build via Android Studio
+1. Run `npm ci && npm run cap:sync`
+2. Run `npm run cap:open` (or open the `android/` folder in Android Studio)
+3. Wait for Gradle Sync to finish
+4. Go to **Build → Build Bundle(s) / APK(s) → Build APK(s)** (or **Generate Signed Bundle / APK**)
+
+### GitHub Actions Automated Builds
+Every push affecting Android/Capacitor files (or manual run under **Actions → Build DineFlow Android APK**) compiles `DineFlow-debug-apk` automatically.
+To also produce signed release APKs in CI, add these **Repository Secrets**:
+- `ANDROID_KEYSTORE_BASE64` (base64-encoded `.jks` file)
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+
+---
+
+## Install on an Android Phone (e.g., Motorola Edge 70 Fusion)
+
+1. Download **`DineFlow.apk`** from:
+   - Live link: https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk
+   - Or download the latest artifact from GitHub **Actions**
+2. Tap the downloaded `DineFlow.apk` file
+3. If prompted, allow **Install unknown apps** for your browser/Files app
+4. Tap **Install** (or **Update** if an earlier `app.dineflow.restaurant` build is installed with the same signing key)
+5. Launch **DineFlow** from your home screen or app drawer
+
+> Tip: If Android shows **"App not installed as package conflicts with an existing package"**, uninstall any debug-signed build first and install the release-signed APK.
+
+---
+
+## Backend Deployment (Google Cloud Run)
+
+Deploy the Node.js 22 backend without overwriting existing Maps environment variables:
+```bash
+gcloud alpha run deploy restaurant-rate \
+  --project="majestic-text-p4flp" \
+  --source . \
+  --no-build \
+  --base-image=nodejs22 \
+  --run-upload \
+  --region=asia-southeast1 \
+  --allow-unauthenticated \
+  --max=1 \
+  --no-cpu-boost \
+  --quiet
+```
+
+`.gcloudignore` excludes `android/`, `www/`, `scripts/`, `.github/`, and `@capacitor/*` devDependencies so Cloud Run deployments remain fast and compact while preserving `@googlemaps/js-api-loader`.

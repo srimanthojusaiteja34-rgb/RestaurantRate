@@ -1,0 +1,45 @@
+{
+  "appId": "app.dineflow.restaurant",
+  "appName": "DineFlow",
+  "webDir": "www",
+  "backgroundColor": "#0B0D10",
+  "server": {
+    "url": "https://restaurant-rate-513495301489.asia-southeast1.run.app",
+    "errorPath": "offline.html",
+    "cleartext": false,
+    "allowNavigation": [
+      "restaurant-rate-513495301489.asia-southeast1.run.app",
+      "*.firebaseapp.com",
+      "*.web.app",
+      "accounts.google.com",
+      "*.google.com",
+      "*.googleusercontent.com",
+      "*.googleapis.com",
+      "*.gstatic.com"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#0B0D10",
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false,
+    "appendUserAgent": "DineFlowAndroid/2.1.0"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "backgroundColor": "#0B0D10",
+      "androidSplashResourceName": "splash_logo",
+      "androidScaleType": "CENTER",
+      "showSpinner": false,
+      "splashFullScreen": false,
+      "splashImmersive": false
+    },
+    "StatusBar": {
+      "backgroundColor": "#0B0D10",
+      "style": "DARK",
+      "overlaysWebView": false
+    }
+  }
+}
