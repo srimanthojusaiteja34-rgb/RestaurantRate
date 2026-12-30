@@ -35,8 +35,16 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Ensure Android SDK API 35 is available
+        run: |
+          SDK_MGR="$(command -v sdkmanager || ls -1 "${ANDROID_HOME}/cmdline-tools"/*/bin/sdkmanager 2>/dev/null | head -n 1)"
+          if [ -z "$SDK_MGR" ]; then
+            echo "sdkmanager not found under ANDROID_HOME=${ANDROID_HOME}"
+            exit 1
+          fi
+          echo "Using $SDK_MGR"
+          yes | "$SDK_MGR" --licenses > /dev/null 2>&1 || true
+          "$SDK_MGR" "platforms;android-35" "build-tools;35.0.0" > /dev/null
 
       - name: Install dependencies
         run: npm ci
