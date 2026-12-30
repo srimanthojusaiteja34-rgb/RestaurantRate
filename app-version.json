@@ -1,11 +1,11 @@
 {
-  "webVersion": "43",
+  "webVersion": "44",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Admin can now remove restaurants from Maps and Discover Restaurants. Plus in-app updates, custom addresses & Google Maps link support.",
+  "releaseNotes": "Hid the Direct Bank UPI Payment banner from the customer home screen (owner-only now). Customers can still pay via Pay Bill / Orders when ready.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-30"

@@ -1135,6 +1135,7 @@ import {
     document.querySelectorAll("[data-owner-only]").forEach(el => {
       el.hidden = !ownerMode;
     });
+    if (typeof updateUpiBar === "function") updateUpiBar();
     document.querySelectorAll("[data-customer-only]").forEach(el => {
       el.hidden = ownerMode;
     });
@@ -3560,11 +3561,13 @@ import {
     if (upi.upiId) {
       heroBtn.hidden = false;
       heroBtn.textContent = "Pay Bill (UPI QR)";
-      bar.hidden = false;
-      document.getElementById("upiQrBarKicker").textContent = "Direct Bank UPI Payment";
-      document.getElementById("upiQrBarTitle").textContent = `Pay ${upi.payeeName} via UPI QR`;
-      document.getElementById("upiQrBarSub").textContent = `UPI ID: ${upi.upiId} · GPay, PhonePe, Paytm, BHIM`;
-      document.getElementById("upiQrBarBtn").textContent = "Show UPI QR";
+      bar.hidden = !ownerMode;
+      if (ownerMode) {
+        document.getElementById("upiQrBarKicker").textContent = "Direct Bank UPI Payment";
+        document.getElementById("upiQrBarTitle").textContent = `Pay ${upi.payeeName} via UPI QR`;
+        document.getElementById("upiQrBarSub").textContent = `UPI ID: ${upi.upiId} · GPay, PhonePe, Paytm, BHIM`;
+        document.getElementById("upiQrBarBtn").textContent = "Show UPI QR";
+      }
     } else if (ownerMode) {
       heroBtn.hidden = false;
       heroBtn.textContent = "Set Up UPI QR";
@@ -9582,7 +9585,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "43";
+  const CURRENT_WEB_VERSION = "44";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
