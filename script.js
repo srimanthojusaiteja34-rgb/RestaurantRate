@@ -8983,6 +8983,22 @@ import {
     });
   }
 
+  // Native standalone Android WebView Back button bridge
+  window.__dfHandleNativeBack = function () {
+    try {
+      if (closeTopmostModal()) {
+        return "HANDLED";
+      }
+      if (activeView && activeView !== "rate") {
+        window.history.back();
+        return "HANDLED";
+      }
+      return "ROOT";
+    } catch (_) {
+      return "ROOT";
+    }
+  };
+
   initZoomLock();
   init();
 })();

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0D10">
+  <title>Offline — DineFlow</title>
+  <link rel="icon" type="image/png" href="/assets/dineflow-cloche-192.png">
+  <style>
+    :root {
+      --bg: #0B0D10;
+      --surface: #1B1F26;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #F5F5F5;
+      --muted: #A1A7B3;
+      --accent: #FFB547;
+      --accent-ink: #120D04;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      touch-action: pan-x pan-y;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+      overflow-x: clip;
+    }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      background:
+        radial-gradient(ellipse 70% 340px at 50% 0%, rgba(255, 181, 71, 0.08), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 26px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .icon {
+      width: 82px;
+      height: 82px;
+      border-radius: 20px;
+      margin: 0 auto 18px;
+      display: block;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+    .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+    p {
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.55;
+      margin-bottom: 24px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 13px 18px;
+      border: none;
+      border-radius: 14px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .hint {
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: #7C8391;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img src="/assets/dineflow-cloche-192.png" alt="DineFlow" class="icon">
+    <p class="kicker">No Internet Connection</p>
+    <h1>You're offline right now</h1>
+    <p>DineFlow couldn't reach the server. Check your mobile data or Wi-Fi and try again to load the live menu, place table orders, view bills, and sync feedback.</p>
+    <button type="button" class="btn" id="retryBtn">Try Again</button>
+    <p class="hint">This page will reconnect automatically when you're back online.</p>
+  </main>
+  <script>
+    document.getElementById("retryBtn").addEventListener("click", function () {
+      window.location.href = "https://restaurant-rate-513495301489.asia-southeast1.run.app/";
+    });
+    window.addEventListener("online", function () {
+      window.location.href = "https://restaurant-rate-513495301489.asia-southeast1.run.app/";
+    });
+    document.addEventListener("touchstart", function (e) {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener("touchmove", function (e) {
+      if ((e.touches && e.touches.length > 1) || (e.scale && e.scale !== 1)) e.preventDefault();
+    }, { passive: false });
+    ["gesturestart", "gesturechange", "gestureend"].forEach(function (evt) {
+      document.addEventListener(evt, function (e) { e.preventDefault(); }, { passive: false });
+    });
+    document.addEventListener("wheel", function (e) {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && (["+", "-", "=", "_", "0"].includes(e.key) || ["Equal", "Minus", "NumpadAdd", "NumpadSubtract", "Digit0", "Numpad0"].includes(e.code))) {
+        e.preventDefault();
+      }
+    });
+  </script>
+</body>
+</html>

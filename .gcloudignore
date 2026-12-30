@@ -16,3 +16,4 @@ coverage/
 firestore.rules
 firebase-blueprint.json
 README.md
+android/
