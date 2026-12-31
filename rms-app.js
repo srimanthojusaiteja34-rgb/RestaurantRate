@@ -804,6 +804,23 @@ function attachSubscriptions() {
 
 // ==================== EVENT WIRING ====================
 function wireEvents() {
+  // Share App button in Drawer
+  document.getElementById("drawerShareAppBtn")?.addEventListener("click", async () => {
+    const shareUrl = window.location.origin;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "DineFlow — Restaurant App", text: "Open & install DineFlow!", url: shareUrl });
+        return;
+      } catch (_) {}
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast("App link copied! Share it with anyone.", "success");
+    } catch (_) {
+      toast(shareUrl, "info");
+    }
+  });
+
   // Language selector
   const langSel = document.getElementById("rmsLangSelect");
   if (langSel) {
@@ -1335,6 +1352,9 @@ export function initRmsApp() {
       state.orders = Array.isArray(ctx.orders) ? ctx.orders : [];
       state.reviews = Array.isArray(ctx.reviews) ? ctx.reviews : [];
       if (ctx.uiConfig) applyUiConfig(ctx.uiConfig);
+      if (window.__dineflowStudio && typeof window.__dineflowStudio.syncRestaurant === "function") {
+        window.__dineflowStudio.syncRestaurant(state.restaurantId, state.isOwner, ctx.uiConfig || null);
+      }
       if (restChanged) attachSubscriptions();
       renderAllRmsViews();
     }

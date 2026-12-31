@@ -34,8 +34,11 @@ const PUBLIC_FILES = new Set([
   "/index.html",
   "/style.css",
   "/rms-ui.css",
+  "/rms-studio.css",
   "/script.js",
   "/rms-app.js",
+  "/rms-studio.js",
+  "/rms-studio-themes.js",
   "/rms-data.js",
   "/rms-i18n.js",
   "/firebase.js",
@@ -968,7 +971,7 @@ const server = http.createServer((req, res) => {
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";
     } else if (isAllowedAsset) {
       extraHeaders["Cache-Control"] = "public, max-age=86400";
-    } else if (pathname === "/style.css" || pathname === "/rms-ui.css" || pathname === "/script.js" || pathname === "/rms-app.js" || pathname === "/rms-data.js" || pathname === "/rms-i18n.js" || pathname === "/firebase.js" || pathname === "/maps-shim.js") {
+    } else if (pathname === "/style.css" || pathname === "/rms-ui.css" || pathname === "/rms-studio.css" || pathname === "/rms-studio.js" || pathname === "/rms-studio-themes.js" || pathname === "/script.js" || pathname === "/rms-app.js" || pathname === "/rms-data.js" || pathname === "/rms-i18n.js" || pathname === "/firebase.js" || pathname === "/maps-shim.js") {
       extraHeaders["Cache-Control"] = rawUrl.includes("?v=") ? "public, max-age=86400" : "no-cache, must-revalidate";
     } else {
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";

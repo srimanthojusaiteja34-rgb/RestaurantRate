@@ -1,11 +1,11 @@
 {
-  "webVersion": "48",
+  "webVersion": "49",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Fixed mobile Add Dish right-side overflow + upgraded DineFlow into a full RMS: Smart POS & GST Billing, KDS Orders, Inventory & Recipes, Expenses & P&L, Customer CRM & Loyalty, Table Reservations, Staff RBAC, Multilingual (EN/TE/HI/TA/KN), Admin UI Customizer & Backups.",
+  "releaseNotes": "Ultimate Admin Design Studio: 35+ themes, Background & Gradient/Image/Pattern Studio, 42 colors with WCAG contrast checker, 20 fonts, 12 card/10 button/6 input styles, 12 layouts, 14 widgets, 10 languages, live device preview & Share App.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-30"

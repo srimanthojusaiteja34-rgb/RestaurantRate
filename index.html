@@ -30,6 +30,7 @@
   <link rel="preload" href="/style.css?v=48" as="style">
   <link rel="stylesheet" href="/style.css?v=48">
   <link rel="stylesheet" href="/rms-ui.css?v=48">
+  <link rel="stylesheet" href="/rms-studio.css?v=49">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -1560,38 +1561,16 @@
       <section class="panel"><div class="panel-head"><h3>Staff Activity Audit Logs</h3></div><div id="rmsActivityLogsList" class="rms-list"></div></section>
     </section>
 
-    <!-- ======================= VIEW: ADMIN UI CUSTOMIZER ======================= -->
+    <!-- ======================= VIEW: ULTIMATE ADMIN DESIGN STUDIO ======================= -->
     <section id="view-customize" class="view" aria-labelledby="custUiHeading">
       <div class="page-head">
         <div>
           <p class="page-eyebrow">Live Workspace Studio</p>
-          <h2 id="custUiHeading" class="page-title" data-i18n="cust_ui_title">Admin UI &amp; Layout Customizer</h2>
-          <p class="page-subtitle" data-i18n="cust_ui_subtitle">Customize theme, colors, fonts, light/dark mode, dashboard widgets &amp; navigation arrangement.</p>
+          <h2 id="custUiHeading" class="page-title" data-i18n="cust_ui_title">Ultimate Admin Design Studio</h2>
+          <p class="page-subtitle" data-i18n="cust_ui_subtitle">35+ themes, backgrounds, 40+ colors, typography, cards, layouts, widgets, animations &amp; live device preview.</p>
         </div>
       </div>
-
-      <div class="rms-grid-2">
-        <div class="panel stack-form">
-          <h3>Theme, Colors &amp; Typography (Live Preview)</h3>
-          <div class="field-row">
-            <label class="field"><span>Accent Color</span><input id="rmsCustAccentInput" type="color" value="#FFB547" style="height:44px;padding:4px;"></label>
-            <label class="field"><span>Mode</span><select id="rmsCustModeSelect"><option value="dark">Obsidian Dark</option><option value="light">Clean Light</option></select></label>
-          </div>
-          <div class="field-row">
-            <label class="field"><span>Theme Preset</span><select id="rmsCustThemePreset"><option value="obsidian">Obsidian</option><option value="midnight">Midnight Navy</option><option value="slate">Slate Pro</option><option value="espresso">Warm Espresso</option></select></label>
-            <label class="field"><span>Font Family</span><select id="rmsCustFontSelect"><option value="Plus Jakarta Sans">Plus Jakarta Sans</option><option value="Inter">Inter</option><option value="Outfit">Outfit</option><option value="system-ui">System Default</option></select></label>
-          </div>
-          <div class="rms-actions">
-            <button type="button" class="btn btn-primary" id="rmsCustSaveBtn" data-i18n="btn_save">Save Layout</button>
-            <button type="button" class="btn btn-secondary" id="rmsCustResetBtn" data-i18n="btn_reset">Reset Default</button>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head"><h3>Dashboard Widgets (Drag &amp; Drop or ↑/↓)</h3></div>
-          <div id="rmsCustomizerWidgetsList" class="rms-list"></div>
-        </div>
-      </div>
+      <div id="rmsStudioMount"></div>
     </section>
 
     <!-- ======================= VIEW: SECURITY, BACKUP & NOTIFICATIONS ======================= -->
@@ -1802,6 +1781,10 @@
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
             <span>Owner Portal</span>
           </button>
+          <button type="button" class="nav-drawer-item" id="drawerShareAppBtn">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+            <span data-i18n="share_app">Share DineFlow App</span>
+          </button>
           <button type="button" class="nav-drawer-item" id="drawerCheckUpdateBtn">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><polyline points="21 3 21 9 15 9"></polyline></svg>
             <span>Check for Updates</span>
@@ -1811,7 +1794,7 @@
             <select id="rmsLangSelect"></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v48</span>
+            <span id="drawerVersionLabel">Web v49</span>
           </div>
         </div>
       </div>
@@ -2661,7 +2644,8 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=48"></script>
-  <script type="module" src="/rms-app.js?v=48"></script>
+  <script type="module" src="/script.js?v=49"></script>
+  <script type="module" src="/rms-app.js?v=49"></script>
+  <script type="module" src="/rms-studio.js?v=49"></script>
 </body>
 </html>

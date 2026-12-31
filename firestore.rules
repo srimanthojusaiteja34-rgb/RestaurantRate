@@ -257,15 +257,16 @@ service cloud.firestore {
 
     function isValidUiConfig(cfg) {
       return cfg is map
-        && cfg.size() <= 7
-        && cfg.keys().hasOnly(['accent', 'themePreset', 'mode', 'fontFamily', 'widgetsOrder', 'hiddenWidgets', 'navOrder'])
+        && cfg.size() <= 8
+        && cfg.keys().hasOnly(['accent', 'themePreset', 'mode', 'fontFamily', 'widgetsOrder', 'hiddenWidgets', 'navOrder', 'studioJson'])
         && (!('accent' in cfg) || (cfg.accent is string && cfg.accent.matches('^#[0-9a-fA-F]{6}$')))
-        && (!('themePreset' in cfg) || cfg.themePreset in ['obsidian', 'midnight', 'slate', 'espresso'])
+        && (!('themePreset' in cfg) || (cfg.themePreset is string && cfg.themePreset.size() <= 60))
         && (!('mode' in cfg) || cfg.mode in ['dark', 'light'])
         && (!('fontFamily' in cfg) || (cfg.fontFamily is string && cfg.fontFamily.size() >= 1 && cfg.fontFamily.size() <= 60))
-        && (!('widgetsOrder' in cfg) || (cfg.widgetsOrder is list && cfg.widgetsOrder.size() <= 10))
-        && (!('hiddenWidgets' in cfg) || (cfg.hiddenWidgets is list && cfg.hiddenWidgets.size() <= 10))
-        && (!('navOrder' in cfg) || (cfg.navOrder is list && cfg.navOrder.size() <= 20));
+        && (!('widgetsOrder' in cfg) || (cfg.widgetsOrder is list && cfg.widgetsOrder.size() <= 14))
+        && (!('hiddenWidgets' in cfg) || (cfg.hiddenWidgets is list && cfg.hiddenWidgets.size() <= 14))
+        && (!('navOrder' in cfg) || (cfg.navOrder is list && cfg.navOrder.size() <= 20))
+        && (!('studioJson' in cfg) || (cfg.studioJson is string && cfg.studioJson.size() <= 28000));
     }
 
     function isValidDishRatingFields(data) {
