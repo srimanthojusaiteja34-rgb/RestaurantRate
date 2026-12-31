@@ -252,3 +252,262 @@
   display: none !important;
 }
 
+/* ==================== LUXURY GOLD WELCOME & AUTH SCREEN (Web v57) ==================== */
+.df-welcome-shell {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 20px 18px 28px;
+  background: #07080A;
+  border: 1px solid rgba(196, 162, 101, 0.22);
+  border-radius: 24px;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72);
+  color: #F5F5F5;
+  animation: dfAuthFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dfAuthFadeUp {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes dfLogoGlow {
+  0%, 100% { filter: drop-shadow(0 0 10px rgba(196, 162, 101, 0.30)); }
+  50% { filter: drop-shadow(0 0 20px rgba(255, 181, 71, 0.50)); }
+}
+
+.df-welcome-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.df-welcome-logo {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  object-fit: cover;
+  border: 1px solid rgba(196, 162, 101, 0.42);
+  animation: dfLogoGlow 3.6s ease-in-out infinite;
+}
+
+.df-welcome-brand h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #F5F5F5;
+}
+
+.df-welcome-brand h2 span {
+  color: #C4A265;
+}
+
+.df-welcome-tagline {
+  margin: 0;
+  font-size: 12.5px;
+  color: #A1A7B3;
+  letter-spacing: 0.02em;
+}
+
+/* Top Underline Tabs matching reference screenshot */
+.df-auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  margin-bottom: 18px;
+}
+
+.df-auth-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  color: #A1A7B3;
+  font-size: 14.5px;
+  font-weight: 700;
+  padding: 12px 6px;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.df-auth-tab.is-active {
+  color: #FFFFFF;
+  border-bottom-color: #C4A265;
+}
+
+.df-auth-role-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.df-auth-role-pill {
+  background: #14171C;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 10px;
+  color: #A1A7B3;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 9px 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.df-auth-role-pill.is-active {
+  background: rgba(196, 162, 101, 0.14);
+  border-color: rgba(196, 162, 101, 0.65);
+  color: #F5F5F5;
+}
+
+.df-auth-subtitle {
+  text-align: center;
+  font-size: 13.5px;
+  color: #D4D8E0;
+  margin: 4px 0 14px;
+  line-height: 1.45;
+}
+
+.df-auth-input-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.df-auth-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #14171C;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 10px;
+  color: #F5F5F5;
+  padding: 12px 14px;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.df-auth-input::placeholder {
+  color: #7D8593;
+}
+
+.df-auth-input:focus {
+  border-color: #C4A265;
+}
+
+.df-btn-gold {
+  width: 100%;
+  padding: 13px 16px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #D1B27A 0%, #B89352 100%);
+  color: #0B0D10;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: transform 0.15s ease, filter 0.2s ease;
+}
+
+.df-btn-gold:active {
+  transform: scale(0.985);
+}
+
+.df-btn-gold:hover {
+  filter: brightness(1.06);
+}
+
+.df-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  color: #7D8593;
+  font-size: 12.5px;
+}
+
+.df-auth-divider::before,
+.df-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.df-btn-outline {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  color: #F5F5F5;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.df-btn-outline:hover {
+  border-color: rgba(196, 162, 101, 0.55);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.df-auth-gold-link {
+  background: transparent;
+  border: none;
+  color: #C4A265;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 6px;
+}
+
+.df-auth-footer-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  text-align: center;
+}
+
+.df-auth-admin-link {
+  background: transparent;
+  border: none;
+  color: #6B7280;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+.df-auth-admin-link:hover {
+  color: #C4A265;
+}
+
+.df-auth-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: #8B93A1;
+  text-align: center;
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-welcome-shell,
+  .df-welcome-logo {
+    animation: none !important;
+  }
+}
+

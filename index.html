@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=51">
   <link rel="stylesheet" href="/rms-anim.css?v=50">
-  <link rel="stylesheet" href="/rms-accounts.css?v=53">
+  <link rel="stylesheet" href="/rms-accounts.css?v=57">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -770,38 +770,71 @@
 
     <!-- ======================= VIEW 5: OWNER LOGIN / SIGN UP ======================= -->
     <section id="view-owner-auth" class="view auth-page-view" aria-labelledby="ownerAuthHeading">
-      <div class="auth-page-shell">
-        <article class="panel auth-card is-owner">
-          <div class="auth-card-badge">DineFlow · Owner &amp; Admin Portal</div>
-          <h2 id="ownerAuthHeading" class="auth-card-title">Create Account or Login</h2>
-          <p class="auth-card-lead">Sign in or create your private account with Google. All sessions were logged out — every <strong>Owner</strong> and the <strong>Super Admin</strong> must sign in again. Other restaurants are never shown.</p>
+      <div class="df-welcome-shell">
+        <div class="df-welcome-brand">
+          <img src="/assets/dineflow-cloche-192.png" alt="DineFlow" class="df-welcome-logo" width="68" height="68">
+          <h2 id="ownerAuthHeading">Welcome to Dine<span>Flow</span></h2>
+          <p class="df-welcome-tagline">Smart Restaurant Management Platform</p>
+        </div>
 
-          <ul class="auth-feature-list">
-            <li><strong>Super Admin:</strong> <code>srimanthojusaiteja34@gmail.com</code> (Global Design &amp; Devices)</li>
-            <li><strong>Restaurant Owners:</strong> Create account, save private phone &amp; manage orders/bills/QR</li>
-            <li>Confidential emails &amp; phone numbers — visible to Super Admin only</li>
-            <li>Customers only order &amp; rate food using their restaurant's QR code</li>
-          </ul>
-
-          <!-- Signed Out -->
-          <div id="ownerAuthSignedOut" class="auth-state-box">
-            <button type="button" class="btn btn-google-lg btn-block" id="ownerGoogleSignInBtn">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
-              </svg>
-              <span>Continue with Google</span>
-            </button>
-            <p class="auth-note">New owners request permission from the Super Admin before creating a private restaurant.</p>
-
-            <div class="auth-qr-shortcut">
-              <strong>Dining at a Restaurant?</strong>
-              <p>Customers only use DineFlow to order food and rate dishes using the QR code provided by their restaurant.</p>
-              <button type="button" class="btn btn-secondary btn-block" data-jump-view="qr">Scan Restaurant QR Code →</button>
-            </div>
+        <!-- Signed Out: Exact Reference-Style Luxury Gold Tabs + Real Backend Auth -->
+        <div id="ownerAuthSignedOut" class="auth-state-box">
+          <div class="df-auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button type="button" class="df-auth-tab" data-df-auth-tab="signup">Create an account</button>
+            <button type="button" class="df-auth-tab is-active" data-df-auth-tab="signin">Sign in</button>
           </div>
 
-          <!-- Signed In -->
-          <div id="ownerAuthSignedIn" class="auth-state-box" hidden>
+          <div class="df-auth-role-row" role="group" aria-label="Choose account type">
+            <button type="button" class="df-auth-role-pill is-active" data-df-auth-role="owner">Restaurant Owner</button>
+            <button type="button" class="df-auth-role-pill" data-df-auth-role="customer">Customer</button>
+          </div>
+
+          <p class="df-auth-subtitle" id="dfAuthSubtitle">Welcome back, sign in to manage your restaurant.</p>
+
+          <!-- Owner Pre-Registration Fields (staged cleanly for private setup after Google Sign-In; no plaintext passwords stored) -->
+          <div id="dfOwnerSignupFields" class="df-auth-input-stack" hidden>
+            <input type="text" class="df-auth-input" id="dfPreFullName" maxlength="60" placeholder="Full Name">
+            <input type="text" class="df-auth-input" id="dfPreRestName" maxlength="80" placeholder="Restaurant Name">
+            <input type="tel" class="df-auth-input" id="dfPrePhone" inputmode="tel" maxlength="24" placeholder="Mobile Number (Confidential · Admin Only)">
+          </div>
+
+          <!-- Private Admin Portal Notice (hidden by default; zero public Create Admin option, zero credentials exposed) -->
+          <div id="dfAdminPortalNotice" class="acc-privacy-pill" style="display:none;width:100%;box-sizing:border-box;justify-content:center;text-align:center;">
+            🔒 Protected Super Admin Portal — Authorized account verification required.
+          </div>
+
+          <!-- Real Server-Side CAPTCHA Challenge -->
+          <div id="accCaptchaMount" style="margin-bottom:12px;"></div>
+
+          <!-- Primary Gold Action: Owner / Admin Real Google Sign-In -->
+          <button type="button" class="df-btn-gold" id="ownerGoogleSignInBtn">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="#0B0D10" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
+            </svg>
+            <span id="dfPrimaryAuthBtnLabel">Sign in with Google</span>
+          </button>
+
+          <!-- Customer QR Action (shown when Customer role is selected) -->
+          <button type="button" class="df-btn-gold" id="dfCustomerQrBtn" data-jump-view="qr" hidden>
+            Scan Restaurant QR Code
+          </button>
+
+          <div class="df-auth-divider"><span>or</span></div>
+
+          <button type="button" class="df-btn-outline" data-jump-view="qr">
+            Order &amp; Rate via Table QR Code
+          </button>
+
+          <p class="df-auth-note" id="dfAuthNote">Secured by Google Firebase Auth &amp; server-side CAPTCHA. Owner email &amp; phone stay strictly confidential (Admin only).</p>
+
+          <div class="df-auth-footer-links">
+            <button type="button" class="df-auth-gold-link" data-jump-view="qr">Dining at a restaurant? Scan QR →</button>
+            <button type="button" class="df-auth-admin-link" id="dfOpenAdminPortalBtn">🔒 Private Admin Portal</button>
+          </div>
+        </div>
+
+        <!-- Signed In -->
+        <div id="ownerAuthSignedIn" class="auth-state-box" hidden>
             <div class="auth-profile-chip">
               <span class="auth-profile-avatar" id="ownerProfileAvatar">O</span>
               <div class="auth-profile-meta">
@@ -892,7 +925,6 @@
             <div id="accOwnerContactMount"></div>
             <button type="button" class="btn btn-ghost btn-block" id="ownerSignOutBtn">Sign Out</button>
           </div>
-        </article>
       </div>
     </section>
 
@@ -1804,7 +1836,7 @@
             <select id="rmsLangSelect"></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v56</span>
+            <span id="drawerVersionLabel">Web v57</span>
           </div>
         </div>
       </div>
@@ -2659,10 +2691,10 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=56"></script>
+  <script type="module" src="/script.js?v=57"></script>
   <script type="module" src="/rms-app.js?v=50"></script>
   <script type="module" src="/rms-studio.js?v=55"></script>
   <script type="module" src="/rms-anim.js?v=50"></script>
-  <script type="module" src="/rms-accounts.js?v=56"></script>
+  <script type="module" src="/rms-accounts.js?v=57"></script>
 </body>
 </html>
