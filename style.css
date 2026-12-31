@@ -7900,3 +7900,82 @@ canvas,
     font-size: 16px;
   }
 }
+
+/* ==================== STRICT APP ISOLATION (Web v54) ====================
+   - No browsing of other owners' restaurants anywhere.
+   - Normal app launch = Owner & Super Admin Login / Create Account gate.
+   - Customer mode = strictly locked to the restaurant opened via QR code. */
+[data-view="discover"],
+[data-view="map"],
+[data-view="favorites"],
+[data-jump-view="discover"],
+[data-jump-view="map"],
+[data-jump-view="favorites"],
+[data-explore-disabled] {
+  display: none !important;
+}
+
+body[data-app-mode="auth-gate"] .bottom-nav,
+body[data-app-mode="auth-gate"] #activeRestaurantBtn,
+body[data-app-mode="auth-gate"] #drawerSwitchRestBtn,
+body[data-app-mode="auth-gate"] #drawerSwitchAccountBtn,
+body[data-app-mode="auth-gate"] .desktop-nav [data-view="rate"],
+body[data-app-mode="auth-gate"] .desktop-nav [data-view="customer-auth"],
+body[data-app-mode="auth-gate"] .nav-drawer-group [data-view="customer-auth"] {
+  display: none !important;
+}
+
+body[data-app-mode="qr-customer"] #drawerSwitchRestBtn,
+body[data-app-mode="qr-customer"] #drawerSwitchAccountBtn,
+body[data-app-mode="qr-customer"] [data-view="owner-auth"],
+body[data-app-mode="qr-customer"] [data-view="admin-hub"],
+body[data-app-mode="qr-customer"] .role-entry-strip,
+body[data-app-mode="qr-customer"] #googleSignInBtn {
+  display: none !important;
+}
+
+body[data-app-mode="qr-customer"] #activeRestaurantBtn {
+  pointer-events: none;
+}
+
+body[data-app-mode="qr-customer"] #activeRestaurantBtn .pill-caret {
+  display: none !important;
+}
+
+.auth-qr-shortcut {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 181, 71, 0.07);
+  border: 1px solid rgba(255, 181, 71, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+
+.auth-qr-shortcut strong {
+  color: #FFB547;
+  font-size: 14px;
+}
+
+.auth-qr-shortcut p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.qr-only-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(255, 181, 71, 0.12);
+  border: 1px solid rgba(255, 181, 71, 0.34);
+  color: #FFB547;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}

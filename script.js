@@ -1143,6 +1143,26 @@ import {
   /* =========================== ROLE & VISIBILITY =========================== */
 
   const sessionSubmittedDishes = new Set();
+  let qrCustomerLocked = false;
+
+  function getAppMode() {
+    if (currentUser && isPrimaryAdminUser(currentUser)) return "admin";
+    if (currentUser && (isCurrentUserOwner() || hasOwnerApproval())) return "owner";
+    if (qrCustomerLocked && getActiveRestaurant().id) return "qr-customer";
+    return "auth-gate";
+  }
+
+  function applyAppModeUi() {
+    const mode = getAppMode();
+    document.body.dataset.appMode = mode;
+    const qrBanner = document.getElementById("qrOnlyBanner");
+    if (qrBanner) qrBanner.hidden = mode !== "qr-customer";
+    const mobileTabLabel = document.getElementById("mobileAccountTabLabel");
+    if (mobileTabLabel) {
+      mobileTabLabel.textContent = mode === "qr-customer" ? "Ratings" : currentUser ? "Account" : "Login";
+    }
+    return mode;
+  }
 
   function isCurrentUserOwner(restaurantId = null) {
     const rest = restaurantId ? state.restaurants[restaurantId] : getActiveRestaurant();
@@ -1168,6 +1188,7 @@ import {
         sortEl.value = "default";
       }
     }
+    applyAppModeUi();
   }
 
   /* =========================== NAVIGATION & ANDROID BACK =========================== */
@@ -1334,14 +1355,31 @@ import {
   function switchView(viewName, opts = {}) {
     const fromPopState = Boolean(opts && opts.fromPopState);
     const replace = Boolean(opts && opts.replace);
+    const mode = applyAppModeUi();
+
+    // Never allow browsing other owners' restaurants via Discover, Map, or Saved directory
+    if (viewName === "discover" || viewName === "map" || viewName === "favorites") {
+      viewName = mode === "admin" ? "admin-hub" : mode === "owner" || mode === "qr-customer" ? "rate" : "owner-auth";
+    }
+
+    // Normal launch without QR: only Owner/Admin Login Portal or Camera QR Scanner allowed
+    if (mode === "auth-gate" && viewName !== "owner-auth" && viewName !== "qr") {
+      viewName = "owner-auth";
+    }
+
+    // Customer QR session: strictly menu/ordering, QR scan, and Bill ID / dish ratings
+    if (mode === "qr-customer" && !["rate", "qr", "customer-auth"].includes(viewName)) {
+      viewName = "rate";
+    }
+
     const rmsOwnerViews = new Set(["insights", "menu", "orders", "pos", "inventory", "expenses", "customers", "tables", "staff", "customize", "backups", "admin-hub"]);
     if (viewName === "admin-hub" && !isPrimaryAdminUser(currentUser)) {
       showToast("Super Admin access required.", "error");
-      viewName = "owner-auth";
+      viewName = mode === "qr-customer" ? "rate" : "owner-auth";
     }
-    if (rmsOwnerViews.has(viewName) && !isCurrentUserOwner()) {
+    if (rmsOwnerViews.has(viewName) && viewName !== "admin-hub" && !isCurrentUserOwner()) {
       showToast("Only the restaurant owner can access management views.", "info");
-      viewName = "owner-auth";
+      viewName = mode === "qr-customer" ? "rate" : "owner-auth";
     }
     activeView = viewName;
     document.querySelectorAll(".view").forEach(v => {
@@ -5030,6 +5068,8 @@ import {
             parsedScanUrl = new URL(String(decodedText || "").trim());
           } catch (_) {}
           switchOrCreateRestaurant(detectedId);
+          qrCustomerLocked = true;
+          applyAppModeUi();
           if (parsedScanUrl) {
             const scannedTbl = (parsedScanUrl.searchParams.get("table") || "").trim().slice(0, 12);
             if (scannedTbl) {
@@ -6675,6 +6715,8 @@ import {
       const raw = slugify(document.getElementById("manualRestaurantId").value);
       if (!raw) return;
       switchOrCreateRestaurant(raw, "", true);
+      qrCustomerLocked = true;
+      applyAppModeUi();
       attachActiveCloudListener();
       renderCloudStrip();
       document.getElementById("manualRestaurantId").value = "";
@@ -6682,9 +6724,9 @@ import {
       switchView("rate");
     });
 
-    // Google Sign-In / Sign-Out controls & Dual Login Portal buttons
+    // Google Sign-In / Sign-Out controls — launch portal is strictly Owner & Admin
     document.getElementById("googleSignInBtn").addEventListener("click", () => {
-      switchView("customer-auth");
+      switchView("owner-auth");
     });
     document.getElementById("authUserBtn").addEventListener("click", () => {
       switchView(hasOwnerApproval() || isCurrentUserOwner() ? "owner-auth" : "customer-auth");
@@ -7741,13 +7783,20 @@ import {
       if (activeView === "favorites") renderFavoritesView();
       if (activeView === "customer-auth") renderMyReviewsSection();
       updateNotifBell();
+      applyAppModeUi();
 
       if (!currentUser) {
-        if (getActiveRestaurant().id) {
+        if (qrCustomerLocked && getActiveRestaurant().id) {
           attachPublicMenuListener();
+        } else if (activeView !== "qr") {
+          switchView("owner-auth", { replace: true });
         }
         renderCloudStrip();
         return;
+      }
+
+      if (isPrimaryAdminUser(currentUser) && !qrCustomerLocked && activeView === "owner-auth") {
+        switchView("admin-hub", { replace: true });
       }
 
       authFallbackNeeded = false;
@@ -10239,26 +10288,9 @@ import {
     initThemeToggle();
     bindV32Events();
     refreshAiStatus();
-    if (!unsubPublicRests) {
-      unsubPublicRests = subscribePublicRestaurants(
-        list => {
-          publicRestaurantsList = list;
-          if (activeView === "discover") renderDiscoverView();
-          if (activeView === "map") renderMapView();
-        },
-        err => console.warn("Public restaurants discovery warning:", err?.code || err)
-      );
-    }
-    if (!unsubAllPublicDishes) {
-      unsubAllPublicDishes = subscribeAllPublicDishes(
-        list => {
-          allPublicDishesList = list;
-          if (activeView === "discover") renderDiscoverView();
-          if (activeView === "map") renderMapView();
-        },
-        err => console.warn("Public dishes discovery warning:", err?.code || err)
-      );
-    }
+    // Web v54 strict privacy: never preload or display other owners' restaurants in discovery feeds.
+    publicRestaurantsList = [];
+    allPublicDishesList = [];
     refreshPublicGalleryListener();
   }
 
@@ -10266,7 +10298,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "53";
+  const CURRENT_WEB_VERSION = "54";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
@@ -10609,6 +10641,7 @@ import {
       }
       if (cleanId) {
         state.activeRestaurantId = cleanId;
+        qrCustomerLocked = true;
         saveState();
       }
     }
@@ -10623,26 +10656,23 @@ import {
     renderHeaderAndBadges();
     renderCategories();
     renderMenu();
+    applyAppModeUi();
+
+    const pageParam = (params.get("page") || params.get("mode") || "").toLowerCase();
+    const notifViewParam = (params.get("notifView") || "").toLowerCase();
+    if (qrCustomerLocked) {
+      switchView("rate", { replace: true });
+    } else if (pageParam === "qr") {
+      switchView("qr", { replace: true });
+    } else if (["insights", "orders", "owner-auth", "rate"].includes(notifViewParam)) {
+      handleNotifViewJump(notifViewParam);
+    } else {
+      switchView("owner-auth", { replace: true });
+    }
     try {
       window.history.replaceState({ dfNav: true, view: activeView, modal: null }, "", buildNavUrl(activeView));
     } catch (_) {}
     window.addEventListener("popstate", handlePopState);
-
-    const pageParam = (params.get("page") || params.get("mode") || "").toLowerCase();
-    const notifViewParam = (params.get("notifView") || "").toLowerCase();
-    if (pageParam === "owner" || pageParam === "owner-login" || pageParam === "owner-auth") {
-      switchView("owner-auth", { replace: true });
-    } else if (pageParam === "customer" || pageParam === "customer-login" || pageParam === "customer-auth") {
-      switchView("customer-auth", { replace: true });
-    } else if (pageParam === "discover") {
-      switchView("discover", { replace: true });
-    } else if (pageParam === "map") {
-      switchView("map", { replace: true });
-    } else if (pageParam === "favorites") {
-      switchView("favorites", { replace: true });
-    } else if (["insights", "orders", "owner-auth", "rate", "discover", "favorites", "map"].includes(notifViewParam)) {
-      handleNotifViewJump(notifViewParam);
-    }
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", event => {
         if (event.data && event.data.type === "OPEN_VIEW") {
