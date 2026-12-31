@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=51">
   <link rel="stylesheet" href="/rms-anim.css?v=50">
+  <link rel="stylesheet" href="/rms-accounts.css?v=52">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -956,6 +957,8 @@
           </div>
         </article>
       </div>
+      <div id="accBillVerifyMount"></div>
+      <div class="panel" style="margin-top:14px;" data-acc-my-devices></div>
     </section>
 
     <!-- ======================= VIEW 7: DISCOVER (SMART FINDER + AI + TRENDING) ======================= -->
@@ -1608,6 +1611,19 @@
       <section class="panel"><div class="panel-head"><h3>Backup History</h3></div><div id="rmsBackupsList" class="rms-list"></div></section>
     </section>
 
+
+    <!-- ======================= VIEW: SUPER ADMIN ACCOUNT & DEVICE HUB ======================= -->
+    <section id="view-admin-hub" class="view" aria-labelledby="adminHubHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Super Admin Security Center</p>
+          <h2 id="adminHubHeading" class="page-title">Accounts, Devices &amp; Global Design</h2>
+          <p class="page-subtitle">Manage all Admins, Restaurant Owners &amp; Customers, monitor active devices, remotely log out sessions, and publish Global Design updates.</p>
+        </div>
+      </div>
+      <div id="accAdminHubMount"></div>
+    </section>
+
   </main>
 
   <!-- Floating Cart Bar (shows when customer adds dishes to table order) -->
@@ -1779,6 +1795,10 @@
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20a8 8 0 0 1 16 0"></path></svg>
             <span>Profile &amp; My Reviews</span>
           </button>
+          <button type="button" class="nav-drawer-item" data-view="admin-hub" data-super-admin-only hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            <span>Super Admin Hub</span>
+          </button>
           <button type="button" class="nav-drawer-item" data-view="owner-auth">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
             <span>Owner Portal</span>
@@ -1796,7 +1816,7 @@
             <select id="rmsLangSelect"></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v51</span>
+            <span id="drawerVersionLabel">Web v52</span>
           </div>
         </div>
       </div>
@@ -2646,9 +2666,10 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=51"></script>
+  <script type="module" src="/script.js?v=52"></script>
   <script type="module" src="/rms-app.js?v=50"></script>
-  <script type="module" src="/rms-studio.js?v=51"></script>
+  <script type="module" src="/rms-studio.js?v=52"></script>
   <script type="module" src="/rms-anim.js?v=50"></script>
+  <script type="module" src="/rms-accounts.js?v=52"></script>
 </body>
 </html>

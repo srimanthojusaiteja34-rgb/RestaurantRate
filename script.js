@@ -1334,7 +1334,11 @@ import {
   function switchView(viewName, opts = {}) {
     const fromPopState = Boolean(opts && opts.fromPopState);
     const replace = Boolean(opts && opts.replace);
-    const rmsOwnerViews = new Set(["insights", "menu", "orders", "pos", "inventory", "expenses", "customers", "tables", "staff", "customize", "backups"]);
+    const rmsOwnerViews = new Set(["insights", "menu", "orders", "pos", "inventory", "expenses", "customers", "tables", "staff", "customize", "backups", "admin-hub"]);
+    if (viewName === "admin-hub" && !isPrimaryAdminUser(currentUser)) {
+      showToast("Super Admin access required.", "error");
+      viewName = "owner-auth";
+    }
     if (rmsOwnerViews.has(viewName) && !isCurrentUserOwner()) {
       showToast("Only the restaurant owner can access management views.", "info");
       viewName = "owner-auth";
@@ -1357,6 +1361,7 @@ import {
     if (viewName === "discover") renderDiscoverView();
     if (viewName === "favorites") renderFavoritesView();
     if (viewName === "map") renderMapView();
+    if (viewName === "admin-hub" && window.__dineflowAccounts?.openAdminHub) window.__dineflowAccounts.openAdminHub();
     if (viewName === "owner-auth" || viewName === "customer-auth") {
       renderAuthPages();
       if (viewName === "customer-auth") renderMyReviewsSection();
@@ -10261,7 +10266,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "51";
+  const CURRENT_WEB_VERSION = "52";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

@@ -15,6 +15,21 @@ const {
   processRazorpayWebhookEvent,
   syncRazorpayQrPaymentStatus
 } = require("./razorpay-engine");
+const {
+  getCaptchaConfig,
+  createCaptchaChallenge,
+  verifyCaptchaResponse,
+  verifyFirebaseCaller,
+  registerOrTouchSession,
+  listUserSessions,
+  revokeSession,
+  revokeAllSessionsForUser,
+  getAdminOverview,
+  listAdminAccounts,
+  setAccountStatus,
+  verifyBillForRating,
+  markBillReviewed
+} = require("./account-engine");
 
 // Load local .env safely if present (excluded from git & Cloud Run uploads)
 try {
@@ -36,11 +51,13 @@ const PUBLIC_FILES = new Set([
   "/rms-ui.css",
   "/rms-studio.css",
   "/rms-anim.css",
+  "/rms-accounts.css",
   "/script.js",
   "/rms-app.js",
   "/rms-studio.js",
   "/rms-studio-themes.js",
   "/rms-anim.js",
+  "/rms-accounts.js",
   "/rms-data.js",
   "/rms-i18n.js",
   "/firebase.js",
@@ -761,6 +778,177 @@ async function handleRazorpayWebhook(req, res) {
   }
 }
 
+
+async function readJsonSmall(req, maxBytes = 32 * 1024) {
+  const raw = await readRawBody(req, maxBytes);
+  return JSON.parse(raw.toString("utf8") || "{}");
+}
+
+async function requireAuthCaller(req, res) {
+  const token = extractBearerToken(req);
+  const caller = await verifyFirebaseCaller(token);
+  if (!caller || !caller.emailVerified) {
+    sendJson(res, 401, { error: "Verified Google Sign-In required." });
+    return null;
+  }
+  return caller;
+}
+
+async function handleApiCaptchaVerify(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`cap-ver:${ip}`, 20, 60000)) {
+    sendJson(res, 429, { error: "Too many CAPTCHA attempts. Please wait a minute." });
+    return;
+  }
+  let body;
+  try { body = await readJsonSmall(req, 8 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  const result = await verifyCaptchaResponse({
+    challengeId: body.challengeId,
+    answer: body.answer,
+    externalToken: body.externalToken,
+    ip
+  });
+  sendJson(res, result.ok ? 200 : 400, result);
+}
+
+async function handleSessionRegister(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`ses-reg:${ip}`, 30, 60000)) {
+    sendJson(res, 429, { error: "Too many session requests." });
+    return;
+  }
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  let body = {};
+  try { body = await readJsonSmall(req, 8 * 1024); } catch (_) {}
+  try {
+    const out = await registerOrTouchSession(caller, {
+      sessionId: body.sessionId || "",
+      userAgent: req.headers["user-agent"] || "",
+      ip,
+      captchaPassed: Boolean(body.captchaPassed)
+    });
+    sendJson(res, 200, { ok: true, ...out });
+  } catch (err) {
+    sendJson(res, err.statusCode || 500, { error: err.message, code: err.code || "SESSION_ERROR" });
+  }
+}
+
+async function handleSessionsMine(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  try {
+    const sessions = await listUserSessions(caller.uid);
+    sendJson(res, 200, { ok: true, sessions });
+  } catch (err) {
+    sendJson(res, 500, { error: err.message });
+  }
+}
+
+async function handleSessionRevoke(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    const out = await revokeSession(String(body.sessionId || ""), caller, body.reason || "Device logged out by user");
+    sendJson(res, out.notFound ? 404 : 200, out);
+  } catch (err) {
+    sendJson(res, err.statusCode || 500, { error: err.message });
+  }
+}
+
+async function handleSessionRevokeAll(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  try {
+    const out = await revokeAllSessionsForUser(caller.uid, caller, "User logged out all devices");
+    sendJson(res, 200, out);
+  } catch (err) {
+    sendJson(res, err.statusCode || 500, { error: err.message });
+  }
+}
+
+async function handleAdminOverview(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  if (!caller.isSuperAdmin) { sendJson(res, 403, { error: "Super Admin access required." }); return; }
+  try { sendJson(res, 200, { ok: true, ...(await getAdminOverview()) }); }
+  catch (err) { sendJson(res, 500, { error: err.message }); }
+}
+
+async function handleAdminAccounts(req, res, parsedUrl) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  if (!caller.isSuperAdmin) { sendJson(res, 403, { error: "Super Admin access required." }); return; }
+  try {
+    const accounts = await listAdminAccounts({
+      role: parsedUrl.searchParams.get("role") || "",
+      status: parsedUrl.searchParams.get("status") || "",
+      q: parsedUrl.searchParams.get("q") || ""
+    });
+    sendJson(res, 200, { ok: true, accounts });
+  } catch (err) { sendJson(res, 500, { error: err.message }); }
+}
+
+async function handleAdminAccountStatus(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  if (!caller.isSuperAdmin) { sendJson(res, 403, { error: "Super Admin access required." }); return; }
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    const out = await setAccountStatus({
+      targetUid: String(body.targetUid || ""),
+      newStatus: String(body.status || ""),
+      adminCaller: caller,
+      reason: String(body.reason || "")
+    });
+    sendJson(res, 200, out);
+  } catch (err) { sendJson(res, err.statusCode || 500, { error: err.message }); }
+}
+
+async function handleAdminSessionRevoke(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  if (!caller.isSuperAdmin) { sendJson(res, 403, { error: "Super Admin access required." }); return; }
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    if (body.targetUid && body.all) {
+      sendJson(res, 200, await revokeAllSessionsForUser(String(body.targetUid), caller, body.reason || "Force logout by Super Admin"));
+    } else {
+      const out = await revokeSession(String(body.sessionId || ""), caller, body.reason || "Remote logout by Super Admin");
+      sendJson(res, out.notFound ? 404 : 200, out);
+    }
+  } catch (err) { sendJson(res, err.statusCode || 500, { error: err.message }); }
+}
+
+async function handleBillVerify(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`bill-ver:${ip}`, 20, 60000)) {
+    sendJson(res, 429, { error: "Too many Bill ID checks. Wait a minute." });
+    return;
+  }
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    const out = await verifyBillForRating(body.billId, caller);
+    sendJson(res, out.ok ? 200 : 400, out);
+  } catch (err) { sendJson(res, 500, { error: err.message }); }
+}
+
+async function handleBillMarkReviewed(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try { sendJson(res, 200, await markBillReviewed(body.billId, caller)); }
+  catch (err) { sendJson(res, 500, { error: err.message }); }
+}
+
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
@@ -864,6 +1052,24 @@ const server = http.createServer((req, res) => {
     handleRazorpayWebhook(req, res);
     return;
   }
+
+  if (pathname === "/api/captcha/config" && reqMethod === "GET") { sendJson(res, 200, getCaptchaConfig()); return; }
+  if (pathname === "/api/captcha/challenge" && reqMethod === "GET") {
+    if (!checkRateLimit(`cap-ch:${getClientIp(req)}`, 30, 60000)) { sendJson(res, 429, { error: "Too many CAPTCHA requests." }); return; }
+    sendJson(res, 200, createCaptchaChallenge());
+    return;
+  }
+  if (pathname === "/api/captcha/verify" && reqMethod === "POST") { handleApiCaptchaVerify(req, res); return; }
+  if (pathname === "/api/sessions/register" && reqMethod === "POST") { handleSessionRegister(req, res); return; }
+  if (pathname === "/api/sessions/mine" && reqMethod === "GET") { handleSessionsMine(req, res); return; }
+  if (pathname === "/api/sessions/revoke" && reqMethod === "POST") { handleSessionRevoke(req, res); return; }
+  if (pathname === "/api/sessions/revoke-all" && reqMethod === "POST") { handleSessionRevokeAll(req, res); return; }
+  if (pathname === "/api/admin/overview" && reqMethod === "GET") { handleAdminOverview(req, res); return; }
+  if (pathname === "/api/admin/accounts" && reqMethod === "GET") { handleAdminAccounts(req, res, parsedUrl); return; }
+  if (pathname === "/api/admin/accounts/status" && reqMethod === "POST") { handleAdminAccountStatus(req, res); return; }
+  if (pathname === "/api/admin/sessions/revoke" && reqMethod === "POST") { handleAdminSessionRevoke(req, res); return; }
+  if (pathname === "/api/bills/verify" && reqMethod === "POST") { handleBillVerify(req, res); return; }
+  if (pathname === "/api/bills/mark-reviewed" && reqMethod === "POST") { handleBillMarkReviewed(req, res); return; }
 
   if (pathname.startsWith("/api/")) {
     sendJson(res, 404, { error: "API endpoint not found." });
@@ -973,7 +1179,7 @@ const server = http.createServer((req, res) => {
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";
     } else if (isAllowedAsset) {
       extraHeaders["Cache-Control"] = "public, max-age=86400";
-    } else if (pathname === "/style.css" || pathname === "/rms-ui.css" || pathname === "/rms-studio.css" || pathname === "/rms-studio.js" || pathname === "/rms-studio-themes.js" || pathname === "/rms-anim.css" || pathname === "/rms-anim.js" || pathname === "/script.js" || pathname === "/rms-app.js" || pathname === "/rms-data.js" || pathname === "/rms-i18n.js" || pathname === "/firebase.js" || pathname === "/maps-shim.js") {
+    } else if (pathname === "/style.css" || pathname === "/rms-ui.css" || pathname === "/rms-studio.css" || pathname === "/rms-studio.js" || pathname === "/rms-studio-themes.js" || pathname === "/rms-anim.css" || pathname === "/rms-anim.js" || pathname === "/rms-accounts.css" || pathname === "/rms-accounts.js" || pathname === "/script.js" || pathname === "/rms-app.js" || pathname === "/rms-data.js" || pathname === "/rms-i18n.js" || pathname === "/firebase.js" || pathname === "/maps-shim.js") {
       extraHeaders["Cache-Control"] = rawUrl.includes("?v=") ? "public, max-age=86400" : "no-cache, must-revalidate";
     } else {
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";

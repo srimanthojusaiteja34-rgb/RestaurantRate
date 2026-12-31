@@ -1283,6 +1283,42 @@ export function initDesignStudio() {
   wireStudioEvents();
 
   window.__dineflowStudio = {
+    applyGlobalDesign(globalCfg, mandatoryLocks = []) {
+      if (!globalCfg || typeof globalCfg !== "object") return;
+      const locks = new Set(Array.isArray(mandatoryLocks) ? mandatoryLocks : []);
+      const cur = studioState.config;
+      const merged = { ...cur };
+      if (!locks.size || locks.has("theme")) {
+        merged.themeId = globalCfg.themeId || cur.themeId;
+        merged.mode = globalCfg.mode || cur.mode;
+        merged.bgMode = globalCfg.bgMode || cur.bgMode;
+        merged.bgSolid = globalCfg.bgSolid || cur.bgSolid;
+        merged.bgGradient = globalCfg.bgGradient || cur.bgGradient;
+        merged.bgPattern = globalCfg.bgPattern || cur.bgPattern;
+        merged.visualEffect = globalCfg.visualEffect || cur.visualEffect;
+      }
+      if (!locks.size || locks.has("colors")) {
+        merged.tokens = { ...cur.tokens, ...(globalCfg.tokens || {}) };
+        merged.statusColors = { ...cur.statusColors, ...(globalCfg.statusColors || {}) };
+      }
+      if (!locks.size || locks.has("typography")) {
+        merged.fontFamily = globalCfg.fontFamily || cur.fontFamily;
+        merged.headingFont = globalCfg.headingFont || cur.headingFont;
+        merged.fontSizePx = globalCfg.fontSizePx || cur.fontSizePx;
+      }
+      if (!locks.size || locks.has("components")) {
+        merged.cardStyle = globalCfg.cardStyle || cur.cardStyle;
+        merged.buttonStyle = globalCfg.buttonStyle || cur.buttonStyle;
+        merged.inputStyle = globalCfg.inputStyle || cur.inputStyle;
+        merged.borderRadiusPx = globalCfg.borderRadiusPx || cur.borderRadiusPx;
+      }
+      if (!locks.size || locks.has("layout")) {
+        merged.layoutPreset = globalCfg.layoutPreset || cur.layoutPreset;
+      }
+      if (globalCfg.brandName) merged.brandName = globalCfg.brandName;
+      applyStudioConfig(merged);
+      renderStudio();
+    },
     syncRestaurant(restId, isOwner, uiConfig) {
       studioState.restaurantId = restId || "";
       studioState.isOwner = Boolean(isOwner);

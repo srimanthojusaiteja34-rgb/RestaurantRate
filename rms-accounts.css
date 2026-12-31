@@ -1,0 +1,125 @@
+/* ================================================================
+   DineFlow Three-Account Hub, Global Design Sync, CAPTCHA,
+   Verified Bill ID Rating & Multi-Device Session Manager Styles
+   ================================================================ */
+
+.acc-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+@media (min-width: 720px) {
+  .acc-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.acc-kpi-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.acc-kpi-label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.acc-kpi-val {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.acc-captcha-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acc-device-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.acc-device-card.is-current {
+  border-color: rgba(56, 201, 138, 0.55);
+}
+
+.acc-device-card.is-revoked {
+  opacity: 0.65;
+}
+
+.acc-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.acc-role-badge.is-super_admin { background: rgba(255, 181, 71, 0.2); color: #FFB547; }
+.acc-role-badge.is-owner { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+.acc-role-badge.is-customer { background: rgba(56, 201, 138, 0.18); color: #38C98A; }
+
+.acc-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.acc-status-badge.is-active { background: rgba(56, 201, 138, 0.16); color: #38C98A; }
+.acc-status-badge.is-suspended,
+.acc-status-badge.is-deactivated,
+.acc-status-badge.is-revoked { background: rgba(255, 92, 92, 0.18); color: #FF5C5C; }
+
+.acc-bill-verified-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(56, 201, 138, 0.08);
+  border: 1px solid rgba(56, 201, 138, 0.38);
+  margin-top: 12px;
+}
+
+.acc-sync-banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 181, 71, 0.10);
+  border: 1px solid rgba(255, 181, 71, 0.30);
+  font-size: 12.5px;
+  color: var(--text);
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

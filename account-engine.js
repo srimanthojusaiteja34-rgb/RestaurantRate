@@ -1,0 +1,610 @@
+"use strict";
+
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const ROOT = __dirname;
+const PRIMARY_ADMIN_UID = "5xKyzjD1z5X5FXBpirKxnaYebNu1";
+const PRIMARY_ADMIN_EMAIL = "srimanthojusaiteja34@gmail.com";
+const EPHEMERAL_HMAC_SECRET = crypto.randomBytes(32).toString("hex");
+const RATING_WINDOW_DAYS = Math.max(1, Math.min(90, Number(process.env.BILL_RATING_WINDOW_DAYS) || 14));
+
+// In-memory single-use CAPTCHA nonce store (bounded to prevent memory growth)
+const usedCaptchaNonces = new Map();
+function pruneNonces() {
+  const now = Date.now();
+  if (usedCaptchaNonces.size < 2000) return;
+  for (const [k, exp] of usedCaptchaNonces.entries()) {
+    if (exp < now) usedCaptchaNonces.delete(k);
+  }
+}
+
+let cachedFirebaseCfg = null;
+function getFirebaseConfig() {
+  if (cachedFirebaseCfg) return cachedFirebaseCfg;
+  try {
+    cachedFirebaseCfg = JSON.parse(fs.readFileSync(path.join(ROOT, "firebase-applet-config.json"), "utf8"));
+  } catch (_) {
+    cachedFirebaseCfg = { projectId: "majestic-text-p4flp", firestoreDatabaseId: "restaurantrate-db", apiKey: "" };
+  }
+  return cachedFirebaseCfg;
+}
+
+function getCaptchaSecret() {
+  return String(process.env.CAPTCHA_HMAC_SECRET || "").trim() || EPHEMERAL_HMAC_SECRET;
+}
+
+function getCaptchaConfig() {
+  if (process.env.TURNSTILE_SECRET_KEY) return { provider: "turnstile", configured: true };
+  if (process.env.RECAPTCHA_SECRET_KEY) return { provider: "recaptcha", configured: true };
+  return { provider: "hmac-challenge", configured: true };
+}
+
+function createCaptchaChallenge() {
+  const a = crypto.randomInt(2, 16);
+  const b = crypto.randomInt(2, 12);
+  const op = crypto.randomInt(0, 2) === 0 ? "+" : "-";
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  const answer = op === "+" ? hi + lo : hi - lo;
+  const nonce = crypto.randomBytes(10).toString("hex");
+  const expiresAt = Date.now() + 5 * 60 * 1000;
+  const payload = `${nonce}:${answer}:${expiresAt}`;
+  const signature = crypto.createHmac("sha256", getCaptchaSecret()).update(payload).digest("hex");
+  const token = Buffer.from(`${nonce}:${expiresAt}:${signature}`).toString("base64url");
+  return {
+    provider: getCaptchaConfig().provider,
+    challengeId: token,
+    prompt: `Security check: What is ${hi} ${op} ${lo}?`,
+    accessibleHint: op === "+" ? `Add ${hi} and ${lo}` : `Subtract ${lo} from ${hi}`,
+    expiresAt
+  };
+}
+
+async function verifyCaptchaResponse({ challengeId = "", answer = "", externalToken = "", ip = "" }) {
+  const cfg = getCaptchaConfig();
+  if (cfg.provider === "turnstile" && externalToken) {
+    try {
+      const form = new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY, response: String(externalToken), remoteip: String(ip || "") });
+      const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form });
+      const d = await r.json().catch(() => ({}));
+      return { ok: Boolean(d.success), provider: "turnstile" };
+    } catch (_) {
+      return { ok: false, error: "CAPTCHA verification unavailable." };
+    }
+  }
+  if (cfg.provider === "recaptcha" && externalToken) {
+    try {
+      const form = new URLSearchParams({ secret: process.env.RECAPTCHA_SECRET_KEY, response: String(externalToken), remoteip: String(ip || "") });
+      const r = await fetch("https://www.google.com/recaptcha/api/siteverify", { method: "POST", body: form });
+      const d = await r.json().catch(() => ({}));
+      return { ok: Boolean(d.success), provider: "recaptcha" };
+    } catch (_) {
+      return { ok: false, error: "CAPTCHA verification unavailable." };
+    }
+  }
+
+  // Fallback: server-signed HMAC single-use challenge
+  if (!challengeId || answer === "" || answer === null || answer === undefined) {
+    return { ok: false, error: "Please complete the CAPTCHA check." };
+  }
+  let decoded;
+  try {
+    decoded = Buffer.from(String(challengeId), "base64url").toString("utf8");
+  } catch (_) {
+    return { ok: false, error: "Invalid CAPTCHA challenge." };
+  }
+  const parts = decoded.split(":");
+  if (parts.length !== 3) return { ok: false, error: "Malformed CAPTCHA token." };
+  const [nonce, expStr, providedSig] = parts;
+  const expiresAt = Number(expStr);
+  if (!nonce || !Number.isFinite(expiresAt) || Date.now() > expiresAt) {
+    return { ok: false, error: "CAPTCHA expired. Please try a new challenge." };
+  }
+  if (usedCaptchaNonces.has(nonce)) {
+    return { ok: false, error: "CAPTCHA already used. Please refresh challenge." };
+  }
+  const ansNum = Number(String(answer).trim());
+  if (!Number.isInteger(ansNum)) {
+    return { ok: false, error: "Incorrect CAPTCHA answer." };
+  }
+  const expectedSig = crypto.createHmac("sha256", getCaptchaSecret()).update(`${nonce}:${ansNum}:${expiresAt}`).digest("hex");
+  const aBuf = Buffer.from(expectedSig, "hex");
+  const bBuf = Buffer.from(String(providedSig || ""), "hex");
+  if (aBuf.length !== bBuf.length || !crypto.timingSafeEqual(aBuf, bBuf)) {
+    return { ok: false, error: "Incorrect CAPTCHA answer. A new challenge is ready." };
+  }
+  pruneNonces();
+  usedCaptchaNonces.set(nonce, expiresAt);
+  return { ok: true, provider: "hmac-challenge" };
+}
+
+// Verify Firebase Auth ID Token via Google Identity Toolkit
+async function verifyFirebaseCaller(idToken) {
+  const token = String(idToken || "").trim();
+  if (!token || token.length > 4096) return null;
+  const apiKey = getFirebaseConfig().apiKey;
+  if (!apiKey) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken: token }),
+      signal: controller.signal
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const user = Array.isArray(data?.users) ? data.users[0] : null;
+    if (!user || !user.localId) return null;
+    const uid = String(user.localId);
+    const email = String(user.email || "");
+    const emailVerified = Boolean(user.emailVerified);
+    const isSuperAdmin = uid === PRIMARY_ADMIN_UID && email === PRIMARY_ADMIN_EMAIL && emailVerified;
+    return {
+      uid,
+      email,
+      emailVerified,
+      displayName: String(user.displayName || email.split("@")[0] || "User").slice(0, 60),
+      isSuperAdmin
+    };
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Cloud Run Metadata Server ADC Token (cached)
+let cachedAdc = { token: "", expiresAt: 0 };
+async function getMetadataAccessToken() {
+  if (cachedAdc.token && Date.now() < cachedAdc.expiresAt - 60000) return cachedAdc.token;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", {
+      headers: { "Metadata-Flavor": "Google" },
+      signal: controller.signal
+    });
+    if (!res.ok) throw new Error(`Metadata token unavailable (HTTP ${res.status})`);
+    const data = await res.json();
+    if (!data?.access_token) throw new Error("Missing access_token");
+    cachedAdc = { token: data.access_token, expiresAt: Date.now() + (Number(data.expires_in) || 300) * 1000 };
+    return cachedAdc.token;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getDbBaseUrl() {
+  const { projectId, firestoreDatabaseId } = getFirebaseConfig();
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(firestoreDatabaseId)}/documents`;
+}
+
+function fromFsValue(v) {
+  if (!v || typeof v !== "object") return undefined;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("booleanValue" in v) return Boolean(v.booleanValue);
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("nullValue" in v) return null;
+  if ("arrayValue" in v) return (Array.isArray(v.arrayValue?.values) ? v.arrayValue.values : []).map(fromFsValue);
+  if ("mapValue" in v) {
+    const out = {};
+    for (const [k, val] of Object.entries(v.mapValue?.fields || {})) out[k] = fromFsValue(val);
+    return out;
+  }
+  return undefined;
+}
+
+function toFsValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === "boolean") return { booleanValue: v };
+  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFsValue) } };
+  if (typeof v === "object") {
+    const fields = {};
+    for (const [k, val] of Object.entries(v)) {
+      if (val !== undefined) fields[k] = toFsValue(val);
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(v) };
+}
+
+function decodeDoc(doc) {
+  if (!doc || !doc.name) return null;
+  const id = doc.name.split("/").pop();
+  const out = { id };
+  for (const [k, v] of Object.entries(doc.fields || {})) out[k] = fromFsValue(v);
+  return out;
+}
+
+async function fsGet(col, docId) {
+  const token = await getMetadataAccessToken();
+  const res = await fetch(`${getDbBaseUrl()}/${encodeURIComponent(col)}/${encodeURIComponent(docId)}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore GET ${col}/${docId} failed (${res.status})`);
+  return decodeDoc(await res.json());
+}
+
+async function fsList(col, pageSize = 200) {
+  const token = await getMetadataAccessToken();
+  const res = await fetch(`${getDbBaseUrl()}/${encodeURIComponent(col)}?pageSize=${Math.min(300, pageSize)}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`Firestore LIST ${col} failed (${res.status})`);
+  const data = await res.json().catch(() => ({}));
+  return (Array.isArray(data?.documents) ? data.documents : []).map(decodeDoc).filter(Boolean);
+}
+
+async function fsPatch(col, docId, updates) {
+  const token = await getMetadataAccessToken();
+  const keys = Object.keys(updates || {});
+  if (!keys.length) return;
+  const mask = keys.map(k => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join("&");
+  const fields = {};
+  for (const k of keys) fields[k] = toFsValue(updates[k]);
+  const res = await fetch(`${getDbBaseUrl()}/${encodeURIComponent(col)}/${encodeURIComponent(docId)}?${mask}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields })
+  });
+  if (!res.ok) throw new Error(`Firestore PATCH ${col}/${docId} failed (${res.status})`);
+}
+
+function parseUserAgent(uaRaw = "") {
+  const ua = String(uaRaw || "");
+  let deviceType = "Desktop";
+  if (/iPad|Tablet/i.test(ua)) deviceType = "Tablet";
+  else if (/Android/i.test(ua)) deviceType = "Android Phone";
+  else if (/iPhone|iPod/i.test(ua)) deviceType = "iPhone";
+
+  let browser = "Browser";
+  if (/Edg\//i.test(ua)) browser = "Edge";
+  else if (/Chrome\//i.test(ua)) browser = "Chrome";
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = "Safari";
+  else if (/Firefox\//i.test(ua)) browser = "Firefox";
+  else if (/wv\)|DineFlow/i.test(ua)) browser = "DineFlow App";
+
+  let os = "Unknown OS";
+  if (/Android/i.test(ua)) os = "Android";
+  else if (/iPhone|iPad|iOS/i.test(ua)) os = "iOS";
+  else if (/Windows/i.test(ua)) os = "Windows";
+  else if (/Mac OS X/i.test(ua)) os = "macOS";
+  else if (/Linux/i.test(ua)) os = "Linux";
+
+  return { deviceType, browser, os };
+}
+
+function makeShortId(prefix) {
+  return `${prefix}_${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
+}
+
+async function logAuthEvent({ uid, email, role, event, details = "", ip = "", actorUid = "" }) {
+  try {
+    const id = makeShortId("EVT");
+    await fsPatch("authEvents", id, {
+      id,
+      uid: String(uid || ""),
+      email: String(email || "").slice(0, 120),
+      role: String(role || "customer"),
+      event: String(event || "activity").slice(0, 60),
+      details: String(details || "").slice(0, 260),
+      ipHash: ip ? crypto.createHash("sha256").update(String(ip)).digest("hex").slice(0, 16) : "",
+      actorUid: String(actorUid || uid || ""),
+      createdAt: new Date().toISOString()
+    });
+  } catch (_) {}
+}
+
+async function resolveUserRole(caller) {
+  if (caller.isSuperAdmin) return "super_admin";
+  try {
+    const approved = await fsGet("approvedOwners", caller.uid);
+    if (approved && (approved.status || "active") === "active") return "owner";
+  } catch (_) {}
+  return "customer";
+}
+
+async function registerOrTouchSession(caller, { sessionId = "", userAgent = "", ip = "", captchaPassed = false }) {
+  const existingAcc = await fsGet("accountDirectory", caller.uid).catch(() => null);
+  if (existingAcc && (existingAcc.status === "suspended" || existingAcc.status === "deactivated")) {
+    await logAuthEvent({ uid: caller.uid, email: caller.email, role: existingAcc.role, event: "blocked_login_suspended", ip });
+    const err = new Error(`Your account is ${existingAcc.status}. Contact Super Admin.`);
+    err.statusCode = 403;
+    err.code = "ACCOUNT_SUSPENDED";
+    throw err;
+  }
+
+  const role = await resolveUserRole(caller);
+  const nowIso = new Date().toISOString();
+  const uniqueId = existingAcc?.uniqueId || (
+    role === "super_admin" ? "DF-ADMIN-01"
+      : role === "owner" ? `DF-OWN-${caller.uid.slice(0, 6).toUpperCase()}`
+        : `DF-CUS-${caller.uid.slice(0, 6).toUpperCase()}`
+  );
+
+  await fsPatch("accountDirectory", caller.uid, {
+    uid: caller.uid,
+    uniqueId,
+    email: caller.email,
+    displayName: caller.displayName,
+    role,
+    status: existingAcc?.status || "active",
+    lastLoginAt: nowIso,
+    createdAt: existingAcc?.createdAt || nowIso,
+    updatedAt: nowIso
+  });
+
+  const cleanSid = /^[a-zA-Z0-9_-]{8,80}$/.test(String(sessionId || "")) ? String(sessionId) : makeShortId("SES");
+  const existingSes = await fsGet("authSessions", cleanSid).catch(() => null);
+  if (existingSes && existingSes.uid === caller.uid && existingSes.status === "revoked") {
+    const err = new Error("This device session was logged out remotely. Please sign in again.");
+    err.statusCode = 401;
+    err.code = "SESSION_REVOKED";
+    throw err;
+  }
+
+  const { deviceType, browser, os } = parseUserAgent(userAgent);
+  const isNew = !existingSes || existingSes.uid !== caller.uid;
+  const sessionData = {
+    id: cleanSid,
+    uid: caller.uid,
+    email: caller.email,
+    displayName: caller.displayName,
+    role,
+    deviceType,
+    browser,
+    os,
+    status: "active",
+    captchaVerified: Boolean(captchaPassed || existingSes?.captchaVerified),
+    createdAt: isNew ? nowIso : (existingSes.createdAt || nowIso),
+    lastActiveAt: nowIso
+  };
+  await fsPatch("authSessions", cleanSid, sessionData);
+  if (isNew) {
+    await logAuthEvent({ uid: caller.uid, email: caller.email, role, event: "device_login", details: `${deviceType} · ${browser} (${os})`, ip });
+  }
+  return { session: sessionData, role, uniqueId, status: existingAcc?.status || "active" };
+}
+
+async function listUserSessions(uid) {
+  const all = await fsList("authSessions", 250);
+  return all
+    .filter(s => s.uid === uid)
+    .sort((a, b) => String(b.lastActiveAt || "").localeCompare(String(a.lastActiveAt || "")));
+}
+
+async function revokeSession(sessionId, actorCaller, reason = "Remote logout") {
+  const ses = await fsGet("authSessions", sessionId);
+  if (!ses) return { ok: false, notFound: true };
+  if (!actorCaller.isSuperAdmin && ses.uid !== actorCaller.uid) {
+    const err = new Error("Forbidden: cannot terminate another user's device.");
+    err.statusCode = 403;
+    throw err;
+  }
+  const nowIso = new Date().toISOString();
+  await fsPatch("authSessions", sessionId, {
+    status: "revoked",
+    revokedAt: nowIso,
+    revokedBy: actorCaller.uid,
+    revokeReason: String(reason || "Remote logout").slice(0, 120)
+  });
+  await logAuthEvent({
+    uid: ses.uid,
+    email: ses.email,
+    role: ses.role,
+    event: "session_revoked",
+    details: `${ses.deviceType} · ${ses.browser} (${reason})`,
+    actorUid: actorCaller.uid
+  });
+  return { ok: true, sessionId, revokedAt: nowIso };
+}
+
+async function revokeAllSessionsForUser(targetUid, actorCaller, reason = "Logout all devices") {
+  if (!actorCaller.isSuperAdmin && targetUid !== actorCaller.uid) {
+    const err = new Error("Forbidden.");
+    err.statusCode = 403;
+    throw err;
+  }
+  const sessions = await listUserSessions(targetUid);
+  const active = sessions.filter(s => s.status === "active");
+  const nowIso = new Date().toISOString();
+  for (const s of active) {
+    await fsPatch("authSessions", s.id, {
+      status: "revoked",
+      revokedAt: nowIso,
+      revokedBy: actorCaller.uid,
+      revokeReason: String(reason).slice(0, 120)
+    });
+  }
+  await logAuthEvent({
+    uid: targetUid,
+    email: active[0]?.email || "",
+    role: active[0]?.role || "",
+    event: "sessions_revoked_all",
+    details: `Revoked ${active.length} device(s) — ${reason}`,
+    actorUid: actorCaller.uid
+  });
+  return { ok: true, revokedCount: active.length };
+}
+
+async function getAdminOverview() {
+  const [accounts, sessions, events, globalDesign] = await Promise.all([
+    fsList("accountDirectory", 300),
+    fsList("authSessions", 300),
+    fsList("authEvents", 100),
+    fsGet("appSettings", "globalDesign").catch(() => null)
+  ]);
+  const counts = {
+    admins: accounts.filter(a => a.role === "super_admin").length,
+    owners: accounts.filter(a => a.role === "owner").length,
+    customers: accounts.filter(a => a.role === "customer").length,
+    activeAccounts: accounts.filter(a => (a.status || "active") === "active").length,
+    suspendedAccounts: accounts.filter(a => a.status === "suspended" || a.status === "deactivated").length,
+    activeSessions: sessions.filter(s => s.status === "active").length,
+    revokedSessions: sessions.filter(s => s.status === "revoked").length
+  };
+  events.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  sessions.sort((a, b) => String(b.lastActiveAt || "").localeCompare(String(a.lastActiveAt || "")));
+  return {
+    counts,
+    globalDesignVersion: globalDesign?.version || 1,
+    globalDesignUpdatedAt: globalDesign?.updatedAt || "",
+    recentEvents: events.slice(0, 30),
+    activeDevices: sessions.filter(s => s.status === "active").slice(0, 40)
+  };
+}
+
+async function listAdminAccounts({ role = "", status = "", q = "" }) {
+  const accounts = await fsList("accountDirectory", 300);
+  const needle = String(q || "").trim().toLowerCase();
+  return accounts
+    .filter(a => (!role || a.role === role))
+    .filter(a => (!status || (a.status || "active") === status))
+    .filter(a => !needle || `${a.uniqueId || ""} ${a.displayName || ""} ${a.email || ""}`.toLowerCase().includes(needle))
+    .sort((a, b) => String(b.lastLoginAt || "").localeCompare(String(a.lastLoginAt || "")));
+}
+
+async function setAccountStatus({ targetUid, newStatus, adminCaller, reason = "" }) {
+  if (!adminCaller.isSuperAdmin) {
+    const err = new Error("Super Admin access required.");
+    err.statusCode = 403;
+    throw err;
+  }
+  if (!["active", "suspended", "deactivated"].includes(newStatus)) {
+    const err = new Error("Invalid status.");
+    err.statusCode = 400;
+    throw err;
+  }
+  if (targetUid === PRIMARY_ADMIN_UID && newStatus !== "active") {
+    const err = new Error("Primary Super Admin cannot be suspended.");
+    err.statusCode = 400;
+    throw err;
+  }
+  const existing = await fsGet("accountDirectory", targetUid);
+  if (!existing) {
+    const err = new Error("Account not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+  await fsPatch("accountDirectory", targetUid, {
+    status: newStatus,
+    updatedAt: new Date().toISOString()
+  });
+  let revokedCount = 0;
+  if (newStatus !== "active") {
+    const res = await revokeAllSessionsForUser(targetUid, adminCaller, reason || `Account ${newStatus}`);
+    revokedCount = res.revokedCount;
+  }
+  await logAuthEvent({
+    uid: targetUid,
+    email: existing.email,
+    role: existing.role,
+    event: `account_${newStatus}`,
+    details: `Force-logged out ${revokedCount} device(s). ${reason}`,
+    actorUid: adminCaller.uid
+  });
+  return { ok: true, targetUid, status: newStatus, revokedCount };
+}
+
+// Verified Bill ID lookup (checks posBills and orders safely without exposing PII)
+async function verifyBillForRating(billInput, caller) {
+  const clean = String(billInput || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+  if (clean.length < 4 || clean.length > 64) {
+    return { ok: false, error: "Enter a valid Bill ID (e.g. INV-A1B2C3)." };
+  }
+
+  let matched = null;
+  let sourceCol = "";
+
+  const directPos = await fsGet("posBills", String(billInput || "").trim()).catch(() => null);
+  if (directPos) { matched = directPos; sourceCol = "posBills"; }
+  if (!matched) {
+    const directOrd = await fsGet("orders", String(billInput || "").trim()).catch(() => null);
+    if (directOrd) { matched = directOrd; sourceCol = "orders"; }
+  }
+  if (!matched) {
+    const bills = await fsList("posBills", 200).catch(() => []);
+    matched = bills.find(b =>
+      String(b.invoiceNumber || "").toUpperCase() === clean ||
+      String(b.id || "").toUpperCase().endsWith(clean.replace(/^INV-/, ""))
+    ) || null;
+    if (matched) sourceCol = "posBills";
+  }
+  if (!matched) {
+    const orders = await fsList("orders", 200).catch(() => []);
+    matched = orders.find(o =>
+      String(o.id || "").toUpperCase() === clean ||
+      String(o.id || "").toUpperCase().endsWith(clean.replace(/^(BILL-|INV-)/, ""))
+    ) || null;
+    if (matched) sourceCol = "orders";
+  }
+  if (!matched) {
+    return { ok: false, error: "Bill ID not found. Check the invoice or scan the bill QR code." };
+  }
+
+  if (matched.status === "cancelled" || matched.status === "refunded") {
+    return { ok: false, error: `This bill is ${matched.status} and cannot be rated.` };
+  }
+
+  const createdMs = matched.createdAt ? Date.parse(String(matched.createdAt)) : Date.now();
+  const ageDays = Number.isFinite(createdMs) ? (Date.now() - createdMs) / 86400000 : 0;
+  if (ageDays > RATING_WINDOW_DAYS) {
+    return { ok: false, error: `Rating window expired (${RATING_WINDOW_DAYS} days max).` };
+  }
+
+  const reviewLockId = `${matched.id}_${caller.uid}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+  const existingLock = await fsGet("billReviews", reviewLockId).catch(() => null);
+
+  return {
+    ok: true,
+    verified: true,
+    billId: matched.id,
+    invoiceNumber: matched.invoiceNumber || `BILL-${String(matched.id).slice(-6).toUpperCase()}`,
+    source: sourceCol,
+    restaurantId: matched.restaurantId || "",
+    items: (Array.isArray(matched.items) ? matched.items : []).map(it => ({
+      dishId: String(it.dishId || ""),
+      name: String(it.name || "Dish")
+    })),
+    alreadyReviewed: Boolean(existingLock),
+    ratingWindowDays: RATING_WINDOW_DAYS
+  };
+}
+
+async function markBillReviewed(billId, caller) {
+  const cleanId = String(billId || "").trim();
+  const reviewLockId = `${cleanId}_${caller.uid}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+  await fsPatch("billReviews", reviewLockId, {
+    id: reviewLockId,
+    billId: cleanId,
+    uid: caller.uid,
+    reviewedAt: new Date().toISOString()
+  });
+  return { ok: true };
+}
+
+module.exports = {
+  getCaptchaConfig,
+  createCaptchaChallenge,
+  verifyCaptchaResponse,
+  verifyFirebaseCaller,
+  registerOrTouchSession,
+  listUserSessions,
+  revokeSession,
+  revokeAllSessionsForUser,
+  getAdminOverview,
+  listAdminAccounts,
+  setAccountStatus,
+  verifyBillForRating,
+  markBillReviewed
+};

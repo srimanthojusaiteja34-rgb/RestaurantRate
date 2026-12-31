@@ -1158,6 +1158,47 @@ service cloud.firestore {
       }
     }
 
+    match /appSettings/globalDesign {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'scheduledAt', 'updatedBy', 'updatedAt'])
+        && request.resource.data.version is int && request.resource.data.version >= 1
+        && request.resource.data.config is map && request.resource.data.config.size() <= 30
+        && request.resource.data.mandatoryLocks is list && request.resource.data.mandatoryLocks.size() <= 10
+        && request.resource.data.publishMode in ['immediate', 'scheduled']
+        && (!('scheduledAt' in request.resource.data) || (request.resource.data.scheduledAt is string && request.resource.data.scheduledAt.size() <= 40))
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+
+      match /history/{verId} {
+        allow get, list: if isAdmin();
+        allow create: if isAdmin()
+          && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishedBy', 'createdAt'])
+          && request.resource.data.version is int && request.resource.data.version >= 1
+          && request.resource.data.config is map && request.resource.data.config.size() <= 30
+          && (!('mandatoryLocks' in request.resource.data) || (request.resource.data.mandatoryLocks is list && request.resource.data.mandatoryLocks.size() <= 10))
+          && request.resource.data.publishedBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Server-only collections managed exclusively by account-engine.js (Admin/Metadata ADC)
+    match /authSessions/{sessionId} {
+      allow read, write: if false;
+    }
+    match /accountDirectory/{uid} {
+      allow read, write: if false;
+    }
+    match /authEvents/{eventId} {
+      allow read, write: if false;
+    }
+    match /billReviews/{billKey} {
+      allow read, write: if false;
+    }
+
     match /securityLogs/{logId} {
       allow get, list: if isAdmin();
       allow create: if isAdmin()
