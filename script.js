@@ -1373,11 +1373,11 @@ import {
     }
 
     const rmsOwnerViews = new Set(["insights", "menu", "orders", "pos", "inventory", "expenses", "customers", "tables", "staff", "customize", "backups", "admin-hub"]);
-    if (viewName === "admin-hub" && !isPrimaryAdminUser(currentUser)) {
-      showToast("Super Admin access required.", "error");
+    if ((viewName === "admin-hub" || viewName === "customize") && !isPrimaryAdminUser(currentUser)) {
+      showToast("Only Super Admin can change the app design and platform settings.", "error");
       viewName = mode === "qr-customer" ? "rate" : "owner-auth";
     }
-    if (rmsOwnerViews.has(viewName) && viewName !== "admin-hub" && !isCurrentUserOwner()) {
+    if (rmsOwnerViews.has(viewName) && viewName !== "admin-hub" && viewName !== "customize" && !isCurrentUserOwner()) {
       showToast("Only the restaurant owner can access management views.", "info");
       viewName = mode === "qr-customer" ? "rate" : "owner-auth";
     }
@@ -10298,7 +10298,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "54";
+  const CURRENT_WEB_VERSION = "55";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

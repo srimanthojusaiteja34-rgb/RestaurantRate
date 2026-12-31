@@ -471,7 +471,36 @@ async function getAdminOverview() {
   };
 }
 
+// Confidential contact update (stored strictly in server-only accountDirectory; hidden from customers & other owners)
+async function saveConfidentialContact(caller, { phone = "" }) {
+  const cleanPhone = String(phone || "").trim().replace(/[^0-9+\-\s()]/g, "").slice(0, 24);
+  if (cleanPhone && cleanPhone.replace(/\D/g, "").length < 7) {
+    const err = new Error("Enter a valid phone number (at least 7 digits).");
+    err.statusCode = 400;
+    throw err;
+  }
+  const existing = await fsGet("accountDirectory", caller.uid).catch(() => null);
+  const nowIso = new Date().toISOString();
+  await fsPatch("accountDirectory", caller.uid, {
+    uid: caller.uid,
+    email: caller.email,
+    phone: cleanPhone,
+    updatedAt: nowIso,
+    createdAt: existing?.createdAt || nowIso
+  });
+  await logAuthEvent({
+    uid: caller.uid,
+    email: caller.email,
+    role: existing?.role || (caller.isSuperAdmin ? "super_admin" : "owner"),
+    event: "contact_updated",
+    details: cleanPhone ? "Updated confidential phone number (Admin-only visibility)" : "Cleared confidential phone number",
+    actorUid: caller.uid
+  });
+  return { ok: true, phone: cleanPhone };
+}
+
 // Read-only platform registration directory for Super Admin.
+// Includes confidential owner email/phone (visible ONLY to Super Admin).
 // Intentionally excludes UPI/bank details, bills, orders, menus, prices, inventory, expenses, and customer PII.
 async function listAdminRestaurants({ q = "", visibility = "", sort = "newest" } = {}) {
   const [restaurants, accounts] = await Promise.all([
@@ -490,6 +519,8 @@ async function listAdminRestaurants({ q = "", visibility = "", sort = "newest" }
       ownerId: String(r.ownerId || ""),
       ownerUniqueId: owner?.uniqueId || (r.ownerId ? `DF-OWN-${String(r.ownerId).slice(0, 6).toUpperCase()}` : "—"),
       ownerDisplayName: owner?.displayName || "",
+      ownerEmail: owner?.email || "",
+      ownerPhone: owner?.phone || "",
       ownerStatus: owner?.status || "active",
       logo: String(r.logo || r.coverImage || ""),
       city: String(r.city || "").slice(0, 60),
@@ -505,7 +536,7 @@ async function listAdminRestaurants({ q = "", visibility = "", sort = "newest" }
 
   if (needle) {
     list = list.filter(r =>
-      `${r.name} ${r.id} ${r.ownerId} ${r.ownerUniqueId} ${r.city} ${r.locationLabel}`.toLowerCase().includes(needle)
+      `${r.name} ${r.id} ${r.ownerId} ${r.ownerUniqueId} ${r.ownerEmail} ${r.ownerPhone} ${r.city} ${r.locationLabel}`.toLowerCase().includes(needle)
     );
   }
 
@@ -660,6 +691,7 @@ module.exports = {
   getAdminOverview,
   listAdminRestaurants,
   listAdminAccounts,
+  saveConfidentialContact,
   setAccountStatus,
   verifyBillForRating,
   markBillReviewed

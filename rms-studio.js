@@ -1283,45 +1283,45 @@ export function initDesignStudio() {
   wireStudioEvents();
 
   window.__dineflowStudio = {
+    getCurrentConfig() {
+      return JSON.parse(JSON.stringify(studioState.config));
+    },
     applyGlobalDesign(globalCfg, mandatoryLocks = []) {
       if (!globalCfg || typeof globalCfg !== "object") return;
-      const locks = new Set(Array.isArray(mandatoryLocks) ? mandatoryLocks : []);
+      // Admin-only design policy: Super Admin's published Global Design always applies to ALL owners & customers.
       const cur = studioState.config;
-      const merged = { ...cur };
-      if (!locks.size || locks.has("theme")) {
-        merged.themeId = globalCfg.themeId || cur.themeId;
-        merged.mode = globalCfg.mode || cur.mode;
-        merged.bgMode = globalCfg.bgMode || cur.bgMode;
-        merged.bgSolid = globalCfg.bgSolid || cur.bgSolid;
-        merged.bgGradient = globalCfg.bgGradient || cur.bgGradient;
-        merged.bgPattern = globalCfg.bgPattern || cur.bgPattern;
-        merged.visualEffect = globalCfg.visualEffect || cur.visualEffect;
-      }
-      if (!locks.size || locks.has("colors")) {
-        merged.tokens = { ...cur.tokens, ...(globalCfg.tokens || {}) };
-        merged.statusColors = { ...cur.statusColors, ...(globalCfg.statusColors || {}) };
-      }
-      if (!locks.size || locks.has("typography")) {
-        merged.fontFamily = globalCfg.fontFamily || cur.fontFamily;
-        merged.headingFont = globalCfg.headingFont || cur.headingFont;
-        merged.fontSizePx = globalCfg.fontSizePx || cur.fontSizePx;
-      }
-      if (!locks.size || locks.has("components")) {
-        merged.cardStyle = globalCfg.cardStyle || cur.cardStyle;
-        merged.buttonStyle = globalCfg.buttonStyle || cur.buttonStyle;
-        merged.inputStyle = globalCfg.inputStyle || cur.inputStyle;
-        merged.borderRadiusPx = globalCfg.borderRadiusPx || cur.borderRadiusPx;
-      }
-      if (!locks.size || locks.has("layout")) {
-        merged.layoutPreset = globalCfg.layoutPreset || cur.layoutPreset;
-      }
-      if (globalCfg.brandName) merged.brandName = globalCfg.brandName;
+      const merged = {
+        ...cur,
+        themeId: globalCfg.themeId || cur.themeId,
+        mode: globalCfg.mode || cur.mode,
+        bgMode: globalCfg.bgMode || cur.bgMode,
+        bgSolid: globalCfg.bgSolid || cur.bgSolid,
+        bgGradient: globalCfg.bgGradient || cur.bgGradient,
+        bgPattern: globalCfg.bgPattern || cur.bgPattern,
+        visualEffect: globalCfg.visualEffect || cur.visualEffect,
+        tokens: { ...cur.tokens, ...(globalCfg.tokens || {}) },
+        statusColors: { ...cur.statusColors, ...(globalCfg.statusColors || {}) },
+        fontFamily: globalCfg.fontFamily || cur.fontFamily,
+        headingFont: globalCfg.headingFont || cur.headingFont,
+        fontSizePx: globalCfg.fontSizePx || cur.fontSizePx,
+        cardStyle: globalCfg.cardStyle || cur.cardStyle,
+        buttonStyle: globalCfg.buttonStyle || cur.buttonStyle,
+        inputStyle: globalCfg.inputStyle || cur.inputStyle,
+        borderRadiusPx: globalCfg.borderRadiusPx ?? cur.borderRadiusPx,
+        layoutPreset: globalCfg.layoutPreset || cur.layoutPreset,
+        brandName: globalCfg.brandName || cur.brandName
+      };
+      studioState.globalLocked = true;
+      studioState.mandatoryLocks = Array.isArray(mandatoryLocks) ? mandatoryLocks : [];
+      try { localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
       applyStudioConfig(merged);
       renderStudio();
     },
     syncRestaurant(restId, isOwner, uiConfig) {
       studioState.restaurantId = restId || "";
       studioState.isOwner = Boolean(isOwner);
+      // Do NOT let per-restaurant uiConfig override Super Admin's published Global Design.
+      if (studioState.globalLocked) return;
       if (uiConfig && uiConfig.studioJson) {
         try {
           const parsed = JSON.parse(uiConfig.studioJson);

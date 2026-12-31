@@ -27,6 +27,7 @@ const {
   getAdminOverview,
   listAdminRestaurants,
   listAdminAccounts,
+  saveConfidentialContact,
   setAccountStatus,
   verifyBillForRating,
   markBillReviewed
@@ -878,6 +879,17 @@ async function handleAdminOverview(req, res) {
   catch (err) { sendJson(res, 500, { error: err.message }); }
 }
 
+async function handleAccountContact(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    const out = await saveConfidentialContact(caller, { phone: body.phone });
+    sendJson(res, 200, out);
+  } catch (err) { sendJson(res, err.statusCode || 500, { error: err.message }); }
+}
+
 async function handleAdminRestaurants(req, res, parsedUrl) {
   const caller = await requireAuthCaller(req, res);
   if (!caller) return;
@@ -1079,6 +1091,7 @@ const server = http.createServer((req, res) => {
   if (pathname === "/api/sessions/mine" && reqMethod === "GET") { handleSessionsMine(req, res); return; }
   if (pathname === "/api/sessions/revoke" && reqMethod === "POST") { handleSessionRevoke(req, res); return; }
   if (pathname === "/api/sessions/revoke-all" && reqMethod === "POST") { handleSessionRevokeAll(req, res); return; }
+  if (pathname === "/api/accounts/contact" && reqMethod === "POST") { handleAccountContact(req, res); return; }
   if (pathname === "/api/admin/overview" && reqMethod === "GET") { handleAdminOverview(req, res); return; }
   if (pathname === "/api/admin/restaurants" && reqMethod === "GET") { handleAdminRestaurants(req, res, parsedUrl); return; }
   if (pathname === "/api/admin/accounts" && reqMethod === "GET") { handleAdminAccounts(req, res, parsedUrl); return; }

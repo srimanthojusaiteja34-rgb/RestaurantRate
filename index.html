@@ -789,7 +789,7 @@
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                 <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
               </svg>
-              <span>Continue with Google (Owner / Admin)</span>
+              <span>Continue with Google</span>
             </button>
             <p class="auth-note">New owners request permission from the Super Admin before creating a private restaurant.</p>
 
@@ -889,6 +889,7 @@
               </div>
             </div>
 
+            <div id="accOwnerContactMount"></div>
             <button type="button" class="btn btn-ghost btn-block" id="ownerSignOutBtn">Sign Out</button>
           </div>
         </article>
@@ -1571,6 +1572,10 @@
           <p class="page-subtitle" data-i18n="cust_ui_subtitle">Simple &amp; Advanced modes, 8 one-click Brand Kits, 50 themes, 60 colours, 24 fonts, visual card/button/input tiles, backgrounds &amp; live preview.</p>
         </div>
       </div>
+      <div class="acc-sync-banner" data-super-admin-only hidden>
+        <span><strong>Super Admin Global Design:</strong> Publishing updates ALL owner &amp; customer apps automatically in real time.</span>
+        <button type="button" class="btn btn-sm btn-primary" id="studioPublishGlobalBtn">Publish to All Apps</button>
+      </div>
       <div id="rmsStudioMount"></div>
       <div id="rmsAnimStudioMount"></div>
     </section>
@@ -1745,7 +1750,7 @@
           <button type="button" class="nav-drawer-item" data-view="expenses"><span data-i18n="nav_expenses">Expenses &amp; P&amp;L</span></button>
           <button type="button" class="nav-drawer-item" data-view="customers"><span data-i18n="nav_customers">Customers CRM</span></button>
           <button type="button" class="nav-drawer-item" data-view="staff"><span data-i18n="nav_staff">Staff &amp; Roles</span></button>
-          <button type="button" class="nav-drawer-item" data-view="customize"><span data-i18n="nav_customize">UI Customizer</span></button>
+          <button type="button" class="nav-drawer-item" data-view="customize" data-super-admin-only hidden><span data-i18n="nav_customize">Global Design Studio</span></button>
           <button type="button" class="nav-drawer-item" data-view="backups"><span data-i18n="nav_backups">Security &amp; Backup</span></button>
         </div>
 
@@ -1778,6 +1783,10 @@
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
             <span>Super Admin Hub</span>
           </button>
+          <button type="button" class="nav-drawer-item" data-view="customize" data-super-admin-only hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1"></circle><circle cx="17.5" cy="10.5" r="1"></circle><circle cx="8.5" cy="7.5" r="1"></circle><circle cx="6.5" cy="12.5" r="1"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path></svg>
+            <span>Global Design Studio</span>
+          </button>
           <button type="button" class="nav-drawer-item" data-view="owner-auth">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
             <span>Owner / Admin Portal</span>
@@ -1795,7 +1804,7 @@
             <select id="rmsLangSelect"></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v54</span>
+            <span id="drawerVersionLabel">Web v55</span>
           </div>
         </div>
       </div>
@@ -2650,10 +2659,10 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=54"></script>
+  <script type="module" src="/script.js?v=55"></script>
   <script type="module" src="/rms-app.js?v=50"></script>
-  <script type="module" src="/rms-studio.js?v=52"></script>
+  <script type="module" src="/rms-studio.js?v=55"></script>
   <script type="module" src="/rms-anim.js?v=50"></script>
-  <script type="module" src="/rms-accounts.js?v=53"></script>
+  <script type="module" src="/rms-accounts.js?v=55"></script>
 </body>
 </html>

@@ -136,29 +136,42 @@ async function publishGlobalDesign({ immediate = true, scheduledAt = "" } = {}) 
     throw new Error("Super Admin access required.");
   }
   const currentCfg = (() => {
-    try { return JSON.parse(localStorage.getItem("dineflow_studio_config_v2") || "null"); } catch (_) { return null; }
+    try {
+      if (window.__dineflowStudio?.getCurrentConfig) return window.__dineflowStudio.getCurrentConfig();
+      return JSON.parse(localStorage.getItem("dineflow_studio_config_v2") || "null");
+    } catch (_) { return null; }
   })();
   if (!currentCfg) throw new Error("Open Design Studio and configure a theme first.");
 
+  const safeGradient = (currentCfg.bgGradient && typeof currentCfg.bgGradient === "object")
+    ? {
+        dir: String(currentCfg.bgGradient.dir || "135deg").slice(0, 24),
+        c1: String(currentCfg.bgGradient.c1 || "#0B0D10").slice(0, 48),
+        c2: String(currentCfg.bgGradient.c2 || "#4A3508").slice(0, 48),
+        c3: String(currentCfg.bgGradient.c3 || "#0B0D10").slice(0, 48),
+        stops: Math.min(3, Math.max(2, Number(currentCfg.bgGradient.stops) || 2))
+      }
+    : String(currentCfg.bgGradient || "").slice(0, 220);
+
   const compact = {
-    themeId: currentCfg.themeId,
-    mode: currentCfg.mode,
-    tokens: currentCfg.tokens,
-    statusColors: currentCfg.statusColors,
-    bgMode: currentCfg.bgMode,
-    bgSolid: currentCfg.bgSolid,
-    bgGradient: currentCfg.bgGradient,
-    bgPattern: currentCfg.bgPattern,
-    visualEffect: currentCfg.visualEffect,
-    fontFamily: currentCfg.fontFamily,
-    headingFont: currentCfg.headingFont,
-    fontSizePx: currentCfg.fontSizePx,
-    cardStyle: currentCfg.cardStyle,
-    buttonStyle: currentCfg.buttonStyle,
-    inputStyle: currentCfg.inputStyle,
-    borderRadiusPx: currentCfg.borderRadiusPx,
-    layoutPreset: currentCfg.layoutPreset,
-    brandName: currentCfg.brandName
+    themeId: String(currentCfg.themeId || "obsidian_dark").slice(0, 48),
+    mode: ["dark", "light", "auto"].includes(currentCfg.mode) ? currentCfg.mode : "dark",
+    tokens: currentCfg.tokens || {},
+    statusColors: currentCfg.statusColors || {},
+    bgMode: String(currentCfg.bgMode || "solid").slice(0, 24),
+    bgSolid: String(currentCfg.bgSolid || "#0B0D10").slice(0, 48),
+    bgGradient: safeGradient,
+    bgPattern: String(currentCfg.bgPattern || "none").slice(0, 32),
+    visualEffect: String(currentCfg.visualEffect || "none").slice(0, 32),
+    fontFamily: String(currentCfg.fontFamily || "Plus Jakarta Sans").slice(0, 64),
+    headingFont: String(currentCfg.headingFont || "Plus Jakarta Sans").slice(0, 64),
+    fontSizePx: Math.min(22, Math.max(11, Number(currentCfg.fontSizePx) || 15)),
+    cardStyle: String(currentCfg.cardStyle || "modern").slice(0, 32),
+    buttonStyle: String(currentCfg.buttonStyle || "rounded").slice(0, 32),
+    inputStyle: String(currentCfg.inputStyle || "standard").slice(0, 32),
+    borderRadiusPx: Math.min(40, Math.max(0, Number(currentCfg.borderRadiusPx) || 14)),
+    layoutPreset: String(currentCfg.layoutPreset || "modern").slice(0, 40),
+    brandName: String(currentCfg.brandName || "DineFlow").slice(0, 40)
   };
 
   const nextVer = (Number(state.globalDesign.version) || 1) + 1;
@@ -178,7 +191,7 @@ async function publishGlobalDesign({ immediate = true, scheduledAt = "" } = {}) 
     createdAt: serverTimestamp()
   });
   await loadGlobalDesignHistory();
-  toast(`Published Global Design v${nextVer}.0 to all accounts!`, "success");
+  toast(`Design v${nextVer}.0 published to ALL Owner & Customer apps!`, "success");
 }
 
 async function loadGlobalDesignHistory() {
@@ -497,6 +510,7 @@ function renderAdminHub() {
                 <div class="rms-row-main">
                   <strong>${esc(r.name)} <span class="acc-status-badge ${r.isPublic ? "is-active" : "is-suspended"}">${r.isPublic ? "Public" : "Private"}</span></strong>
                   <div class="rms-row-sub">ID: <code>${esc(r.id)}</code> · Owner: <code>${esc(r.ownerUniqueId)}</code> (${esc(r.ownerStatus)})</div>
+                  <div class="rms-row-sub">Confidential (Admin Only): ${esc(r.ownerEmail || "—")} · ${esc(r.ownerPhone || "No phone saved")}</div>
                   <div class="rms-row-sub">${r.locationLabel ? `${esc(r.locationLabel)} · ` : ""}Registered: ${fmtDate(r.createdAt)}</div>
                 </div>
               </div>
@@ -509,6 +523,7 @@ function renderAdminHub() {
   } else if (state.adminActiveTab === "accounts") {
     tabHtml = `
       <div class="panel">
+        <div class="acc-privacy-pill">Confidential Contact Data — Emails &amp; phone numbers are strictly hidden from customers and other owners. Visible ONLY to Super Admin.</div>
         <div class="field-row" style="margin-bottom:10px;">
           <input id="accAdminSearchInp" type="search" value="${esc(state.adminSearch)}" placeholder="Search ID, name or email...">
           <select id="accAdminRoleSel">
@@ -523,7 +538,8 @@ function renderAdminHub() {
             <div class="acc-device-card">
               <div class="rms-row-main">
                 <strong>${esc(a.displayName)} <span class="acc-role-badge is-${esc(a.role)}">${esc(a.role)}</span> <span class="acc-status-badge is-${esc(a.status || "active")}">${esc(a.status || "active")}</span></strong>
-                <div class="rms-row-sub">${esc(a.uniqueId || "")} · ${esc(a.email)} · Last Login: ${fmtDate(a.lastLoginAt)}</div>
+                <div class="rms-row-sub">${esc(a.uniqueId || "")} · Email: ${esc(a.email)} · Phone: ${esc(a.phone || "Not set")}</div>
+                <div class="rms-row-sub">Last Login: ${fmtDate(a.lastLoginAt)}</div>
               </div>
               <div class="rms-actions">
                 ${a.role !== "super_admin" ? (
@@ -574,9 +590,9 @@ function renderAdminHub() {
     tabHtml = `
       <div class="panel stack-form">
         <h4>Global Design Broadcast — Current: v${state.globalDesign.version || 1}.0</h4>
-        <p class="studio-tip">Publishes your current Design Studio theme, colours, fonts, cards, animations &amp; layout to ALL restaurant owners and customers automatically in real time (without overwriting private restaurant data).</p>
+        <p class="studio-tip">Admin-only control: publishes your Design Studio theme, colours, fonts, cards &amp; layout to ALL restaurant owners and customer apps automatically in real time.</p>
         <div class="rms-actions" style="margin-bottom:8px;">
-          <button type="button" class="btn btn-sm btn-secondary" data-jump-view="design-studio">Open Full Design Studio →</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-jump-view="customize">Open Full Design Studio →</button>
         </div>
         <div class="rms-perm-grid">
           ${["theme", "colors", "typography", "components", "layout", "animations", "navigation", "background"].map(k => `
@@ -764,8 +780,18 @@ function wireEvents() {
       return;
     }
 
-    if (e.target.id === "gdPublishNowBtn") {
+    if (e.target.id === "gdPublishNowBtn" || e.target.id === "studioPublishGlobalBtn") {
       try { await publishGlobalDesign({ immediate: true }); renderAdminHub(); } catch (err) { toast(err.message, "error"); }
+      return;
+    }
+    if (e.target.id === "accSavePhoneBtn") {
+      const phone = document.getElementById("accOwnerPhoneInput")?.value || "";
+      const { ok, data } = await apiFetch("/api/accounts/contact", {
+        method: "POST",
+        body: JSON.stringify({ phone })
+      });
+      if (ok) toast("Confidential phone number saved (visible to Super Admin only).", "success");
+      else toast(data.error || "Could not save phone number.", "error");
       return;
     }
     if (e.target.id === "gdScheduleBtn") {
@@ -811,6 +837,22 @@ function wireEvents() {
   });
 }
 
+function renderOwnerContactBox() {
+  const mount = document.getElementById("accOwnerContactMount");
+  if (!mount) return;
+  if (!auth.currentUser) { mount.innerHTML = ""; return; }
+  mount.innerHTML = `
+    <div class="panel stack-form" style="margin-top:14px;">
+      <h4>Confidential Contact (Admin Only)</h4>
+      <p class="studio-tip" style="margin:0;">Your email (<strong>${esc(auth.currentUser.email || "")}</strong>) and phone number are strictly confidential — hidden from customers and other restaurant owners. Only Super Admin can view them.</p>
+      <div class="rms-actions">
+        <input id="accOwnerPhoneInput" type="tel" inputmode="tel" maxlength="24" placeholder="+91 98765 43210" style="flex:1 1 180px;">
+        <button type="button" class="btn btn-sm btn-primary" id="accSavePhoneBtn">Save Private Phone</button>
+      </div>
+    </div>
+  `;
+}
+
 export function initAccountsModule() {
   subscribeGlobalDesign();
   renderBillVerifyCard();
@@ -820,6 +862,7 @@ export function initAccountsModule() {
 
   auth.onAuthStateChanged(async user => {
     updateAdminNavVisibility();
+    renderOwnerContactBox();
     if (user) {
       await registerThisDeviceSession();
       rememberCurrentAccount();
@@ -834,7 +877,8 @@ export function initAccountsModule() {
 
   window.__dineflowAccounts = {
     openAdminHub: () => { loadAdminData(); },
-    openAccountSwitcher: () => { openAccountSwitcher(); }
+    openAccountSwitcher: () => { openAccountSwitcher(); },
+    publishGlobalDesignNow: () => publishGlobalDesign({ immediate: true })
   };
 }
 
