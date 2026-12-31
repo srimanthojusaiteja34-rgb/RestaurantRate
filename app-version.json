@@ -1,11 +1,11 @@
 {
-  "webVersion": "50",
+  "webVersion": "51",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Premium Animation Engine & Global Animation Studio: customizable opening splash, 7 page transitions, click ripples, viewport scroll reveal, background motion library, live preview & Super Admin global version sync with mandatory locks.",
+  "releaseNotes": "User-Friendly Design Studio v51: Simple/Advanced mode, 8 one-click Brand Kits, Surprise Me, 50 themes, 60 accent swatches + Auto-Fix Contrast, 24 fonts, 20 gradients (3-stop), 16 textures, 12 patterns/effects/cards/layouts, per-surface overrides, live slider readouts, custom theme rename/dup/delete & QR Share App.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-30"
