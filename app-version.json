@@ -1,11 +1,11 @@
 {
-  "webVersion": "57",
+  "webVersion": "58",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Premium Obsidian & Luxury Gold First-Launch Welcome & Authentication Screen with live server-side CAPTCHA, Owner/Customer switcher, and Private Admin Portal.",
+  "releaseNotes": "Design Studio now enabled for Restaurant Owners (respecting Super Admin mandatory locks; global Publish to All Apps stays Admin-only) plus 360px welcome screen polish.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-30"

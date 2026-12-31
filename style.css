@@ -7916,6 +7916,7 @@ canvas,
 }
 
 body[data-app-mode="auth-gate"] .bottom-nav,
+body[data-app-mode="auth-gate"] #cloudStrip,
 body[data-app-mode="auth-gate"] #activeRestaurantBtn,
 body[data-app-mode="auth-gate"] #drawerSwitchRestBtn,
 body[data-app-mode="auth-gate"] #drawerSwitchAccountBtn,

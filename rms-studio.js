@@ -1311,7 +1311,8 @@ export function initDesignStudio() {
         layoutPreset: globalCfg.layoutPreset || cur.layoutPreset,
         brandName: globalCfg.brandName || cur.brandName
       };
-      studioState.globalLocked = true;
+      // When Super Admin publishes a Global Design, apply immediately across all accounts.
+      studioState.globalConfig = merged;
       studioState.mandatoryLocks = Array.isArray(mandatoryLocks) ? mandatoryLocks : [];
       try { localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
       applyStudioConfig(merged);
@@ -1320,16 +1321,26 @@ export function initDesignStudio() {
     syncRestaurant(restId, isOwner, uiConfig) {
       studioState.restaurantId = restId || "";
       studioState.isOwner = Boolean(isOwner);
-      // Do NOT let per-restaurant uiConfig override Super Admin's published Global Design.
-      if (studioState.globalLocked) return;
-      if (uiConfig && uiConfig.studioJson) {
-        try {
-          const parsed = JSON.parse(uiConfig.studioJson);
-          studioState.savedSnapshot = parsed;
-          applyStudioConfig(parsed);
-          renderStudio();
-        } catch (_) {}
-      }
+      if (!uiConfig || !uiConfig.studioJson) return;
+      try {
+        const parsed = JSON.parse(uiConfig.studioJson);
+        const locks = new Set(Array.isArray(studioState.mandatoryLocks) ? studioState.mandatoryLocks : []);
+        const g = studioState.globalConfig;
+        const merged = { ...parsed };
+        if (g && locks.size) {
+          if (locks.has("theme")) {
+            merged.themeId = g.themeId; merged.mode = g.mode; merged.bgMode = g.bgMode;
+            merged.bgSolid = g.bgSolid; merged.bgGradient = g.bgGradient; merged.bgPattern = g.bgPattern; merged.visualEffect = g.visualEffect;
+          }
+          if (locks.has("colors")) { merged.tokens = g.tokens; merged.statusColors = g.statusColors; }
+          if (locks.has("typography")) { merged.fontFamily = g.fontFamily; merged.headingFont = g.headingFont; merged.fontSizePx = g.fontSizePx; }
+          if (locks.has("components")) { merged.cardStyle = g.cardStyle; merged.buttonStyle = g.buttonStyle; merged.inputStyle = g.inputStyle; merged.borderRadiusPx = g.borderRadiusPx; }
+          if (locks.has("layout")) { merged.layoutPreset = g.layoutPreset; }
+        }
+        studioState.savedSnapshot = merged;
+        applyStudioConfig(merged);
+        renderStudio();
+      } catch (_) {}
     }
   };
 }

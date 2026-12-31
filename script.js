@@ -1373,8 +1373,12 @@ import {
     }
 
     const rmsOwnerViews = new Set(["insights", "menu", "orders", "pos", "inventory", "expenses", "customers", "tables", "staff", "customize", "backups", "admin-hub"]);
-    if ((viewName === "admin-hub" || viewName === "customize") && !isPrimaryAdminUser(currentUser)) {
-      showToast("Only Super Admin can change the app design and platform settings.", "error");
+    if (viewName === "admin-hub" && !isPrimaryAdminUser(currentUser)) {
+      showToast("Super Admin access required.", "error");
+      viewName = mode === "qr-customer" ? "rate" : "owner-auth";
+    }
+    if (viewName === "customize" && !isPrimaryAdminUser(currentUser) && !isCurrentUserOwner() && !hasOwnerApproval()) {
+      showToast("Owner or Super Admin account required to access Design Studio.", "error");
       viewName = mode === "qr-customer" ? "rate" : "owner-auth";
     }
     if (rmsOwnerViews.has(viewName) && viewName !== "admin-hub" && viewName !== "customize" && !isCurrentUserOwner()) {
@@ -10298,7 +10302,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "57";
+  const CURRENT_WEB_VERSION = "58";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
