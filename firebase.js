@@ -2534,3 +2534,21 @@ export async function deleteDishNutritionDoc(dishId) {
   }
 }
 
+export {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  writeBatch,
+  runTransaction,
+  query,
+  where,
+  onSnapshot,
+  serverTimestamp,
+  deleteField
+};
+
+

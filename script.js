@@ -816,6 +816,25 @@ import {
     return "warn";
   }
 
+  function syncRmsBridge() {
+    window.__dineflowToast = showToast;
+    window.__dineflowSwitchView = switchView;
+    window.__dineflowUpdateOrderStatus = (oid, st) => updateOrderStatus(oid, st);
+    if (window.__dineflowRMS && typeof window.__dineflowRMS.syncContext === "function") {
+      const rest = getActiveRestaurant();
+      window.__dineflowRMS.syncContext({
+        restaurantId: rest.isEmpty ? "" : rest.id,
+        restaurantOwnerId: rest.ownerId || "",
+        restaurantName: rest.name || "DineFlow",
+        isOwner: isCurrentUserOwner(),
+        dishes: rest.foods || [],
+        orders: ownerOrders || [],
+        reviews: rest.reviews || [],
+        uiConfig: rest.uiConfig || null
+      });
+    }
+  }
+
   function showToast(message, type = "info", actionLabel = "", onAction = null) {
     const region = document.getElementById("toastRegion");
     const toast = document.createElement("div");
@@ -1315,15 +1334,16 @@ import {
   function switchView(viewName, opts = {}) {
     const fromPopState = Boolean(opts && opts.fromPopState);
     const replace = Boolean(opts && opts.replace);
-    if ((viewName === "insights" || viewName === "menu" || viewName === "orders") && !isCurrentUserOwner()) {
-      showToast("Only the restaurant owner can view ratings, orders, and menu settings.", "info");
+    const rmsOwnerViews = new Set(["insights", "menu", "orders", "pos", "inventory", "expenses", "customers", "tables", "staff", "customize", "backups"]);
+    if (rmsOwnerViews.has(viewName) && !isCurrentUserOwner()) {
+      showToast("Only the restaurant owner can access management views.", "info");
       viewName = "owner-auth";
     }
     activeView = viewName;
     document.querySelectorAll(".view").forEach(v => {
       v.classList.toggle("active", v.id === `view-${viewName}`);
     });
-    const drawerOnlyForOwner = new Set(["discover", "map", "favorites", "qr", "owner-auth", "customer-auth"]);
+    const drawerOnlyForOwner = new Set(["discover", "map", "favorites", "qr", "owner-auth", "customer-auth", "pos", "inventory", "expenses", "customers", "tables", "staff", "customize", "backups"]);
     document.querySelectorAll(".nav-tab, .bottom-tab, .nav-drawer-item").forEach(btn => {
       const isMatch = btn.dataset.view === viewName ||
         (btn.id === "mobileAccountTab" && (viewName === "owner-auth" || viewName === "customer-auth")) ||
@@ -1343,6 +1363,7 @@ import {
       if (viewName === "owner-auth") renderAdminReportsQueue();
     }
     renderCartBar();
+    syncRmsBridge();
     window.scrollTo({ top: 0, behavior: "auto" });
 
     if (!fromPopState && !navSuppressPush) {
@@ -4534,6 +4555,7 @@ import {
       o => o.status === "pending" || o.status === "preparing" || o.status === "ready" || isOrderClaimed(o)
     );
     if (activeCountEl) activeCountEl.textContent = String(activeOrders.length);
+    syncRmsBridge();
 
     const utrCounts = new Map();
     ownerOrders.forEach(o => {
@@ -10239,7 +10261,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "47";
+  const CURRENT_WEB_VERSION = "48";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

@@ -27,8 +27,9 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=46" as="style">
-  <link rel="stylesheet" href="/style.css?v=46">
+  <link rel="preload" href="/style.css?v=48" as="style">
+  <link rel="stylesheet" href="/style.css?v=48">
+  <link rel="stylesheet" href="/rms-ui.css?v=48">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -461,6 +462,31 @@
         </div>
         <div id="feedbackFeed" class="feedback-feed"></div>
       </section>
+
+      <section class="panel" style="margin-top:20px;">
+        <div class="panel-head">
+          <div>
+            <h3>Business P&amp;L, Sales &amp; Export Reports</h3>
+            <p class="panel-caption">Real revenue from POS &amp; paid orders, expenses, payment breakdown &amp; best-sellers.</p>
+          </div>
+          <div class="rms-actions">
+            <select id="rmsAnalyticsRange" class="sort-select sort-select-sm" aria-label="Analytics range">
+              <option value="daily">Last 24 Hours</option>
+              <option value="weekly">Last 7 Days</option>
+              <option value="monthly" selected>Last 30 Days</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-secondary" id="rmsExportAnalyticsCsvBtn" data-i18n="btn_export_csv">Export Excel (CSV)</button>
+            <button type="button" class="btn btn-sm btn-primary" id="rmsExportAnalyticsPdfBtn" data-i18n="btn_export_pdf">Export PDF (Print)</button>
+          </div>
+        </div>
+        <div id="rmsAnalyticsWidgets" class="rms-list">
+          <div data-widget-id="kpi_summary" id="rmsAdvKpiBox"></div>
+          <div data-widget-id="revenue_chart" class="panel" style="margin:0;"><h4>Sales vs Expenses vs Profit</h4><div id="rmsAdvChartBox" class="rms-chart-wrap"></div></div>
+          <div data-widget-id="payment_breakdown" class="panel" style="margin:0;"><h4>Payment Method Breakdown</h4><div id="rmsAdvPayBreakdown" class="rms-list"></div></div>
+          <div data-widget-id="best_sellers" class="panel" style="margin:0;"><h4>Best-Selling Dishes</h4><div id="rmsAdvBestSellers" class="rms-list"></div></div>
+          <div data-widget-id="expense_pnl" class="panel" style="margin:0;"><h4>30-Day P&amp;L Overview</h4><div id="rmsExpensePnlSummary" class="rms-list"></div></div>
+        </div>
+      </section>
     </section>
 
     <!-- ======================= VIEW 2B: TABLE ORDERS (OWNER) ======================= -->
@@ -471,10 +497,40 @@
           <h2 id="ordersHeading" class="page-title">Table Orders</h2>
           <p class="page-subtitle">Incoming mobile orders from diners at their tables. Update status in real time as dishes are prepared and served.</p>
         </div>
-        <div class="page-head-actions">
+        <div class="page-head-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-sm btn-secondary" id="rmsOrdersModeListBtn" data-i18n="orders_list_mode">Order Queue</button>
+          <button type="button" class="btn btn-sm btn-primary" id="rmsOrdersModeKdsBtn" data-i18n="orders_kds_mode">Kitchen Display (KDS)</button>
           <div class="kpi-pill-inline"><strong id="ordersActiveCount">0</strong> active</div>
         </div>
       </div>
+
+      <div class="field-row" style="margin-bottom:12px;">
+        <label class="field">
+          <span>Search Orders / Table / Dish</span>
+          <input id="rmsOrderSearchInput" type="search" placeholder="Search #ID, table, guest or dish...">
+        </label>
+        <label class="field">
+          <span>Order Type</span>
+          <select id="rmsOrderTypeFilter">
+            <option value="all">All Types</option>
+            <option value="dine_in">Dine-in</option>
+            <option value="takeaway">Takeaway</option>
+            <option value="delivery">Delivery</option>
+          </select>
+        </label>
+      </div>
+      <label class="field" style="margin-bottom:12px;">
+        <span>KDS Ticket Filter</span>
+        <select id="rmsOrderStatusFilter">
+          <option value="active">Active (Pending / Preparing / Ready)</option>
+          <option value="pending">Pending</option>
+          <option value="preparing">Preparing</option>
+          <option value="ready">Ready</option>
+          <option value="served">Served</option>
+          <option value="all">All Statuses</option>
+        </select>
+      </label>
+      <div id="rmsKdsContainer" hidden></div>
 
       <div class="segmented-filter orders-filter-bar" role="tablist" aria-label="Filter orders by status">
         <button type="button" class="seg-btn active" data-order-filter="active">Active</button>
@@ -1185,6 +1241,392 @@
       <div id="nearbyMapList" class="discover-grid" style="margin-top:16px;"></div>
     </section>
 
+
+    <!-- ======================= VIEW: SMART POS & BILLING ======================= -->
+    <section id="view-pos" class="view" aria-labelledby="posHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Point of Sale</p>
+          <h2 id="posHeading" class="page-title" data-i18n="pos_title">Smart POS &amp; Billing</h2>
+          <p class="page-subtitle" data-i18n="pos_subtitle">Create Dine-in, Takeaway &amp; Delivery bills with GST, discounts, split methods &amp; instant stock sync.</p>
+        </div>
+      </div>
+
+      <div class="rms-grid-2">
+        <div class="panel">
+          <div class="panel-head"><h3>Menu Register</h3></div>
+          <label class="field" style="margin-bottom:12px;">
+            <span>Search Menu</span>
+            <input id="rmsPosSearchInput" type="search" placeholder="Search dish or category...">
+          </label>
+          <div id="rmsPosMenuGrid" class="rms-pos-menu-grid"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>Current Ticket</h3></div>
+          <div class="field-row">
+            <label class="field">
+              <span data-i18n="pos_order_type">Order Type</span>
+              <select id="rmsPosOrderType">
+                <option value="dine_in" data-i18n="pos_dine_in">Dine-in</option>
+                <option value="takeaway" data-i18n="pos_takeaway">Takeaway</option>
+                <option value="delivery" data-i18n="pos_delivery">Delivery</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Table</span>
+              <select id="rmsPosTableSelect"></select>
+            </label>
+          </div>
+          <div class="field-row" style="margin-top:10px;">
+            <label class="field">
+              <span>Custom Table / Ref</span>
+              <input id="rmsPosTableText" type="text" placeholder="e.g. T4">
+            </label>
+            <label class="field">
+              <span>Guest Name</span>
+              <input id="rmsPosGuestName" type="text" placeholder="Walk-in Guest">
+            </label>
+          </div>
+          <div class="field-row" style="margin-top:10px;">
+            <label class="field">
+              <span>Guest Phone (Loyalty)</span>
+              <input id="rmsPosGuestPhone" type="tel" placeholder="10-digit mobile">
+            </label>
+            <label class="field">
+              <span>Redeem Loyalty Pts (₹1/pt)</span>
+              <input id="rmsPosRedeemPts" type="number" min="0" value="0">
+            </label>
+          </div>
+
+          <div id="rmsPosTicketList" class="rms-ticket-list"></div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Discount Type</span>
+              <select id="rmsPosDiscountType">
+                <option value="percent">% Percent</option>
+                <option value="flat">₹ Flat</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Discount Value</span>
+              <input id="rmsPosDiscountValue" type="number" min="0" value="0">
+            </label>
+          </div>
+          <div class="field-row" style="margin-top:10px;">
+            <label class="field">
+              <span>GST % (CGST+SGST)</span>
+              <input id="rmsPosGstInput" type="number" min="0" max="28" step="0.5" value="5">
+            </label>
+            <label class="field">
+              <span>Payment Method</span>
+              <select id="rmsPosPayMethod">
+                <option value="upi">UPI</option>
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="rmsPosSummaryBox" class="rms-summary-box" style="margin-top:12px;"></div>
+          <div class="rms-actions" style="margin-top:12px;">
+            <button type="button" class="btn btn-primary" id="rmsPosCheckoutBtn" data-i18n="pos_generate_bill">Generate Bill &amp; Checkout</button>
+            <button type="button" class="btn btn-secondary" id="rmsPosClearBtn" data-i18n="pos_clear_ticket">Clear Ticket</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="panel" style="margin-top:16px;">
+        <div class="panel-head"><h3 data-i18n="pos_billing_history">Billing History &amp; Refunds</h3></div>
+        <div id="rmsPosHistoryList" class="rms-list"></div>
+      </section>
+    </section>
+
+    <!-- ======================= VIEW: INVENTORY & STOCK ======================= -->
+    <section id="view-inventory" class="view" aria-labelledby="invHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Stock Control</p>
+          <h2 id="invHeading" class="page-title" data-i18n="inv_title">Inventory &amp; Stock Management</h2>
+          <p class="page-subtitle" data-i18n="inv_subtitle">Track raw materials, recipes, low-stock alerts, suppliers, purchases &amp; wastage.</p>
+        </div>
+        <div class="page-head-actions">
+          <button type="button" class="btn btn-sm btn-secondary" id="rmsExportInventoryBtn" data-i18n="btn_export_csv">Export Excel (CSV)</button>
+        </div>
+      </div>
+
+      <div id="rmsLowStockAlertBanner" class="rms-alert-banner" hidden></div>
+
+      <div class="rms-grid-2">
+        <form id="rmsInventoryForm" class="panel stack-form">
+          <h3 data-i18n="inv_add_item">Add Stock Item</h3>
+          <div class="field-row">
+            <label class="field"><span>Item Name *</span><input id="rmsInvName" required placeholder="e.g. Basmati Rice"></label>
+            <label class="field"><span>Category</span><select id="rmsInvCategory"><option>Ingredient</option><option>Raw Material</option><option>Beverage</option><option>Finished Product</option><option>Packaging</option></select></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Current Stock *</span><input id="rmsInvStock" type="number" step="0.01" min="0" required placeholder="25"></label>
+            <label class="field"><span>Unit</span><select id="rmsInvUnit"><option>kg</option><option>g</option><option>L</option><option>ml</option><option>pcs</option></select></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Min Alert Threshold</span><input id="rmsInvMin" type="number" step="0.01" min="0" value="5"></label>
+            <label class="field"><span>Cost / Unit (₹)</span><input id="rmsInvCost" type="number" step="0.01" min="0" value="0"></label>
+          </div>
+          <label class="field"><span>Supplier Name</span><input id="rmsInvSupplier" placeholder="Optional supplier"></label>
+          <button type="submit" class="btn btn-primary" data-i18n="inv_add_item">Add Stock Item</button>
+        </form>
+
+        <form id="rmsRecipeForm" class="panel stack-form">
+          <h3 data-i18n="inv_recipes">Dish Recipes (Auto-Deduct on Bill)</h3>
+          <label class="field"><span>Select Dish</span><select id="rmsRecipeDishSelect"></select></label>
+          <div class="field-row">
+            <label class="field"><span>Ingredient</span><select id="rmsRecipeStockSelect"></select></label>
+            <label class="field"><span>Qty / Serving</span><input id="rmsRecipeQtyInput" type="number" step="0.01" min="0.01" placeholder="0.25"></label>
+          </div>
+          <button type="submit" class="btn btn-secondary">Link Ingredient to Dish</button>
+          <div id="rmsRecipesList" class="rms-list" style="margin-top:8px;"></div>
+        </form>
+      </div>
+
+      <section class="panel"><div class="panel-head"><h3>Available Stock</h3></div><div id="rmsInventoryList" class="rms-list"></div></section>
+      <div class="rms-grid-2">
+        <form id="rmsSupplierForm" class="panel stack-form">
+          <h3 data-i18n="inv_suppliers">Suppliers</h3>
+          <div class="field-row">
+            <label class="field"><span>Supplier Name *</span><input id="rmsSupName" required placeholder="Fresh Farms"></label>
+            <label class="field"><span>Category</span><input id="rmsSupCat" placeholder="Vegetables / Dairy"></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Phone</span><input id="rmsSupPhone" type="tel" placeholder="9876543210"></label>
+            <label class="field"><span>Email</span><input id="rmsSupEmail" type="email" placeholder="vendor@example.com"></label>
+          </div>
+          <button type="submit" class="btn btn-secondary">Save Supplier</button>
+          <div id="rmsSuppliersList" class="rms-list"></div>
+        </form>
+        <section class="panel">
+          <div class="panel-head"><h3 data-i18n="inv_movements">Recent Stock Movements</h3></div>
+          <div id="rmsStockMovementsList" class="rms-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ======================= VIEW: EXPENSES & P&L ======================= -->
+    <section id="view-expenses" class="view" aria-labelledby="expHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Accounts</p>
+          <h2 id="expHeading" class="page-title" data-i18n="exp_title">Expense Management &amp; P&amp;L</h2>
+          <p class="page-subtitle" data-i18n="exp_subtitle">Record daily rent, electricity, salaries, purchases &amp; compute estimated profit and loss.</p>
+        </div>
+        <div class="page-head-actions">
+          <button type="button" class="btn btn-sm btn-secondary" id="rmsExportExpensesBtn" data-i18n="btn_export_csv">Export Excel (CSV)</button>
+        </div>
+      </div>
+
+      <div class="rms-grid-2">
+        <form id="rmsExpenseForm" class="panel stack-form">
+          <h3 data-i18n="exp_add">Record Expense</h3>
+          <div class="field-row">
+            <label class="field"><span>Expense Title *</span><input id="rmsExpTitle" required placeholder="e.g. Electricity Bill"></label>
+            <label class="field"><span>Category</span><select id="rmsExpCategory"><option>Rent</option><option>Electricity</option><option>Salaries</option><option>Purchases</option><option>Maintenance</option><option>Marketing</option><option>Other</option></select></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Amount (₹) *</span><input id="rmsExpAmount" type="number" min="1" step="0.01" required placeholder="2500"></label>
+            <label class="field"><span>Payment Mode</span><select id="rmsExpMode"><option value="upi">UPI</option><option value="cash">Cash</option><option value="bank">Bank Transfer</option></select></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Date</span><input id="rmsExpDate" type="date"></label>
+            <label class="field"><span>Notes</span><input id="rmsExpNotes" placeholder="Optional note"></label>
+          </div>
+          <button type="submit" class="btn btn-primary" data-i18n="exp_add">Record Expense</button>
+        </form>
+        <section class="panel"><div class="panel-head"><h3>Expense Ledger</h3></div><div id="rmsExpensesList" class="rms-list"></div></section>
+      </div>
+    </section>
+
+    <!-- ======================= VIEW: CUSTOMERS CRM ======================= -->
+    <section id="view-customers" class="view" aria-labelledby="custHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Loyalty &amp; Profiles</p>
+          <h2 id="custHeading" class="page-title" data-i18n="cust_title">Customer CRM &amp; Loyalty</h2>
+          <p class="page-subtitle" data-i18n="cust_subtitle">Customer profiles, order history, loyalty points, rewards &amp; privacy-protected contacts.</p>
+        </div>
+      </div>
+
+      <div class="rms-grid-2">
+        <form id="rmsCustomerForm" class="panel stack-form">
+          <h3>Add / Update Guest</h3>
+          <div class="field-row">
+            <label class="field"><span>Guest Name *</span><input id="rmsCustName" required placeholder="Aarav Sharma"></label>
+            <label class="field"><span>Mobile (masked in lists)</span><input id="rmsCustPhone" type="tel" placeholder="9876543210"></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Email</span><input id="rmsCustEmail" type="email" placeholder="guest@example.com"></label>
+            <label class="field"><span>Loyalty Points</span><input id="rmsCustPoints" type="number" min="0" value="0"></label>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Guest Profile</button>
+        </form>
+        <section class="panel">
+          <div class="panel-head"><h3>Customer Directory</h3></div>
+          <label class="field" style="margin-bottom:10px;"><span>Search Guest</span><input id="rmsCustomerSearch" type="search" placeholder="Name or phone..."></label>
+          <div id="rmsCustomersList" class="rms-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ======================= VIEW: TABLE & RESERVATIONS ======================= -->
+    <section id="view-tables" class="view" aria-labelledby="tblHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Floor Management</p>
+          <h2 id="tblHeading" class="page-title" data-i18n="tbl_title">Table &amp; Reservation Management</h2>
+          <p class="page-subtitle" data-i18n="tbl_subtitle">Manage floor tables, live occupancy, table orders &amp; guest reservations.</p>
+        </div>
+      </div>
+
+      <div class="rms-grid-2">
+        <form id="rmsTableForm" class="panel stack-form">
+          <h3>Add Table</h3>
+          <div class="field-row">
+            <label class="field"><span>Table Name *</span><input id="rmsTblName" required placeholder="T1 / VIP-2"></label>
+            <label class="field"><span>Seats</span><input id="rmsTblCap" type="number" min="1" max="30" value="4"></label>
+          </div>
+          <label class="field"><span>Section</span><select id="rmsTblSection"><option>Main Hall</option><option>Outdoor</option><option>AC Dining</option><option>VIP Lounge</option></select></label>
+          <button type="submit" class="btn btn-primary">Add Table</button>
+        </form>
+
+        <form id="rmsReservationForm" class="panel stack-form">
+          <h3>New Reservation</h3>
+          <div class="field-row">
+            <label class="field"><span>Guest Name *</span><input id="rmsResGuest" required placeholder="Priya Nair"></label>
+            <label class="field"><span>Party Size</span><input id="rmsResParty" type="number" min="1" max="40" value="4"></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Phone</span><input id="rmsResPhone" type="tel" placeholder="9876543210"></label>
+            <label class="field"><span>Time / Date</span><input id="rmsResTime" type="datetime-local"></label>
+          </div>
+          <label class="field"><span>Assign Table</span><select id="rmsResTableSelect"></select></label>
+          <button type="submit" class="btn btn-secondary">Confirm Reservation</button>
+        </form>
+      </div>
+
+      <section class="panel"><div class="panel-head"><h3>Floor Arrangement</h3></div><div id="rmsTablesGrid" class="rms-table-grid"></div></section>
+      <section class="panel"><div class="panel-head"><h3>Reservations</h3></div><div id="rmsReservationsList" class="rms-list"></div></section>
+    </section>
+
+    <!-- ======================= VIEW: STAFF & RBAC ======================= -->
+    <section id="view-staff" class="view" aria-labelledby="staffHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Team &amp; Permissions</p>
+          <h2 id="staffHeading" class="page-title" data-i18n="staff_title">Staff &amp; Role-Based Access</h2>
+          <p class="page-subtitle" data-i18n="staff_subtitle">Configure Super Admin, Restaurant Admin, Manager, Cashier &amp; Kitchen Staff permissions + activity logs.</p>
+        </div>
+      </div>
+
+      <div class="rms-grid-2">
+        <form id="rmsStaffForm" class="panel stack-form">
+          <h3>Add / Update Staff Member</h3>
+          <div class="field-row">
+            <label class="field"><span>Staff Name *</span><input id="rmsStaffName" required placeholder="Ravi Kumar"></label>
+            <label class="field"><span>Role *</span><select id="rmsStaffRoleSelect"><option value="super_admin">Super Admin</option><option value="restaurant_admin">Restaurant Admin</option><option value="manager">Manager</option><option value="cashier" selected>Cashier</option><option value="kitchen_staff">Kitchen Staff</option></select></label>
+          </div>
+          <label class="field"><span>Google Email *</span><input id="rmsStaffEmail" type="email" required placeholder="staff@gmail.com"></label>
+          <div class="field">
+            <span>Custom Permissions</span>
+            <div class="rms-perm-grid">
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="pos" checked> POS &amp; Billing</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="orders" checked> Orders</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="kds"> Kitchen Display</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="menu"> Menu</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="inventory"> Inventory</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="expenses"> Expenses</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="customers" checked> Customers</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="tables" checked> Tables</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="analytics"> Analytics</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="staff"> Staff Admin</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="backups"> Backups</label>
+              <label class="rms-perm-check"><input type="checkbox" data-staff-perm="ui_customizer"> UI Customizer</label>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Staff Role</button>
+        </form>
+        <section class="panel"><div class="panel-head"><h3>Staff Directory</h3></div><div id="rmsStaffList" class="rms-list"></div></section>
+      </div>
+
+      <section class="panel"><div class="panel-head"><h3>Staff Activity Audit Logs</h3></div><div id="rmsActivityLogsList" class="rms-list"></div></section>
+    </section>
+
+    <!-- ======================= VIEW: ADMIN UI CUSTOMIZER ======================= -->
+    <section id="view-customize" class="view" aria-labelledby="custUiHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Live Workspace Studio</p>
+          <h2 id="custUiHeading" class="page-title" data-i18n="cust_ui_title">Admin UI &amp; Layout Customizer</h2>
+          <p class="page-subtitle" data-i18n="cust_ui_subtitle">Customize theme, colors, fonts, light/dark mode, dashboard widgets &amp; navigation arrangement.</p>
+        </div>
+      </div>
+
+      <div class="rms-grid-2">
+        <div class="panel stack-form">
+          <h3>Theme, Colors &amp; Typography (Live Preview)</h3>
+          <div class="field-row">
+            <label class="field"><span>Accent Color</span><input id="rmsCustAccentInput" type="color" value="#FFB547" style="height:44px;padding:4px;"></label>
+            <label class="field"><span>Mode</span><select id="rmsCustModeSelect"><option value="dark">Obsidian Dark</option><option value="light">Clean Light</option></select></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Theme Preset</span><select id="rmsCustThemePreset"><option value="obsidian">Obsidian</option><option value="midnight">Midnight Navy</option><option value="slate">Slate Pro</option><option value="espresso">Warm Espresso</option></select></label>
+            <label class="field"><span>Font Family</span><select id="rmsCustFontSelect"><option value="Plus Jakarta Sans">Plus Jakarta Sans</option><option value="Inter">Inter</option><option value="Outfit">Outfit</option><option value="system-ui">System Default</option></select></label>
+          </div>
+          <div class="rms-actions">
+            <button type="button" class="btn btn-primary" id="rmsCustSaveBtn" data-i18n="btn_save">Save Layout</button>
+            <button type="button" class="btn btn-secondary" id="rmsCustResetBtn" data-i18n="btn_reset">Reset Default</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>Dashboard Widgets (Drag &amp; Drop or ↑/↓)</h3></div>
+          <div id="rmsCustomizerWidgetsList" class="rms-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= VIEW: SECURITY, BACKUP & NOTIFICATIONS ======================= -->
+    <section id="view-backups" class="view" aria-labelledby="secHeading">
+      <div class="page-head">
+        <div>
+          <p class="page-eyebrow">Data Protection</p>
+          <h2 id="secHeading" class="page-title" data-i18n="sec_title">Backup &amp; Data Security</h2>
+          <p class="page-subtitle" data-i18n="sec_subtitle">Automatic &amp; manual JSON backups, restore, role-based access &amp; activity audit logs.</p>
+        </div>
+      </div>
+
+      <div class="rms-grid-2">
+        <div class="panel stack-form">
+          <h3>Backup &amp; Restore</h3>
+          <p class="panel-caption">Export all menu, POS bills, inventory, suppliers, recipes, expenses, tables, reservations, customers &amp; staff records as JSON.</p>
+          <button type="button" class="btn btn-primary" id="rmsBackupExportBtn">Export Full Backup JSON</button>
+          <label class="field" style="margin-top:8px;">
+            <span>Restore from Backup JSON</span>
+            <input id="rmsBackupRestoreInput" type="file" accept=".json,application/json">
+          </label>
+        </div>
+
+        <div class="panel stack-form">
+          <h3>Notification Preferences</h3>
+          <label class="rms-perm-check"><input type="checkbox" id="rmsNotifPref_newOrder" checked> New Order Notifications</label>
+          <label class="rms-perm-check"><input type="checkbox" id="rmsNotifPref_lowStock" checked> Low-Stock Alerts</label>
+          <label class="rms-perm-check"><input type="checkbox" id="rmsNotifPref_reservation" checked> Table Reservation Alerts</label>
+          <label class="rms-perm-check"><input type="checkbox" id="rmsNotifPref_businessAlert" checked> Important Business Alerts</label>
+        </div>
+      </div>
+
+      <section class="panel"><div class="panel-head"><h3>Backup History</h3></div><div id="rmsBackupsList" class="rms-list"></div></section>
+    </section>
+
   </main>
 
   <!-- Floating Cart Bar (shows when customer adds dishes to table order) -->
@@ -1295,7 +1737,7 @@
       </button>
 
       <div class="nav-drawer-scroll">
-        <div class="nav-drawer-group" data-owner-only hidden>
+        <div class="nav-drawer-group" id="rmsOwnerNavGroup" data-owner-only hidden>
           <span class="nav-drawer-label">Owner Suite</span>
           <button type="button" class="nav-drawer-item" data-view="rate">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
@@ -1315,6 +1757,14 @@
             <span>Stats &amp; Insights</span>
             <span class="nav-badge" id="drawerAlertBadge" hidden>0</span>
           </button>
+          <button type="button" class="nav-drawer-item" data-view="pos"><span data-i18n="nav_pos">POS &amp; Billing</span></button>
+          <button type="button" class="nav-drawer-item" data-view="tables"><span data-i18n="nav_tables">Tables &amp; Bookings</span></button>
+          <button type="button" class="nav-drawer-item" data-view="inventory"><span data-i18n="nav_inventory">Inventory</span></button>
+          <button type="button" class="nav-drawer-item" data-view="expenses"><span data-i18n="nav_expenses">Expenses &amp; P&amp;L</span></button>
+          <button type="button" class="nav-drawer-item" data-view="customers"><span data-i18n="nav_customers">Customers CRM</span></button>
+          <button type="button" class="nav-drawer-item" data-view="staff"><span data-i18n="nav_staff">Staff &amp; Roles</span></button>
+          <button type="button" class="nav-drawer-item" data-view="customize"><span data-i18n="nav_customize">UI Customizer</span></button>
+          <button type="button" class="nav-drawer-item" data-view="backups"><span data-i18n="nav_backups">Security &amp; Backup</span></button>
         </div>
 
         <div class="nav-drawer-group">
@@ -1356,8 +1806,12 @@
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><polyline points="21 3 21 9 15 9"></polyline></svg>
             <span>Check for Updates</span>
           </button>
+          <label class="field" style="padding:8px 12px;">
+            <span data-i18n="lang_label">App Language</span>
+            <select id="rmsLangSelect"></select>
+          </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v47</span>
+            <span id="drawerVersionLabel">Web v48</span>
           </div>
         </div>
       </div>
@@ -2207,6 +2661,7 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=47"></script>
+  <script type="module" src="/script.js?v=48"></script>
+  <script type="module" src="/rms-app.js?v=48"></script>
 </body>
 </html>

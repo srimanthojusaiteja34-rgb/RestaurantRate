@@ -232,7 +232,7 @@ service cloud.firestore {
           'id', 'name', 'ownerId', 'isPublic', 'upiId', 'upiPayeeName',
           'description', 'cuisine', 'priceRange', 'address', 'city',
           'phone', 'coverImage', 'location', 'ratingCount', 'ratingSum',
-          'createdAt', 'updatedAt'
+          'uiConfig', 'createdAt', 'updatedAt'
         ])
         && data.id == restaurantId
         && isValidSlug(data.id)
@@ -249,9 +249,23 @@ service cloud.firestore {
         && (!('phone' in data) || isValidPhone(data.phone))
         && (!('coverImage' in data) || isValidImage(data.coverImage))
         && (!('location' in data) || isValidLocation(data.location))
+        && (!('uiConfig' in data) || isValidUiConfig(data.uiConfig))
         && isValidDishRatingFields(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidUiConfig(cfg) {
+      return cfg is map
+        && cfg.size() <= 7
+        && cfg.keys().hasOnly(['accent', 'themePreset', 'mode', 'fontFamily', 'widgetsOrder', 'hiddenWidgets', 'navOrder'])
+        && (!('accent' in cfg) || (cfg.accent is string && cfg.accent.matches('^#[0-9a-fA-F]{6}$')))
+        && (!('themePreset' in cfg) || cfg.themePreset in ['obsidian', 'midnight', 'slate', 'espresso'])
+        && (!('mode' in cfg) || cfg.mode in ['dark', 'light'])
+        && (!('fontFamily' in cfg) || (cfg.fontFamily is string && cfg.fontFamily.size() >= 1 && cfg.fontFamily.size() <= 60))
+        && (!('widgetsOrder' in cfg) || (cfg.widgetsOrder is list && cfg.widgetsOrder.size() <= 10))
+        && (!('hiddenWidgets' in cfg) || (cfg.hiddenWidgets is list && cfg.hiddenWidgets.size() <= 10))
+        && (!('navOrder' in cfg) || (cfg.navOrder is list && cfg.navOrder.size() <= 20));
     }
 
     function isValidDishRatingFields(data) {
@@ -1216,7 +1230,7 @@ service cloud.firestore {
         ])
         && hasOnlyAllowedFields([
           'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
-          'customerName', 'table', 'note', 'items',
+          'customerName', 'table', 'orderType', 'note', 'items',
           'hasSubItems', 'itemCount', 'totalQty', 'total',
           'status', 'paymentStatus', 'paymentMethod', 'upiRef', 'paidAt',
           'razorpayQrId', 'razorpayQrUrl', 'razorpayPaymentId',
@@ -1232,6 +1246,7 @@ service cloud.firestore {
         && !data.customerName.matches("(?s).*@.*")
         && !data.customerName.matches("(?s).*[\\r\\n].*")
         && isValidName(data.table, 12)
+        && (!('orderType' in data) || data.orderType in ['dine_in', 'takeaway', 'delivery'])
         && data.note is string && data.note.size() <= 250 && !data.note.matches("(?s).*[\\r\\n].*")
         && (
           (
@@ -1574,6 +1589,224 @@ service cloud.firestore {
           isAdmin()
           || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid)
         );
+    }
+
+    function isValidRmsOwnerDoc(data, docId) {
+      return isValidDocId(docId)
+        && hasRequiredFields(['id', 'restaurantId', 'restaurantOwnerId', 'updatedAt'])
+        && data.id == docId
+        && isValidSlug(data.restaurantId)
+        && data.restaurantOwnerId is string
+        && data.restaurantOwnerId.size() >= 1
+        && data.restaurantOwnerId.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function canGetRmsDoc() {
+      return isAdmin()
+        || (isApprovedOwner() && (resource == null || resource.data.restaurantOwnerId == request.auth.uid));
+    }
+
+    function canListRmsDoc(data) {
+      return isAdmin()
+        || (isApprovedOwner() && data.restaurantOwnerId == request.auth.uid);
+    }
+
+    function canWriteNewRmsDoc(data, docId) {
+      return isValidRmsOwnerDoc(data, docId)
+        && (
+          isAdmin()
+          || (
+            isApprovedOwner()
+            && data.restaurantOwnerId == request.auth.uid
+            && isParentOwnedBy(data.restaurantId, data.restaurantOwnerId)
+          )
+        )
+        && (!('createdAt' in data) || data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    function canUpdateRmsDoc(docId) {
+      return isValidRmsOwnerDoc(request.resource.data, docId)
+        && (
+          isAdmin()
+          || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid)
+        )
+        && areImmutableFieldsUnchanged(['id', 'restaurantId', 'restaurantOwnerId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function canDeleteRmsDoc() {
+      return isAdmin()
+        || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid);
+    }
+
+    match /posBills/{billId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, billId)
+        && hasOnlyAllowedFields([
+          'id', 'invoiceNumber', 'orderId', 'restaurantId', 'restaurantOwnerId',
+          'cashierId', 'cashierName', 'orderType', 'table', 'customerName', 'customerPhone',
+          'items', 'subtotal', 'discountType', 'discountValue', 'discountAmount',
+          'pointsRedeemed', 'gstPercent', 'cgst', 'sgst', 'taxAmount', 'grandTotal',
+          'paymentMethod', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.status == 'paid'
+        && request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 100
+        && request.resource.data.grandTotal is number && request.resource.data.grandTotal >= 0 && request.resource.data.grandTotal <= 500000000
+        && request.resource.data.createdAt == request.time;
+      allow update: if canUpdateRmsDoc(billId)
+        && hasOnlyAllowedFields([
+          'id', 'invoiceNumber', 'orderId', 'restaurantId', 'restaurantOwnerId',
+          'cashierId', 'cashierName', 'orderType', 'table', 'customerName', 'customerPhone',
+          'items', 'subtotal', 'discountType', 'discountValue', 'discountAmount',
+          'pointsRedeemed', 'gstPercent', 'cgst', 'sgst', 'taxAmount', 'grandTotal',
+          'paymentMethod', 'status', 'refundAmount', 'refundReason', 'refundedBy', 'refundedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.status in ['paid', 'refunded', 'cancelled']
+        && (!('refundReason' in request.resource.data) || (request.resource.data.refundReason is string && request.resource.data.refundReason.size() <= 200));
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /inventoryItems/{itemId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, itemId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'category', 'unit', 'currentStock', 'minStock', 'costPerUnit', 'supplierName', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
+        && request.resource.data.currentStock is number && request.resource.data.currentStock >= 0 && request.resource.data.currentStock <= 1000000;
+      allow update: if canUpdateRmsDoc(itemId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'category', 'unit', 'currentStock', 'minStock', 'costPerUnit', 'supplierName', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
+        && request.resource.data.currentStock is number && request.resource.data.currentStock >= 0 && request.resource.data.currentStock <= 1000000;
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, supplierId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'phone', 'email', 'category', 'notes', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80;
+      allow update: if canUpdateRmsDoc(supplierId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'phone', 'email', 'category', 'notes', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80;
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /dishRecipes/{dishId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, dishId)
+        && hasOnlyAllowedFields(['id', 'dishId', 'dishName', 'restaurantId', 'restaurantOwnerId', 'ingredients', 'updatedAt'])
+        && request.resource.data.ingredients is list && request.resource.data.ingredients.size() <= 20;
+      allow update: if canUpdateRmsDoc(dishId)
+        && hasOnlyAllowedFields(['id', 'dishId', 'dishName', 'restaurantId', 'restaurantOwnerId', 'ingredients', 'updatedAt'])
+        && request.resource.data.ingredients is list && request.resource.data.ingredients.size() <= 20;
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /stockMovements/{movId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, movId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'stockItemId', 'itemName', 'type', 'delta', 'afterStock', 'reason', 'actorId', 'createdAt', 'updatedAt'])
+        && request.resource.data.type in ['order_deduction', 'purchase', 'wastage', 'adjustment']
+        && request.resource.data.itemName is string && request.resource.data.itemName.size() <= 80
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 200
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, expenseId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'title', 'category', 'amount', 'paymentMode', 'expenseDate', 'notes', 'actorId', 'createdAt', 'updatedAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 100
+        && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount <= 500000000;
+      allow update: if canUpdateRmsDoc(expenseId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'title', 'category', 'amount', 'paymentMode', 'expenseDate', 'notes', 'actorId', 'createdAt', 'updatedAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 100
+        && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount <= 500000000;
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /restaurantCustomers/{custId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, custId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'phone', 'email', 'totalOrders', 'totalSpent', 'loyaltyPoints', 'tier', 'favoriteDishes', 'notes', 'lastOrderAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 60
+        && (!('favoriteDishes' in request.resource.data) || (request.resource.data.favoriteDishes is list && request.resource.data.favoriteDishes.size() <= 8));
+      allow update: if canUpdateRmsDoc(custId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'phone', 'email', 'totalOrders', 'totalSpent', 'loyaltyPoints', 'tier', 'favoriteDishes', 'notes', 'lastOrderAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 60
+        && (!('favoriteDishes' in request.resource.data) || (request.resource.data.favoriteDishes is list && request.resource.data.favoriteDishes.size() <= 8));
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /restaurantTables/{tableId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, tableId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'capacity', 'section', 'status', 'activeOrderId', 'createdAt', 'updatedAt'])
+        && request.resource.data.status in ['available', 'occupied', 'reserved'];
+      allow update: if canUpdateRmsDoc(tableId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'capacity', 'section', 'status', 'activeOrderId', 'createdAt', 'updatedAt'])
+        && request.resource.data.status in ['available', 'occupied', 'reserved'];
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /reservations/{resId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, resId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'guestName', 'phone', 'partySize', 'reservedFor', 'tableId', 'tableName', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && request.resource.data.status in ['confirmed', 'seated', 'completed', 'cancelled'];
+      allow update: if canUpdateRmsDoc(resId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'guestName', 'phone', 'partySize', 'reservedFor', 'tableId', 'tableName', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && request.resource.data.status in ['confirmed', 'seated', 'completed', 'cancelled'];
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /staffMembers/{staffId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, staffId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'email', 'role', 'permissions', 'active', 'createdAt', 'updatedAt'])
+        && request.resource.data.role in ['super_admin', 'restaurant_admin', 'manager', 'cashier', 'kitchen_staff']
+        && request.resource.data.permissions is list && request.resource.data.permissions.size() <= 20;
+      allow update: if canUpdateRmsDoc(staffId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'name', 'email', 'role', 'permissions', 'active', 'createdAt', 'updatedAt'])
+        && request.resource.data.role in ['super_admin', 'restaurant_admin', 'manager', 'cashier', 'kitchen_staff']
+        && request.resource.data.permissions is list && request.resource.data.permissions.size() <= 20;
+      allow delete: if canDeleteRmsDoc();
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, logId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'actorId', 'actorEmail', 'actorName', 'module', 'action', 'details', 'createdAt', 'updatedAt'])
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.details is string && request.resource.data.details.size() <= 300
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /backups/{backupId} {
+      allow get: if canGetRmsDoc();
+      allow list: if canListRmsDoc(resource.data);
+      allow create: if canWriteNewRmsDoc(request.resource.data, backupId)
+        && hasOnlyAllowedFields(['id', 'restaurantId', 'restaurantOwnerId', 'mode', 'itemCount', 'actorId', 'createdAt', 'updatedAt'])
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if canDeleteRmsDoc();
     }
 
     match /{document=**} {
