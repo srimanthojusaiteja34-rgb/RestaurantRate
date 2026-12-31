@@ -643,8 +643,11 @@ export async function saveStaffMember({ id, restaurantId, restaurantOwnerId, nam
 // ---------- Admin UI Config ----------
 export async function saveRestaurantUiConfig(restaurantId, uiConfig) {
   if (!restaurantId) return;
-  await updateDoc(doc(db, "restaurants", restaurantId), {
-    uiConfig,
+  const ref = doc(db, "restaurants", restaurantId);
+  const snap = await getDoc(ref);
+  const prev = (snap.exists() && snap.data()?.uiConfig) ? snap.data().uiConfig : {};
+  await updateDoc(ref, {
+    uiConfig: { ...prev, ...(uiConfig || {}) },
     updatedAt: serverTimestamp()
   });
 }

@@ -1,11 +1,11 @@
 {
-  "webVersion": "49",
+  "webVersion": "50",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Ultimate Admin Design Studio: 35+ themes, Background & Gradient/Image/Pattern Studio, 42 colors with WCAG contrast checker, 20 fonts, 12 card/10 button/6 input styles, 12 layouts, 14 widgets, 10 languages, live device preview & Share App.",
+  "releaseNotes": "Premium Animation Engine & Global Animation Studio: customizable opening splash, 7 page transitions, click ripples, viewport scroll reveal, background motion library, live preview & Super Admin global version sync with mandatory locks.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-30"

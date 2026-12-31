@@ -257,8 +257,8 @@ service cloud.firestore {
 
     function isValidUiConfig(cfg) {
       return cfg is map
-        && cfg.size() <= 8
-        && cfg.keys().hasOnly(['accent', 'themePreset', 'mode', 'fontFamily', 'widgetsOrder', 'hiddenWidgets', 'navOrder', 'studioJson'])
+        && cfg.size() <= 9
+        && cfg.keys().hasOnly(['accent', 'themePreset', 'mode', 'fontFamily', 'widgetsOrder', 'hiddenWidgets', 'navOrder', 'studioJson', 'animJson'])
         && (!('accent' in cfg) || (cfg.accent is string && cfg.accent.matches('^#[0-9a-fA-F]{6}$')))
         && (!('themePreset' in cfg) || (cfg.themePreset is string && cfg.themePreset.size() <= 60))
         && (!('mode' in cfg) || cfg.mode in ['dark', 'light'])
@@ -266,7 +266,8 @@ service cloud.firestore {
         && (!('widgetsOrder' in cfg) || (cfg.widgetsOrder is list && cfg.widgetsOrder.size() <= 14))
         && (!('hiddenWidgets' in cfg) || (cfg.hiddenWidgets is list && cfg.hiddenWidgets.size() <= 14))
         && (!('navOrder' in cfg) || (cfg.navOrder is list && cfg.navOrder.size() <= 20))
-        && (!('studioJson' in cfg) || (cfg.studioJson is string && cfg.studioJson.size() <= 28000));
+        && (!('studioJson' in cfg) || (cfg.studioJson is string && cfg.studioJson.size() <= 28000))
+        && (!('animJson' in cfg) || (cfg.animJson is string && cfg.animJson.size() <= 8000));
     }
 
     function isValidDishRatingFields(data) {
@@ -1130,6 +1131,31 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
+    }
+
+    match /appSettings/globalAnimation {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'scheduledAt', 'updatedBy', 'updatedAt'])
+        && request.resource.data.version is int && request.resource.data.version >= 1
+        && request.resource.data.config is map && request.resource.data.config.size() <= 25
+        && request.resource.data.mandatoryLocks is list && request.resource.data.mandatoryLocks.size() <= 10
+        && request.resource.data.publishMode in ['immediate', 'scheduled']
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+
+      match /history/{verId} {
+        allow get, list: if isAdmin();
+        allow create: if isAdmin()
+          && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishedBy', 'createdAt'])
+          && request.resource.data.version is int && request.resource.data.version >= 1
+          && request.resource.data.config is map && request.resource.data.config.size() <= 25
+          && request.resource.data.publishedBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
     }
 
     match /securityLogs/{logId} {

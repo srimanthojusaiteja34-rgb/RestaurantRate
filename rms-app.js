@@ -1355,6 +1355,9 @@ export function initRmsApp() {
       if (window.__dineflowStudio && typeof window.__dineflowStudio.syncRestaurant === "function") {
         window.__dineflowStudio.syncRestaurant(state.restaurantId, state.isOwner, ctx.uiConfig || null);
       }
+      if (window.__dineflowAnim && typeof window.__dineflowAnim.syncRestaurant === "function") {
+        window.__dineflowAnim.syncRestaurant(state.restaurantId, state.isOwner, ctx.uiConfig || null);
+      }
       if (restChanged) attachSubscriptions();
       renderAllRmsViews();
     }
