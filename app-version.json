@@ -1,11 +1,11 @@
 {
-  "webVersion": "58",
+  "webVersion": "59",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Design Studio now enabled for Restaurant Owners (respecting Super Admin mandatory locks; global Publish to All Apps stays Admin-only) plus 360px welcome screen polish.",
+  "releaseNotes": "POS & Orders now generate Dual-QR Bills automatically with both Rate Our Food QR (scoped to ordered dishes) and Pay via UPI QR, single Amount column, Print/Save PDF, and Share Bill.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-30"

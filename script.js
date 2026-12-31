@@ -820,6 +820,10 @@ import {
     window.__dineflowToast = showToast;
     window.__dineflowSwitchView = switchView;
     window.__dineflowUpdateOrderStatus = (oid, st) => updateOrderStatus(oid, st);
+    window.__dineflowOpenPosBill = bill => openPosBillModal(bill);
+    window.__dineflowGetActiveUpi = rid => getActiveUpiDetails(rid);
+    window.__dineflowBuildRatingLink = (rid, tbl, items, billNo) => buildRatingLinkForBill(rid, tbl, items, billNo);
+    window.__dineflowBuildUpiUri = args => buildUpiUri(args);
     if (window.__dineflowRMS && typeof window.__dineflowRMS.syncContext === "function") {
       const rest = getActiveRestaurant();
       window.__dineflowRMS.syncContext({
@@ -4452,9 +4456,142 @@ import {
     pushModalHistory("billModal");
   }
 
+  let activePosBill = null;
+
+  function openPosBillModal(posBill) {
+    if (!posBill) return;
+    if (!isCurrentUserOwner(posBill.restaurantId)) {
+      showToast("Bills can only be generated from the restaurant owner account.", "info");
+      return;
+    }
+    stopBillRazorpayPolling();
+    activeBillOrder = null;
+    activePosBill = posBill;
+
+    const rest = getActiveRestaurant();
+    const restId = posBill.restaurantId || rest.id;
+    const upi = getActiveUpiDetails(restId);
+    const invNo = String(posBill.invoiceNumber || posBill.id || "INV").slice(-14).toUpperCase();
+    const items = Array.isArray(posBill.items) ? posBill.items : [];
+    const totalQty = items.reduce((s, it) => s + Math.max(1, Number(it.qty) || 1), 0);
+    const grandTotal = Math.round((Number(posBill.grandTotal) || 0) * 100) / 100;
+    const payMethodLabel = String(posBill.paymentMethod || "upi").toUpperCase();
+    const status = String(posBill.status || "paid").toLowerCase();
+
+    document.getElementById("billRestName").textContent = upi.restName || rest.name || "DineFlow";
+    const metaParts = [
+      invNo,
+      posBill.table ? `Table ${posBill.table}` : "",
+      posBill.customerName || "Walk-in",
+      posBill.orderType ? String(posBill.orderType).replace("_", "-").toUpperCase() : ""
+    ].filter(Boolean);
+    document.getElementById("billMetaLine").textContent = metaParts.join(" · ");
+
+    const statusPill = document.getElementById("billStatusPill");
+    if (statusPill) {
+      statusPill.className = `order-status-pill is-${status === "refunded" || status === "cancelled" ? "cancelled" : "served"}`;
+      statusPill.textContent = status.toUpperCase();
+    }
+    const payBadge = document.getElementById("billPaymentBadge");
+    if (payBadge) {
+      payBadge.hidden = false;
+      payBadge.className = `pay-status-pill is-${status === "paid" ? "paid" : "unpaid"}`;
+      payBadge.textContent = status === "paid" ? `PAID · ${payMethodLabel}` : status.toUpperCase();
+    }
+    const payMeta = document.getElementById("billPaymentMeta");
+    if (payMeta) { payMeta.hidden = true; payMeta.textContent = ""; }
+    const paidStamp = document.getElementById("billPaidStamp");
+    if (paidStamp) {
+      paidStamp.hidden = status !== "paid";
+      paidStamp.textContent = `✓ PAYMENT DONE (${payMethodLabel})`;
+    }
+    const markBox = document.getElementById("billPayMarkBox");
+    if (markBox) markBox.hidden = true;
+
+    const tbody = document.getElementById("billItemsBody");
+    if (tbody) {
+      tbody.innerHTML = items.map(it => {
+        const qty = Math.max(1, Number(it.qty) || 1);
+        const amt = Math.round((Number(it.price) || 0) * qty * 100) / 100;
+        return `
+          <tr>
+            <td>${escapeHtml(it.name || "Dish")}</td>
+            <td class="num">${qty}</td>
+            <td class="num">₹${amt}</td>
+          </tr>`;
+      }).join("");
+    }
+    const unvNote = document.getElementById("billUnverifiedNote");
+    if (unvNote) unvNote.hidden = true;
+
+    document.getElementById("billItemSummary").textContent =
+      `Grand Total (${items.length} dish${items.length === 1 ? "" : "es"}, ${totalQty} qty)`;
+    document.getElementById("billGrandTotal").textContent = `₹${grandTotal}`;
+
+    const noteBox = document.getElementById("billNoteBox");
+    if (noteBox) {
+      const sub = Number(posBill.subtotal) || 0;
+      const disc = Number(posBill.discountAmount) || 0;
+      const gst = Number(posBill.gstPercent) || 0;
+      const cgst = Number(posBill.cgst) || 0;
+      const sgst = Number(posBill.sgst) || 0;
+      const parts = [`Subtotal: ₹${sub}`];
+      if (disc > 0) parts.push(`Discount: -₹${disc}`);
+      if (gst > 0) parts.push(`CGST (${gst / 2}%): ₹${cgst} · SGST (${gst / 2}%): ₹${sgst}`);
+      noteBox.hidden = false;
+      noteBox.textContent = parts.join("  |  ");
+    }
+
+    // 1. Food Rating QR (scoped to dishes on this bill + invoice Bill ID)
+    const billDishCount = extractValidBillDishIds(items).length;
+    const ratingUrl = buildRatingLinkForBill(restId, posBill.table || "", items, invNo);
+    renderUpiQrInto(document.getElementById("billRatingQrBox"), ratingUrl, 120);
+    const ratingCaptionEl = document.getElementById("billRatingQrCaption");
+    if (ratingCaptionEl) {
+      ratingCaptionEl.textContent = ratingUrl.includes("rateItems=")
+        ? `Scan to rate the ${billDishCount} dish${billDishCount === 1 ? "" : "es"} on this bill (${invNo})`
+        : `Scan to rate dishes on Bill ${invNo}`;
+    }
+
+    // 2. Payment UPI QR (exact grandTotal + owner's saved UPI ID)
+    const payQrBox = document.getElementById("billPayQrBox");
+    const payCaption = document.getElementById("billPayQrCaption");
+    const deepLink = document.getElementById("billPayDeepLink");
+    const rzpNote = document.getElementById("billRazorpayStatusNote");
+    if (rzpNote) rzpNote.hidden = true;
+
+    if (upi.upiId) {
+      const clampedAmt = Math.min(1000000, Math.max(0, grandTotal));
+      const upiUri = buildUpiUri({
+        upiId: upi.upiId,
+        payeeName: upi.payeeName,
+        amount: clampedAmt,
+        note: `Bill ${invNo} ${posBill.table ? `Table ${posBill.table}` : ""}`.trim()
+      });
+      renderUpiQrInto(payQrBox, upiUri, 120);
+      payCaption.textContent = status === "paid"
+        ? `Paid via ${payMethodLabel} · ${upi.upiId}`
+        : `Scan to pay ₹${clampedAmt} · ${upi.upiId}`;
+      deepLink.hidden = status === "paid";
+      deepLink.href = upiUri;
+      deepLink.textContent = `Pay ₹${clampedAmt} in UPI App (GPay / PhonePe / Paytm)`;
+    } else {
+      payQrBox.innerHTML = `<span style="padding:6px;text-align:center;">Add UPI ID in Edit Restaurant</span>`;
+      payCaption.textContent = status === "paid" ? `Paid via ${payMethodLabel}` : "No UPI ID configured yet";
+      deepLink.hidden = true;
+    }
+
+    const modal = document.getElementById("billModal");
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    syncBodyModalLock();
+    pushModalHistory("billModal");
+  }
+
   function closeBillModal(opts) {
     stopBillRazorpayPolling();
     activeBillOrder = null;
+    activePosBill = null;
     const modal = document.getElementById("billModal");
     modal.hidden = true;
     modal.setAttribute("aria-hidden", "true");
@@ -4463,13 +4600,37 @@ import {
   }
 
   function printCurrentBill() {
-    if (!activeBillOrder) return;
+    if (!activeBillOrder && !activePosBill) return;
     document.body.classList.add("printing-bill");
     window.print();
     setTimeout(() => document.body.classList.remove("printing-bill"), 400);
   }
 
   async function shareCurrentBill() {
+    if (activePosBill && !activeBillOrder) {
+      const b = activePosBill;
+      const rest = getActiveRestaurant();
+      const restId = b.restaurantId || rest.id;
+      const upi = getActiveUpiDetails(restId);
+      const invNo = String(b.invoiceNumber || b.id || "INV").slice(-14).toUpperCase();
+      const ratingUrl = buildRatingLinkForBill(restId, b.table || "", b.items || [], invNo);
+      const linesText = (b.items || []).map(it => {
+        const qty = Math.max(1, Number(it.qty) || 1);
+        return `• ${qty}× ${it.name} — ₹${Math.round((Number(it.price) || 0) * qty * 100) / 100}`;
+      }).join("\n");
+      const upiLine = upi.upiId ? `\nPay via UPI: ${upi.upiId}` : "";
+      const shareText = `${upi.restName} — ${invNo}${b.table ? ` (Table ${b.table})` : ""}\n${linesText}\nGrand Total: ₹${b.grandTotal}\nPayment: ${String(b.status || "paid").toUpperCase()} (${String(b.paymentMethod || "upi").toUpperCase()})${upiLine}\nRate your food: ${ratingUrl}`;
+      try {
+        if (navigator.share) { await navigator.share({ title: `${upi.restName} ${invNo}`, text: shareText }); return; }
+      } catch (err) { if (err?.name === "AbortError") return; }
+      try {
+        await navigator.clipboard.writeText(shareText);
+        showToast("Bill copied — paste to WhatsApp or SMS!", "success");
+      } catch (_) {
+        showToast("Could not share automatically — tap Print / Save PDF.", "info");
+      }
+      return;
+    }
     if (!activeBillOrder) return;
     const order = activeBillOrder;
     const rest = getActiveRestaurant();
@@ -10302,7 +10463,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "58";
+  const CURRENT_WEB_VERSION = "59";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

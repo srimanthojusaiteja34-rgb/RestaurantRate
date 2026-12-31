@@ -336,7 +336,7 @@ function renderPosView() {
             </div>
             <div class="rms-actions">
               <span class="rms-pill ${pillCls}">${esc(b.status)}</span>
-              <button type="button" class="btn btn-sm btn-secondary" data-pos-print="${esc(b.id)}">Invoice</button>
+              <button type="button" class="btn btn-sm btn-primary" data-pos-print="${esc(b.id)}">Bill &amp; QR</button>
               ${b.status === "paid" ? `<button type="button" class="btn btn-sm btn-ghost" data-pos-refund="${esc(b.id)}">Refund</button>` : ""}
             </div>
           </div>
@@ -347,24 +347,44 @@ function renderPosView() {
 }
 
 function buildPrintableInvoiceHtml(bill) {
-  const rows = (bill.items || []).map(it => `
+  const rows = (bill.items || []).map(it => {
+    const qty = Math.max(1, Number(it.qty) || 1);
+    return `
     <tr>
       <td>${esc(it.name)}</td>
-      <td style="text-align:right;">${it.qty}</td>
-      <td style="text-align:right;">₹${it.price}</td>
-      <td style="text-align:right;">₹${Math.round(it.price * it.qty * 100) / 100}</td>
-    </tr>
-  `).join("");
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(bill.invoiceNumber)}</title>
-  <style>body{font-family:system-ui,sans-serif;max-width:420px;margin:20px auto;color:#111}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{padding:6px 4px;border-bottom:1px solid #ddd;font-size:13px}.tot{font-weight:700;font-size:16px}</style>
+      <td style="text-align:right;">${qty}</td>
+      <td style="text-align:right;">₹${Math.round((Number(it.price) || 0) * qty * 100) / 100}</td>
+    </tr>`;
+  }).join("");
+  const invNo = String(bill.invoiceNumber || bill.id || "INV");
+  const upi = window.__dineflowGetActiveUpi ? window.__dineflowGetActiveUpi(bill.restaurantId || state.restaurantId) : { upiId: "", payeeName: state.restaurantName };
+  const ratingUrl = window.__dineflowBuildRatingLink
+    ? window.__dineflowBuildRatingLink(bill.restaurantId || state.restaurantId, bill.table || "", bill.items || [], invNo)
+    : window.location.origin;
+  const upiUri = upi.upiId && window.__dineflowBuildUpiUri
+    ? window.__dineflowBuildUpiUri({ upiId: upi.upiId, payeeName: upi.payeeName, amount: Number(bill.grandTotal) || 0, note: `Bill ${invNo}` })
+    : "";
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(invNo)}</title>
+  <style>body{font-family:system-ui,sans-serif;max-width:420px;margin:20px auto;color:#111}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{padding:6px 4px;border-bottom:1px solid #ddd;font-size:13px}.tot{font-weight:700;font-size:16px}.qrs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;text-align:center}.qrbox{border:1px solid #ddd;border-radius:10px;padding:10px}.qrbox small{display:block;margin-top:6px;font-size:11px;color:#555}</style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
   </head><body>
   <h2>${esc(state.restaurantName)}</h2>
-  <p><strong>${esc(bill.invoiceNumber)}</strong> · ${esc((bill.orderType || "dine_in").toUpperCase())} · Table: ${esc(bill.table || "-")}<br>
+  <p><strong>${esc(invNo)}</strong> · ${esc((bill.orderType || "dine_in").toUpperCase())} · Table: ${esc(bill.table || "-")}<br>
   Guest: ${esc(bill.customerName || "Walk-in")} · Payment: ${esc((bill.paymentMethod || "upi").toUpperCase())} (${esc(bill.status || "paid").toUpperCase()})</p>
-  <table><thead><tr><th align="left">Dish</th><th align="right">Qty</th><th align="right">Rate</th><th align="right">Amt</th></tr></thead><tbody>${rows}</tbody></table>
+  <table><thead><tr><th align="left">Item</th><th align="right">Qty</th><th align="right">Amount</th></tr></thead><tbody>${rows}</tbody></table>
   <p>Subtotal: ₹${bill.subtotal}<br>Discount: -₹${bill.discountAmount || 0}<br>CGST (${(bill.gstPercent || 0) / 2}%): ₹${bill.cgst || 0}<br>SGST (${(bill.gstPercent || 0) / 2}%): ₹${bill.sgst || 0}</p>
   <p class="tot">Grand Total: ₹${bill.grandTotal}</p>
-  <script>window.print();</script></body></html>`;
+  <div class="qrs">
+    <div class="qrbox"><strong>Rate Our Food</strong><div id="rqr" style="margin:6px auto;display:inline-block;"></div><small>Scan to rate dishes</small></div>
+    <div class="qrbox"><strong>Pay via UPI</strong><div id="pqr" style="margin:6px auto;display:inline-block;"></div><small>${esc(upi.upiId || "Ask staff")}</small></div>
+  </div>
+  <script>
+    if (window.QRCode) {
+      new QRCode(document.getElementById("rqr"), { text: ${JSON.stringify(ratingUrl)}, width: 112, height: 112 });
+      ${upiUri ? `new QRCode(document.getElementById("pqr"), { text: ${JSON.stringify(upiUri)}, width: 112, height: 112 });` : ""}
+    }
+    setTimeout(function(){ window.print(); }, 250);
+  <\/script></body></html>`;
 }
 
 // ==================== KDS & ORDERS ENHANCEMENT ====================
@@ -886,8 +906,12 @@ function wireEvents() {
     if (printBtn) {
       const bill = state.posBills.find(b => b.id === printBtn.dataset.posPrint);
       if (bill) {
-        const w = window.open("", "_blank", "width=460,height=680");
-        if (w) { w.document.write(buildPrintableInvoiceHtml(bill)); w.document.close(); }
+        if (typeof window.__dineflowOpenPosBill === "function") {
+          window.__dineflowOpenPosBill(bill);
+        } else {
+          const w = window.open("", "_blank", "width=460,height=720");
+          if (w) { w.document.write(buildPrintableInvoiceHtml(bill)); w.document.close(); }
+        }
       }
       return;
     }
@@ -920,27 +944,60 @@ function wireEvents() {
       const tableSel = document.getElementById("rmsPosTableSelect");
       const tableId = tableSel?.value || "";
       const tableObj = state.tables.find(tb => tb.id === tableId);
+      const orderType = document.getElementById("rmsPosOrderType")?.value || "dine_in";
+      const tableLabel = tableObj ? tableObj.name : (document.getElementById("rmsPosTableText")?.value || "T1");
+      const customerName = document.getElementById("rmsPosGuestName")?.value || "Walk-in Guest";
+      const discountType = document.getElementById("rmsPosDiscountType")?.value || "percent";
+      const discountValue = Number(document.getElementById("rmsPosDiscountValue")?.value) || 0;
+      const gstPercent = Number(document.getElementById("rmsPosGstInput")?.value ?? 5);
+      const paymentMethod = document.getElementById("rmsPosPayMethod")?.value || "upi";
+      const redeemPoints = Number(document.getElementById("rmsPosRedeemPts")?.value) || 0;
+      const ticketCopy = state.posTicket.map(it => ({ ...it }));
+      const subtotal = Math.round(ticketCopy.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 1), 0) * 100) / 100;
+      const rawDisc = discountType === "flat" ? discountValue : subtotal * (discountValue / 100);
+      const discountAmount = Math.round(Math.min(subtotal, Math.max(0, rawDisc) + redeemPoints) * 100) / 100;
+      const taxable = Math.max(0, subtotal - discountAmount);
+      const taxAmount = Math.round(taxable * (Math.max(0, Math.min(28, gstPercent)) / 100) * 100) / 100;
       const res = await createPosBillTransaction({
         restaurantId: state.restaurantId,
         restaurantOwnerId: state.restaurantOwnerId,
-        orderType: document.getElementById("rmsPosOrderType")?.value || "dine_in",
+        orderType,
         tableId,
-        tableLabel: tableObj ? tableObj.name : (document.getElementById("rmsPosTableText")?.value || "T1"),
-        customerName: document.getElementById("rmsPosGuestName")?.value || "Walk-in Guest",
+        tableLabel,
+        customerName,
         customerPhone: document.getElementById("rmsPosGuestPhone")?.value || "",
-        items: state.posTicket,
-        discountType: document.getElementById("rmsPosDiscountType")?.value || "percent",
-        discountValue: Number(document.getElementById("rmsPosDiscountValue")?.value) || 0,
-        gstPercent: Number(document.getElementById("rmsPosGstInput")?.value ?? 5),
-        paymentMethod: document.getElementById("rmsPosPayMethod")?.value || "upi",
-        redeemPoints: Number(document.getElementById("rmsPosRedeemPts")?.value) || 0,
+        items: ticketCopy,
+        discountType,
+        discountValue,
+        gstPercent,
+        paymentMethod,
+        redeemPoints,
         linkedOrderId: state.posLinkedOrderId,
         recipesByDish
       });
       state.posTicket = [];
       state.posLinkedOrderId = "";
       renderPosView();
-      toast(`Invoice ${res.invoiceNumber} generated (₹${res.grandTotal})!`, "success");
+      toast(`Bill ${res.invoiceNumber} generated with Rating & Payment QR!`, "success");
+      if (typeof window.__dineflowOpenPosBill === "function") {
+        window.__dineflowOpenPosBill({
+          id: res.billId || res.invoiceNumber,
+          invoiceNumber: res.invoiceNumber,
+          restaurantId: state.restaurantId,
+          orderType,
+          table: tableLabel,
+          customerName,
+          items: ticketCopy,
+          subtotal,
+          discountAmount,
+          gstPercent: Math.max(0, Math.min(28, gstPercent)),
+          cgst: Math.round((taxAmount / 2) * 100) / 100,
+          sgst: Math.round((taxAmount / 2) * 100) / 100,
+          grandTotal: res.grandTotal,
+          paymentMethod,
+          status: "paid"
+        });
+      }
     } catch (err) {
       toast(err?.message || "POS checkout failed.", "error");
     } finally {
