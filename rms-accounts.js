@@ -21,6 +21,8 @@ import {
 const SESSION_ID_KEY = "dineflow_device_session_id_v1";
 const GLOBAL_DESIGN_CACHE_KEY = "dineflow_global_design_cache_v1";
 const REMEMBERED_ACCOUNTS_KEY = "dineflow_remembered_accounts_v1";
+const GLOBAL_LOGOUT_EPOCH = "2026-12-31T16:35:47.078Z";
+const LAST_LOGOUT_EPOCH_KEY = "dineflow_logout_epoch_ack_v1";
 
 const state = {
   sessionId: "",
@@ -853,7 +855,24 @@ function renderOwnerContactBox() {
   `;
 }
 
+async function enforceGlobalLogoutEpoch() {
+  try {
+    const acked = localStorage.getItem(LAST_LOGOUT_EPOCH_KEY) || "";
+    if (acked === GLOBAL_LOGOUT_EPOCH) return false;
+    clearSessionId();
+    clearRememberedAccounts();
+    localStorage.setItem(LAST_LOGOUT_EPOCH_KEY, GLOBAL_LOGOUT_EPOCH);
+    if (auth.currentUser) {
+      await signOutUser().catch(() => {});
+      toast("All devices were logged out by Super Admin. Please sign in again.", "info");
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
 export function initAccountsModule() {
+  enforceGlobalLogoutEpoch();
   subscribeGlobalDesign();
   renderBillVerifyCard();
   loadNewCaptcha();
@@ -861,6 +880,7 @@ export function initAccountsModule() {
   startHeartbeat();
 
   auth.onAuthStateChanged(async user => {
+    if (await enforceGlobalLogoutEpoch()) return;
     updateAdminNavVisibility();
     renderOwnerContactBox();
     if (user) {
