@@ -25,6 +25,7 @@ const {
   revokeSession,
   revokeAllSessionsForUser,
   getAdminOverview,
+  listAdminRestaurants,
   listAdminAccounts,
   setAccountStatus,
   verifyBillForRating,
@@ -877,6 +878,20 @@ async function handleAdminOverview(req, res) {
   catch (err) { sendJson(res, 500, { error: err.message }); }
 }
 
+async function handleAdminRestaurants(req, res, parsedUrl) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  if (!caller.isSuperAdmin) { sendJson(res, 403, { error: "Super Admin access required." }); return; }
+  try {
+    const restaurants = await listAdminRestaurants({
+      q: parsedUrl.searchParams.get("q") || "",
+      visibility: parsedUrl.searchParams.get("visibility") || "",
+      sort: parsedUrl.searchParams.get("sort") || "newest"
+    });
+    sendJson(res, 200, { ok: true, total: restaurants.length, restaurants });
+  } catch (err) { sendJson(res, 500, { error: err.message }); }
+}
+
 async function handleAdminAccounts(req, res, parsedUrl) {
   const caller = await requireAuthCaller(req, res);
   if (!caller) return;
@@ -1065,6 +1080,7 @@ const server = http.createServer((req, res) => {
   if (pathname === "/api/sessions/revoke" && reqMethod === "POST") { handleSessionRevoke(req, res); return; }
   if (pathname === "/api/sessions/revoke-all" && reqMethod === "POST") { handleSessionRevokeAll(req, res); return; }
   if (pathname === "/api/admin/overview" && reqMethod === "GET") { handleAdminOverview(req, res); return; }
+  if (pathname === "/api/admin/restaurants" && reqMethod === "GET") { handleAdminRestaurants(req, res, parsedUrl); return; }
   if (pathname === "/api/admin/accounts" && reqMethod === "GET") { handleAdminAccounts(req, res, parsedUrl); return; }
   if (pathname === "/api/admin/accounts/status" && reqMethod === "POST") { handleAdminAccountStatus(req, res); return; }
   if (pathname === "/api/admin/sessions/revoke" && reqMethod === "POST") { handleAdminSessionRevoke(req, res); return; }

@@ -314,7 +314,6 @@ async function publishGlobalAnimationConfig({ immediate = true, scheduledAt = ""
     mandatoryLocks: animState.globalDoc.mandatoryLocks || [],
     publishMode: immediate ? "immediate" : "scheduled",
     scheduledAt: immediate ? "" : String(scheduledAt || ""),
-    updatedBy: auth.currentUser.uid,
     updatedAt: serverTimestamp()
   };
   await setDoc(doc(db, "appSettings", "globalAnimation"), payload);

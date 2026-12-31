@@ -1,11 +1,11 @@
 {
-  "webVersion": "52",
+  "webVersion": "53",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Three-Role Account Hub, Super Admin Dashboard, Global Design Sync (publish/schedule/locks/rollback), Server-Side CAPTCHA, Verified Bill ID Rating & Multi-Device Remote Logout.",
+  "releaseNotes": "Strict Restaurant Privacy & Admin Restrictions, Read-Only Admin Restaurant Directory, Session Termination History, Hardened Global Design Sync & Obsidian/Gold Account Switcher.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-30"

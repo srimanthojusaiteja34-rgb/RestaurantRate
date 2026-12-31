@@ -123,3 +123,132 @@
   justify-content: space-between;
   gap: 8px;
 }
+
+.acc-privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(56, 201, 138, 0.08);
+  border: 1px solid rgba(56, 201, 138, 0.32);
+  color: #38C98A;
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.acc-rest-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.acc-rest-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.acc-rest-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.acc-switcher-card {
+  background: #14171C;
+  border: 1px solid rgba(255, 181, 71, 0.32);
+  border-radius: 20px;
+  padding: 18px;
+  color: #F5F5F5;
+  max-width: 420px;
+  width: 100%;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.acc-switcher-current {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #1B1F26;
+  border: 1px solid rgba(255, 181, 71, 0.38);
+  margin-bottom: 12px;
+}
+
+.acc-switcher-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #FFB547, #D98A1A);
+  color: #0B0D10;
+  font-weight: 800;
+  font-size: 17px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.acc-switcher-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 210px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.acc-switcher-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #1B1F26;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  color: #F5F5F5;
+}
+
+.acc-switcher-item:hover {
+  border-color: rgba(255, 181, 71, 0.55);
+}
+
+.acc-switcher-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.acc-switcher-backdrop:not([hidden]) {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.acc-switcher-backdrop[hidden] {
+  display: none !important;
+}
+

@@ -438,13 +438,16 @@ async function revokeAllSessionsForUser(targetUid, actorCaller, reason = "Logout
 }
 
 async function getAdminOverview() {
-  const [accounts, sessions, events, globalDesign] = await Promise.all([
+  const [accounts, sessions, events, globalDesign, restaurants] = await Promise.all([
     fsList("accountDirectory", 300),
     fsList("authSessions", 300),
-    fsList("authEvents", 100),
-    fsGet("appSettings", "globalDesign").catch(() => null)
+    fsList("authEvents", 150),
+    fsGet("appSettings", "globalDesign").catch(() => null),
+    fsList("restaurants", 300).catch(() => [])
   ]);
   const counts = {
+    restaurants: restaurants.length,
+    publicRestaurants: restaurants.filter(r => r.isPublic === true).length,
     admins: accounts.filter(a => a.role === "super_admin").length,
     owners: accounts.filter(a => a.role === "owner").length,
     customers: accounts.filter(a => a.role === "customer").length,
@@ -455,13 +458,65 @@ async function getAdminOverview() {
   };
   events.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   sessions.sort((a, b) => String(b.lastActiveAt || "").localeCompare(String(a.lastActiveAt || "")));
+  const revokedList = sessions
+    .filter(s => s.status === "revoked")
+    .sort((a, b) => String(b.revokedAt || b.lastActiveAt || "").localeCompare(String(a.revokedAt || a.lastActiveAt || "")));
   return {
     counts,
     globalDesignVersion: globalDesign?.version || 1,
     globalDesignUpdatedAt: globalDesign?.updatedAt || "",
-    recentEvents: events.slice(0, 30),
-    activeDevices: sessions.filter(s => s.status === "active").slice(0, 40)
+    recentEvents: events.slice(0, 35),
+    activeDevices: sessions.filter(s => s.status === "active").slice(0, 60),
+    revokedDevices: revokedList.slice(0, 40)
   };
+}
+
+// Read-only platform registration directory for Super Admin.
+// Intentionally excludes UPI/bank details, bills, orders, menus, prices, inventory, expenses, and customer PII.
+async function listAdminRestaurants({ q = "", visibility = "", sort = "newest" } = {}) {
+  const [restaurants, accounts] = await Promise.all([
+    fsList("restaurants", 300).catch(() => []),
+    fsList("accountDirectory", 300).catch(() => [])
+  ]);
+  const ownerMap = new Map(accounts.map(a => [a.uid || a.id, a]));
+  const needle = String(q || "").trim().toLowerCase();
+
+  let list = restaurants.map(r => {
+    const owner = ownerMap.get(r.ownerId) || null;
+    const loc = r.city || (r.address ? String(r.address).slice(0, 80) : "");
+    return {
+      id: r.id,
+      name: String(r.name || "Untitled Restaurant").slice(0, 80),
+      ownerId: String(r.ownerId || ""),
+      ownerUniqueId: owner?.uniqueId || (r.ownerId ? `DF-OWN-${String(r.ownerId).slice(0, 6).toUpperCase()}` : "—"),
+      ownerDisplayName: owner?.displayName || "",
+      ownerStatus: owner?.status || "active",
+      logo: String(r.logo || r.coverImage || ""),
+      city: String(r.city || "").slice(0, 60),
+      locationLabel: String(loc || "").slice(0, 80),
+      isPublic: Boolean(r.isPublic),
+      createdAt: r.createdAt || r.updatedAt || "",
+      updatedAt: r.updatedAt || ""
+    };
+  });
+
+  if (visibility === "public") list = list.filter(r => r.isPublic);
+  else if (visibility === "private") list = list.filter(r => !r.isPublic);
+
+  if (needle) {
+    list = list.filter(r =>
+      `${r.name} ${r.id} ${r.ownerId} ${r.ownerUniqueId} ${r.city} ${r.locationLabel}`.toLowerCase().includes(needle)
+    );
+  }
+
+  if (sort === "name") {
+    list.sort((a, b) => a.name.localeCompare(b.name));
+  } else if (sort === "oldest") {
+    list.sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+  } else {
+    list.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  }
+  return list;
 }
 
 async function listAdminAccounts({ role = "", status = "", q = "" }) {
@@ -603,6 +658,7 @@ module.exports = {
   revokeSession,
   revokeAllSessionsForUser,
   getAdminOverview,
+  listAdminRestaurants,
   listAdminAccounts,
   setAccountStatus,
   verifyBillForRating,

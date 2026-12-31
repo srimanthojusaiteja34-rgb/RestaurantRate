@@ -398,12 +398,13 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if (
+      allow update: if resource != null && (
           (isApprovedOwner() && resource.data.ownerId == request.auth.uid)
           || (
             isAdmin()
             && resource.data.isPublic == true
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'address', 'city', 'location', 'updatedAt'])
+            && request.resource.data.isPublic == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
           )
         )
         && isValidRestaurant(request.resource.data, restaurantId)
@@ -416,14 +417,13 @@ service cloud.firestore {
 
     match /dishes/{dishId} {
       // Public menu dishes are viewable only when BOTH the dish and its parent restaurant are public;
-      // unlisted/private dishes remain accessible to owner, creator, Admin (moderation), or a diner who holds a reviewedDishes marker (to edit/delete their own counted review).
+      // unlisted/private dishes remain accessible to owner, creator, or a diner who holds a reviewedDishes marker (to edit/delete their own counted review).
       allow get: if resource != null && (
           (
             resource.data.isPublic == true
             && isParentExists(resource.data.restaurantId)
             && get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == true
           )
-          || isAdmin()
           || (isAuthenticated() && (
             resource.data.restaurantOwnerId == request.auth.uid
             || resource.data.createdBy == request.auth.uid
@@ -1133,52 +1133,217 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isValidMandatoryLocks(locks) {
+      return locks is list
+        && locks.size() <= 10
+        && locks.toSet().size() == locks.size()
+        && (locks.size() == 0 || locks.hasOnly(['theme', 'colors', 'typography', 'components', 'layout', 'animations', 'navigation', 'background', 'branding', 'spacing']));
+    }
+
+    function isValidAnimationLocks(locks) {
+      return locks is list
+        && locks.size() <= 5
+        && locks.toSet().size() == locks.size()
+        && (locks.size() == 0 || locks.hasOnly(['app', 'page', 'interaction', 'scroll', 'background']));
+    }
+
+    function isValidScheduledAt(data) {
+      return (data.publishMode == 'immediate' && (!('scheduledAt' in data) || data.scheduledAt == ''))
+        || (
+          data.publishMode == 'scheduled'
+          && 'scheduledAt' in data
+          && data.scheduledAt is string
+          && data.scheduledAt.size() >= 16
+          && data.scheduledAt.size() <= 40
+          && data.scheduledAt.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?(\\.\\d{1,3})?(Z|[+-]\\d{2}:\\d{2})?$')
+        );
+    }
+
+    function isValidGlobalAnimationConfig(cfg) {
+      return cfg is map
+        && cfg.size() <= 20
+        && cfg.keys().hasOnly([
+          'preset', 'disabled', 'splashEnabled', 'splashPreset', 'splashDurationMs', 'splashBg',
+          'pageStyle', 'pageDurationMs', 'modalSmooth', 'btnPress', 'ripple', 'hoverLift',
+          'scrollEnabled', 'scrollStyle', 'scrollDurationMs', 'scrollProgressBar',
+          'bgEffect', 'bgSpeedSec', 'bgGlowOpacity'
+        ])
+        && (!('preset' in cfg) || (cfg.preset is string && cfg.preset.size() <= 32))
+        && (!('disabled' in cfg) || cfg.disabled is bool)
+        && (!('splashEnabled' in cfg) || cfg.splashEnabled is bool)
+        && (!('splashPreset' in cfg) || (cfg.splashPreset is string && cfg.splashPreset.size() <= 32))
+        && (!('splashDurationMs' in cfg) || (cfg.splashDurationMs is number && cfg.splashDurationMs >= 100 && cfg.splashDurationMs <= 5000))
+        && (!('splashBg' in cfg) || (cfg.splashBg is string && cfg.splashBg.size() <= 48))
+        && (!('pageStyle' in cfg) || (cfg.pageStyle is string && cfg.pageStyle.size() <= 32))
+        && (!('pageDurationMs' in cfg) || (cfg.pageDurationMs is number && cfg.pageDurationMs >= 0 && cfg.pageDurationMs <= 2000))
+        && (!('modalSmooth' in cfg) || cfg.modalSmooth is bool)
+        && (!('btnPress' in cfg) || cfg.btnPress is bool)
+        && (!('ripple' in cfg) || cfg.ripple is bool)
+        && (!('hoverLift' in cfg) || cfg.hoverLift is bool)
+        && (!('scrollEnabled' in cfg) || cfg.scrollEnabled is bool)
+        && (!('scrollStyle' in cfg) || (cfg.scrollStyle is string && cfg.scrollStyle.size() <= 32))
+        && (!('scrollDurationMs' in cfg) || (cfg.scrollDurationMs is number && cfg.scrollDurationMs >= 0 && cfg.scrollDurationMs <= 3000))
+        && (!('scrollProgressBar' in cfg) || cfg.scrollProgressBar is bool)
+        && (!('bgEffect' in cfg) || (cfg.bgEffect is string && cfg.bgEffect.size() <= 32))
+        && (!('bgSpeedSec' in cfg) || (cfg.bgSpeedSec is number && cfg.bgSpeedSec >= 1 && cfg.bgSpeedSec <= 120))
+        && (!('bgGlowOpacity' in cfg) || (cfg.bgGlowOpacity is number && cfg.bgGlowOpacity >= 0 && cfg.bgGlowOpacity <= 100));
+    }
+
     match /appSettings/globalAnimation {
       allow get: if true;
       allow list: if false;
-      allow create, update: if isAdmin()
-        && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'scheduledAt', 'updatedBy', 'updatedAt'])
+      allow create: if isAdmin()
+        && hasRequiredFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'updatedAt'])
+        && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'scheduledAt', 'updatedAt'])
         && request.resource.data.version is int && request.resource.data.version >= 1
-        && request.resource.data.config is map && request.resource.data.config.size() <= 25
-        && request.resource.data.mandatoryLocks is list && request.resource.data.mandatoryLocks.size() <= 10
+        && isValidGlobalAnimationConfig(request.resource.data.config)
+        && isValidAnimationLocks(request.resource.data.mandatoryLocks)
         && request.resource.data.publishMode in ['immediate', 'scheduled']
-        && request.resource.data.updatedBy == request.auth.uid
+        && isValidScheduledAt(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && hasRequiredFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'updatedAt'])
+        && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'scheduledAt', 'updatedAt'])
+        && request.resource.data.version is int && request.resource.data.version > resource.data.version
+        && isValidGlobalAnimationConfig(request.resource.data.config)
+        && isValidAnimationLocks(request.resource.data.mandatoryLocks)
+        && request.resource.data.publishMode in ['immediate', 'scheduled']
+        && isValidScheduledAt(request.resource.data)
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
 
       match /history/{verId} {
         allow get, list: if isAdmin();
         allow create: if isAdmin()
+          && isValidDocId(verId)
+          && hasRequiredFields(['version', 'config', 'publishedBy', 'createdAt'])
           && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishedBy', 'createdAt'])
           && request.resource.data.version is int && request.resource.data.version >= 1
-          && request.resource.data.config is map && request.resource.data.config.size() <= 25
+          && isValidGlobalAnimationConfig(request.resource.data.config)
+          && (!('mandatoryLocks' in request.resource.data) || isValidAnimationLocks(request.resource.data.mandatoryLocks))
           && request.resource.data.publishedBy == request.auth.uid
           && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
       }
     }
 
+    function isSafeColorVal(v) {
+      return v is string && v.size() <= 48;
+    }
+
+    function isValidStudioTokens(t) {
+      return t is map
+        && t.size() <= 16
+        && t.keys().hasOnly([
+          'primary', 'secondary', 'accent', 'bg', 'card', 'sidebar', 'header',
+          'text', 'textMuted', 'border', 'buttonBg', 'buttonText', 'hoverBg',
+          'activeNavBg', 'inputBg'
+        ])
+        && (!('primary' in t) || isSafeColorVal(t.primary))
+        && (!('secondary' in t) || isSafeColorVal(t.secondary))
+        && (!('accent' in t) || isSafeColorVal(t.accent))
+        && (!('bg' in t) || isSafeColorVal(t.bg))
+        && (!('card' in t) || isSafeColorVal(t.card))
+        && (!('sidebar' in t) || isSafeColorVal(t.sidebar))
+        && (!('header' in t) || isSafeColorVal(t.header))
+        && (!('text' in t) || isSafeColorVal(t.text))
+        && (!('textMuted' in t) || isSafeColorVal(t.textMuted))
+        && (!('border' in t) || isSafeColorVal(t.border))
+        && (!('buttonBg' in t) || isSafeColorVal(t.buttonBg))
+        && (!('buttonText' in t) || isSafeColorVal(t.buttonText))
+        && (!('hoverBg' in t) || isSafeColorVal(t.hoverBg))
+        && (!('activeNavBg' in t) || isSafeColorVal(t.activeNavBg))
+        && (!('inputBg' in t) || isSafeColorVal(t.inputBg));
+    }
+
+    function isValidStatusColors(sc) {
+      return sc is map
+        && sc.size() <= 4
+        && sc.keys().hasOnly(['success', 'warning', 'error', 'info'])
+        && (!('success' in sc) || isSafeColorVal(sc.success))
+        && (!('warning' in sc) || isSafeColorVal(sc.warning))
+        && (!('error' in sc) || isSafeColorVal(sc.error))
+        && (!('info' in sc) || isSafeColorVal(sc.info));
+    }
+
+    function isValidBgGradient(g) {
+      return (g is string && g.size() <= 220)
+        || (
+          g is map
+          && g.size() <= 6
+          && g.keys().hasOnly(['dir', 'c1', 'c2', 'c3', 'stops'])
+          && (!('dir' in g) || (g.dir is string && g.dir.size() <= 24))
+          && (!('c1' in g) || isSafeColorVal(g.c1))
+          && (!('c2' in g) || isSafeColorVal(g.c2))
+          && (!('c3' in g) || isSafeColorVal(g.c3))
+          && (!('stops' in g) || (g.stops is number && g.stops >= 2 && g.stops <= 3))
+        );
+    }
+
+    function isValidGlobalDesignConfig(cfg) {
+      return cfg is map
+        && cfg.size() <= 22
+        && cfg.keys().hasOnly([
+          'themeId', 'mode', 'tokens', 'statusColors', 'bgMode', 'bgSolid',
+          'bgGradient', 'bgPattern', 'visualEffect', 'fontFamily', 'headingFont',
+          'fontSizePx', 'cardStyle', 'buttonStyle', 'inputStyle', 'borderRadiusPx',
+          'layoutPreset', 'brandName', 'animPreset', 'spacing'
+        ])
+        && (!('themeId' in cfg) || (cfg.themeId is string && cfg.themeId.size() <= 48))
+        && (!('mode' in cfg) || (cfg.mode in ['dark', 'light', 'auto']))
+        && (!('tokens' in cfg) || isValidStudioTokens(cfg.tokens))
+        && (!('statusColors' in cfg) || isValidStatusColors(cfg.statusColors))
+        && (!('bgMode' in cfg) || (cfg.bgMode is string && cfg.bgMode.size() <= 24))
+        && (!('bgSolid' in cfg) || isSafeColorVal(cfg.bgSolid))
+        && (!('bgGradient' in cfg) || isValidBgGradient(cfg.bgGradient))
+        && (!('bgPattern' in cfg) || (cfg.bgPattern is string && cfg.bgPattern.size() <= 32))
+        && (!('visualEffect' in cfg) || (cfg.visualEffect is string && cfg.visualEffect.size() <= 32))
+        && (!('fontFamily' in cfg) || (cfg.fontFamily is string && cfg.fontFamily.size() <= 64))
+        && (!('headingFont' in cfg) || (cfg.headingFont is string && cfg.headingFont.size() <= 64))
+        && (!('fontSizePx' in cfg) || (cfg.fontSizePx is number && cfg.fontSizePx >= 11 && cfg.fontSizePx <= 22))
+        && (!('cardStyle' in cfg) || (cfg.cardStyle is string && cfg.cardStyle.size() <= 32))
+        && (!('buttonStyle' in cfg) || (cfg.buttonStyle is string && cfg.buttonStyle.size() <= 32))
+        && (!('inputStyle' in cfg) || (cfg.inputStyle is string && cfg.inputStyle.size() <= 32))
+        && (!('borderRadiusPx' in cfg) || (cfg.borderRadiusPx is number && cfg.borderRadiusPx >= 0 && cfg.borderRadiusPx <= 40))
+        && (!('layoutPreset' in cfg) || (cfg.layoutPreset is string && cfg.layoutPreset.size() <= 40))
+        && (!('brandName' in cfg) || (cfg.brandName is string && cfg.brandName.size() <= 40))
+        && (!('animPreset' in cfg) || (cfg.animPreset is string && cfg.animPreset.size() <= 32))
+        && (!('spacing' in cfg) || (cfg.spacing is string && cfg.spacing.size() <= 24));
+    }
+
     match /appSettings/globalDesign {
       allow get: if true;
       allow list: if false;
-      allow create, update: if isAdmin()
-        && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'scheduledAt', 'updatedBy', 'updatedAt'])
+      allow create: if isAdmin()
+        && hasRequiredFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'updatedAt'])
+        && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'scheduledAt', 'updatedAt'])
         && request.resource.data.version is int && request.resource.data.version >= 1
-        && request.resource.data.config is map && request.resource.data.config.size() <= 30
-        && request.resource.data.mandatoryLocks is list && request.resource.data.mandatoryLocks.size() <= 10
+        && isValidGlobalDesignConfig(request.resource.data.config)
+        && isValidMandatoryLocks(request.resource.data.mandatoryLocks)
         && request.resource.data.publishMode in ['immediate', 'scheduled']
-        && (!('scheduledAt' in request.resource.data) || (request.resource.data.scheduledAt is string && request.resource.data.scheduledAt.size() <= 40))
-        && request.resource.data.updatedBy == request.auth.uid
+        && isValidScheduledAt(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && hasRequiredFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'updatedAt'])
+        && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishMode', 'scheduledAt', 'updatedAt'])
+        && request.resource.data.version is int
+        && request.resource.data.version > resource.data.version
+        && isValidGlobalDesignConfig(request.resource.data.config)
+        && isValidMandatoryLocks(request.resource.data.mandatoryLocks)
+        && request.resource.data.publishMode in ['immediate', 'scheduled']
+        && isValidScheduledAt(request.resource.data)
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
 
       match /history/{verId} {
         allow get, list: if isAdmin();
         allow create: if isAdmin()
+          && isValidDocId(verId)
+          && hasRequiredFields(['version', 'config', 'publishedBy', 'createdAt'])
           && hasOnlyAllowedFields(['version', 'config', 'mandatoryLocks', 'publishedBy', 'createdAt'])
           && request.resource.data.version is int && request.resource.data.version >= 1
-          && request.resource.data.config is map && request.resource.data.config.size() <= 30
-          && (!('mandatoryLocks' in request.resource.data) || (request.resource.data.mandatoryLocks is list && request.resource.data.mandatoryLocks.size() <= 10))
+          && isValidGlobalDesignConfig(request.resource.data.config)
+          && (!('mandatoryLocks' in request.resource.data) || isValidMandatoryLocks(request.resource.data.mandatoryLocks))
           && request.resource.data.publishedBy == request.auth.uid
           && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
@@ -1571,13 +1736,10 @@ service cloud.firestore {
     match /dishNutrition/{dishId} {
       allow get: if (
         resource == null && (
-          isAdmin()
-          || (
-            isAuthenticated()
-            && isApprovedOwner()
-            && exists(/databases/$(database)/documents/dishes/$(dishId))
-            && get(/databases/$(database)/documents/dishes/$(dishId)).data.restaurantOwnerId == request.auth.uid
-          )
+          isAuthenticated()
+          && isApprovedOwner()
+          && exists(/databases/$(database)/documents/dishes/$(dishId))
+          && get(/databases/$(database)/documents/dishes/$(dishId)).data.restaurantOwnerId == request.auth.uid
         )
       ) || (
         resource != null && (
@@ -1588,14 +1750,12 @@ service cloud.firestore {
             && isParentExists(resource.data.restaurantId)
             && get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == true
           )
-          || isAdmin()
           || (isAuthenticated() && resource.data.restaurantOwnerId == request.auth.uid)
         )
       );
 
       // Mirrors parent dish.isPublic via client cascades (soft-unpublish trade-off matches dishes/reviews to avoid Firestore per-query lookup limits).
       allow list: if resource.data.isPublic == true
-        || isAdmin()
         || (isAuthenticated() && resource.data.restaurantOwnerId == request.auth.uid);
 
       allow create: if isAuthenticated()
@@ -1613,10 +1773,8 @@ service cloud.firestore {
             && request.resource.data.verifiedAt == request.time
           )
         )
-        && (
-          isAdmin()
-          || (isApprovedOwner() && request.resource.data.restaurantOwnerId == request.auth.uid)
-        );
+        && isApprovedOwner()
+        && request.resource.data.restaurantOwnerId == request.auth.uid;
 
       allow update: if isAuthenticated()
         && areImmutableFieldsUnchanged(['dishId', 'restaurantId', 'restaurantOwnerId'])
@@ -1625,27 +1783,37 @@ service cloud.firestore {
         && request.resource.data.isPublic == getAfter(/databases/$(database)/documents/dishes/$(dishId)).data.isPublic
         && isParentOwnedBy(resource.data.restaurantId, resource.data.restaurantOwnerId)
         && (
-          isAdmin()
-          || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid)
-        )
-        && (
           (
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+            isAdmin()
+            && resource.data.isPublic == true
             && request.resource.data.isPublic == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId))
+            && getAfter(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == false
           )
           || (
-            isValidDishNutrition(request.resource.data, dishId)
+            isApprovedOwner()
+            && resource.data.restaurantOwnerId == request.auth.uid
             && (
-              request.resource.data.verificationStatus != 'verified'
-              || (
-                resource.data.get('verificationStatus', '') == 'verified'
-                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
-                && request.resource.data.verifiedBy == resource.data.get('verifiedBy', null)
-                && request.resource.data.verifiedAt == resource.data.get('verifiedAt', null)
+              (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+                && request.resource.data.isPublic == false
               )
               || (
-                request.resource.data.verifiedBy == request.auth.uid
-                && request.resource.data.verifiedAt == request.time
+                isValidDishNutrition(request.resource.data, dishId)
+                && (
+                  request.resource.data.verificationStatus != 'verified'
+                  || (
+                    resource.data.get('verificationStatus', '') == 'verified'
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+                    && request.resource.data.verifiedBy == resource.data.get('verifiedBy', null)
+                    && request.resource.data.verifiedAt == resource.data.get('verifiedAt', null)
+                  )
+                  || (
+                    request.resource.data.verifiedBy == request.auth.uid
+                    && request.resource.data.verifiedAt == request.time
+                  )
+                )
               )
             )
           )
@@ -1653,10 +1821,8 @@ service cloud.firestore {
 
       allow delete: if isAuthenticated()
         && resource != null
-        && (
-          isAdmin()
-          || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid)
-        );
+        && isApprovedOwner()
+        && resource.data.restaurantOwnerId == request.auth.uid;
     }
 
     function isValidRmsOwnerDoc(data, docId) {
@@ -1671,42 +1837,32 @@ service cloud.firestore {
     }
 
     function canGetRmsDoc() {
-      return isAdmin()
-        || (isApprovedOwner() && (resource == null || resource.data.restaurantOwnerId == request.auth.uid));
+      return isApprovedOwner() && (resource == null || resource.data.restaurantOwnerId == request.auth.uid);
     }
 
     function canListRmsDoc(data) {
-      return isAdmin()
-        || (isApprovedOwner() && data.restaurantOwnerId == request.auth.uid);
+      return isApprovedOwner() && data.restaurantOwnerId == request.auth.uid;
     }
 
     function canWriteNewRmsDoc(data, docId) {
       return isValidRmsOwnerDoc(data, docId)
-        && (
-          isAdmin()
-          || (
-            isApprovedOwner()
-            && data.restaurantOwnerId == request.auth.uid
-            && isParentOwnedBy(data.restaurantId, data.restaurantOwnerId)
-          )
-        )
+        && isApprovedOwner()
+        && data.restaurantOwnerId == request.auth.uid
+        && isParentOwnedBy(data.restaurantId, data.restaurantOwnerId)
         && (!('createdAt' in data) || data.createdAt == request.time)
         && data.updatedAt == request.time;
     }
 
     function canUpdateRmsDoc(docId) {
       return isValidRmsOwnerDoc(request.resource.data, docId)
-        && (
-          isAdmin()
-          || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid)
-        )
+        && isApprovedOwner()
+        && resource.data.restaurantOwnerId == request.auth.uid
         && areImmutableFieldsUnchanged(['id', 'restaurantId', 'restaurantOwnerId', 'createdAt'])
         && request.resource.data.updatedAt == request.time;
     }
 
     function canDeleteRmsDoc() {
-      return isAdmin()
-        || (isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid);
+      return isApprovedOwner() && resource.data.restaurantOwnerId == request.auth.uid;
     }
 
     match /posBills/{billId} {
@@ -1721,10 +1877,17 @@ service cloud.firestore {
           'paymentMethod', 'status', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.status == 'paid'
+        && request.resource.data.cashierId == request.auth.uid
         && request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 100
         && request.resource.data.grandTotal is number && request.resource.data.grandTotal >= 0 && request.resource.data.grandTotal <= 500000000
         && request.resource.data.createdAt == request.time;
       allow update: if canUpdateRmsDoc(billId)
+        && areImmutableFieldsUnchanged([
+          'invoiceNumber', 'orderId', 'cashierId', 'cashierName', 'orderType', 'table',
+          'customerName', 'customerPhone', 'items', 'subtotal', 'discountType',
+          'discountValue', 'discountAmount', 'pointsRedeemed', 'gstPercent',
+          'cgst', 'sgst', 'taxAmount', 'grandTotal', 'paymentMethod'
+        ])
         && hasOnlyAllowedFields([
           'id', 'invoiceNumber', 'orderId', 'restaurantId', 'restaurantOwnerId',
           'cashierId', 'cashierName', 'orderType', 'table', 'customerName', 'customerPhone',
@@ -1733,8 +1896,22 @@ service cloud.firestore {
           'paymentMethod', 'status', 'refundAmount', 'refundReason', 'refundedBy', 'refundedAt',
           'createdAt', 'updatedAt'
         ])
-        && request.resource.data.status in ['paid', 'refunded', 'cancelled']
-        && (!('refundReason' in request.resource.data) || (request.resource.data.refundReason is string && request.resource.data.refundReason.size() <= 200));
+        && resource.data.status == 'paid'
+        && request.resource.data.status in ['refunded', 'cancelled']
+        && (!('refundAmount' in request.resource.data) || (request.resource.data.refundAmount is number && request.resource.data.refundAmount >= 0 && request.resource.data.refundAmount <= resource.data.grandTotal))
+        && (!('refundReason' in request.resource.data) || (request.resource.data.refundReason is string && request.resource.data.refundReason.size() <= 200))
+        && (!('refundedBy' in request.resource.data) || request.resource.data.refundedBy == request.auth.uid)
+        && (!('refundedAt' in request.resource.data) || request.resource.data.refundedAt == request.time)
+        && (
+          request.resource.data.status != 'refunded'
+          || (
+            'refundAmount' in request.resource.data
+            && 'refundedBy' in request.resource.data
+            && request.resource.data.refundedBy == request.auth.uid
+            && 'refundedAt' in request.resource.data
+            && request.resource.data.refundedAt == request.time
+          )
+        );
       allow delete: if canDeleteRmsDoc();
     }
 

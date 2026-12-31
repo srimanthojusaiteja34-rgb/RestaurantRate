@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=51">
   <link rel="stylesheet" href="/rms-anim.css?v=50">
-  <link rel="stylesheet" href="/rms-accounts.css?v=52">
+  <link rel="stylesheet" href="/rms-accounts.css?v=53">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
@@ -1795,6 +1795,10 @@
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20a8 8 0 0 1 16 0"></path></svg>
             <span>Profile &amp; My Reviews</span>
           </button>
+          <button type="button" class="nav-drawer-item" id="drawerSwitchAccountBtn">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"></path><path d="M4 20 21 3"></path><path d="M21 16v5h-5"></path><path d="M15 15 21 21"></path><path d="M4 4l5 5"></path></svg>
+            <span>Switch Account</span>
+          </button>
           <button type="button" class="nav-drawer-item" data-view="admin-hub" data-super-admin-only hidden>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
             <span>Super Admin Hub</span>
@@ -1816,7 +1820,7 @@
             <select id="rmsLangSelect"></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v52</span>
+            <span id="drawerVersionLabel">Web v53</span>
           </div>
         </div>
       </div>
@@ -2656,6 +2660,11 @@
     </div>
   </div>
 
+  <!-- Account Switcher Modal (Obsidian Dark & Luxury Gold) -->
+  <div id="accSwitcherModal" class="modal-backdrop acc-switcher-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="Switch Account">
+    <div id="accSwitcherContent" class="acc-switcher-card"></div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
 
@@ -2666,10 +2675,10 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=52"></script>
+  <script type="module" src="/script.js?v=53"></script>
   <script type="module" src="/rms-app.js?v=50"></script>
   <script type="module" src="/rms-studio.js?v=52"></script>
   <script type="module" src="/rms-anim.js?v=50"></script>
-  <script type="module" src="/rms-accounts.js?v=52"></script>
+  <script type="module" src="/rms-accounts.js?v=53"></script>
 </body>
 </html>

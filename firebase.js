@@ -151,6 +151,16 @@ export async function signInWithGoogle() {
   return result.user;
 }
 
+export async function switchGoogleAccount(loginHint = "") {
+  if (normalizeLocalhostForAuth()) return null;
+  const provider = new GoogleAuthProvider();
+  const params = { prompt: "select_account" };
+  if (loginHint && String(loginHint).includes("@")) params.login_hint = String(loginHint).trim();
+  provider.setCustomParameters(params);
+  const result = await signInWithPopup(auth, provider);
+  return result.user;
+}
+
 export async function signOutUser() {
   await signOut(auth);
 }

@@ -14,11 +14,13 @@ import {
   collection,
   onSnapshot,
   serverTimestamp,
-  signOutUser
+  signOutUser,
+  switchGoogleAccount
 } from "./firebase.js";
 
 const SESSION_ID_KEY = "dineflow_device_session_id_v1";
 const GLOBAL_DESIGN_CACHE_KEY = "dineflow_global_design_cache_v1";
+const REMEMBERED_ACCOUNTS_KEY = "dineflow_remembered_accounts_v1";
 
 const state = {
   sessionId: "",
@@ -29,6 +31,10 @@ const state = {
   mySessions: [],
   adminOverview: null,
   adminAccounts: [],
+  adminRestaurants: [],
+  adminRestSearch: "",
+  adminRestVis: "",
+  adminRestSort: "newest",
   adminActiveTab: "overview",
   adminRoleFilter: "",
   adminStatusFilter: "",
@@ -162,7 +168,6 @@ async function publishGlobalDesign({ immediate = true, scheduledAt = "" } = {}) 
     mandatoryLocks: state.globalDesign.mandatoryLocks || [],
     publishMode: immediate ? "immediate" : "scheduled",
     scheduledAt: immediate ? "" : String(scheduledAt || ""),
-    updatedBy: auth.currentUser.uid,
     updatedAt: serverTimestamp()
   });
   await setDoc(doc(db, "appSettings", "globalDesign", "history", `v${nextVer}_${Date.now()}`), {
@@ -311,15 +316,109 @@ function renderMyDevicesPanels() {
   });
 }
 
-// ==================== SUPER ADMIN ACCOUNT & DEVICE HUB ====================
+// ==================== REMEMBERED ACCOUNTS (NO PASSWORDS / NO TOKENS) ====================
+function getRememberedAccounts() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(REMEMBERED_ACCOUNTS_KEY) || "[]");
+    return Array.isArray(arr) ? arr.filter(a => a && a.email && a.uid).slice(0, 6) : [];
+  } catch (_) { return []; }
+}
+
+function rememberCurrentAccount() {
+  const u = auth.currentUser;
+  if (!u || !u.email) return;
+  const activeRestName = String(document.getElementById("restaurantNameInput")?.value || document.getElementById("activeRestaurantLabel")?.textContent || "").trim();
+  const list = getRememberedAccounts().filter(a => a.uid !== u.uid);
+  list.unshift({
+    uid: u.uid,
+    email: u.email,
+    displayName: u.displayName || u.email.split("@")[0],
+    role: state.role || (isPrimaryAdminUser(u) ? "super_admin" : "customer"),
+    restaurantName: state.role === "owner" ? activeRestName.slice(0, 60) : "",
+    lastUsedAt: new Date().toISOString()
+  });
+  try { localStorage.setItem(REMEMBERED_ACCOUNTS_KEY, JSON.stringify(list.slice(0, 6))); } catch (_) {}
+}
+
+function clearRememberedAccounts() {
+  try { localStorage.removeItem(REMEMBERED_ACCOUNTS_KEY); } catch (_) {}
+}
+
+function closeAccountSwitcher() {
+  const modal = document.getElementById("accSwitcherModal");
+  if (modal) { modal.hidden = true; modal.setAttribute("aria-hidden", "true"); }
+}
+
+function renderAccountSwitcher() {
+  const mount = document.getElementById("accSwitcherContent");
+  if (!mount) return;
+  const u = auth.currentUser;
+  const activeRestName = String(document.getElementById("restaurantNameInput")?.value || "").trim();
+  const curRole = u ? (isPrimaryAdminUser(u) ? "super_admin" : state.role || "customer") : "guest";
+  const curRoleLabel = curRole === "super_admin" ? "Super Admin" : curRole === "owner" ? "Restaurant Owner" : curRole === "customer" ? "Customer" : "Guest";
+  const initials = u ? String(u.displayName || u.email || "U").trim().charAt(0).toUpperCase() : "?";
+  const remembered = getRememberedAccounts().filter(a => !u || a.uid !== u.uid);
+
+  mount.innerHTML = `
+    <div class="rms-summary-row" style="margin-bottom:10px;align-items:center;">
+      <strong style="font-size:16px;color:#FFB547;">Switch Account</strong>
+      <button type="button" class="btn btn-sm btn-ghost" id="accSwitcherCloseBtn" aria-label="Close">✕</button>
+    </div>
+    ${u ? `
+      <div class="acc-switcher-current">
+        <div class="acc-switcher-avatar">${esc(initials)}</div>
+        <div class="rms-row-main">
+          <strong>${esc(u.displayName || u.email)}</strong>
+          <div class="rms-row-sub">${esc(u.email || "")}</div>
+          <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="acc-role-badge is-${esc(curRole)}">${esc(curRoleLabel)}</span>
+            ${curRole === "owner" && activeRestName ? `<span class="rms-row-sub" style="color:#FFB547;">${esc(activeRestName)}</span>` : ""}
+          </div>
+        </div>
+      </div>
+    ` : `<div class="empty-state" style="margin-bottom:12px;">You are browsing as a Guest. Sign in or pick an account below.</div>`}
+    ${remembered.length ? `
+      <div class="rms-row-sub" style="margin-bottom:6px;">Other Authorized Accounts on This Device</div>
+      <div class="acc-switcher-list">
+        ${remembered.map(a => `
+          <button type="button" class="acc-switcher-item" data-acc-switch-email="${esc(a.email)}">
+            <div style="min-width:0;">
+              <strong style="display:block;font-size:13px;">${esc(a.displayName)}</strong>
+              <span class="rms-row-sub">${esc(a.email)}${a.restaurantName ? ` · ${esc(a.restaurantName)}` : ""}</span>
+            </div>
+            <span class="acc-role-badge is-${esc(a.role || "customer")}">${esc(a.role === "super_admin" ? "Admin" : a.role)}</span>
+          </button>
+        `).join("")}
+      </div>
+    ` : ""}
+    <div class="acc-switcher-actions">
+      <button type="button" class="btn btn-sm btn-primary" id="accSwitcherAddBtn">+ Add Account</button>
+      <button type="button" class="btn btn-sm btn-secondary" id="accSwitcherDevicesBtn">Manage Devices</button>
+      ${u ? `<button type="button" class="btn btn-sm btn-secondary" id="accSwitcherLogoutBtn">Logout</button>` : ""}
+      ${u ? `<button type="button" class="btn btn-sm btn-ghost" id="accSwitcherLogoutAllBtn" style="color:#FF5C5C;">Logout All</button>` : ""}
+    </div>
+    <p class="rms-row-sub" style="margin:10px 0 0;font-size:11px;">Switching uses verified Google OAuth sessions — no passwords or tokens are stored on this device.</p>
+  `;
+}
+
+function openAccountSwitcher() {
+  if (auth.currentUser) rememberCurrentAccount();
+  renderAccountSwitcher();
+  const modal = document.getElementById("accSwitcherModal");
+  if (modal) { modal.hidden = false; modal.setAttribute("aria-hidden", "false"); }
+}
+
+// ==================== SUPER ADMIN ACCOUNT, RESTAURANT & DEVICE HUB ====================
 async function loadAdminData() {
   if (!isPrimaryAdminUser(auth.currentUser)) return;
-  const [ov, acc] = await Promise.all([
+  const [ov, acc, rests] = await Promise.all([
     apiFetch("/api/admin/overview"),
-    apiFetch(`/api/admin/accounts?role=${encodeURIComponent(state.adminRoleFilter)}&status=${encodeURIComponent(state.adminStatusFilter)}&q=${encodeURIComponent(state.adminSearch)}`)
+    apiFetch(`/api/admin/accounts?role=${encodeURIComponent(state.adminRoleFilter)}&status=${encodeURIComponent(state.adminStatusFilter)}&q=${encodeURIComponent(state.adminSearch)}`),
+    apiFetch(`/api/admin/restaurants?q=${encodeURIComponent(state.adminRestSearch)}&visibility=${encodeURIComponent(state.adminRestVis)}&sort=${encodeURIComponent(state.adminRestSort)}`)
   ]);
   if (ov.ok) state.adminOverview = ov.data;
   if (acc.ok) state.adminAccounts = acc.data.accounts || [];
+  if (rests.ok) state.adminRestaurants = rests.data.restaurants || [];
   await loadGlobalDesignHistory();
   renderAdminHub();
 }
@@ -340,20 +439,21 @@ function renderAdminHub() {
   }
 
   const ov = state.adminOverview;
-  const c = ov?.counts || { admins: 0, owners: 0, customers: 0, activeAccounts: 0, suspendedAccounts: 0, activeSessions: 0, revokedSessions: 0 };
+  const c = ov?.counts || { restaurants: 0, publicRestaurants: 0, admins: 0, owners: 0, customers: 0, activeAccounts: 0, suspendedAccounts: 0, activeSessions: 0, revokedSessions: 0 };
   const locks = new Set(state.globalDesign.mandatoryLocks || []);
 
   let tabHtml = "";
   if (state.adminActiveTab === "overview") {
     tabHtml = `
+      <div class="acc-privacy-pill">🛡 Strict Privacy Enforced — Super Admin manages Global Design, Registrations &amp; Devices only. Private bills, orders, menus, prices, inventory, expenses &amp; customer records are blocked by database rules.</div>
       <div class="acc-kpi-grid">
-        <div class="acc-kpi-card"><span class="acc-kpi-label">Super Admins</span><strong class="acc-kpi-val">${c.admins}</strong></div>
+        <div class="acc-kpi-card"><span class="acc-kpi-label">Registered Restaurants</span><strong class="acc-kpi-val">${c.restaurants}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Restaurant Owners</span><strong class="acc-kpi-val">${c.owners}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Customers</span><strong class="acc-kpi-val">${c.customers}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Active Sessions</span><strong class="acc-kpi-val">${c.activeSessions}</strong></div>
+        <div class="acc-kpi-card"><span class="acc-kpi-label">Super Admins</span><strong class="acc-kpi-val">${c.admins}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Active Accounts</span><strong class="acc-kpi-val">${c.activeAccounts}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Suspended</span><strong class="acc-kpi-val" style="color:#FF5C5C;">${c.suspendedAccounts}</strong></div>
-        <div class="acc-kpi-card"><span class="acc-kpi-label">Revoked Sessions</span><strong class="acc-kpi-val">${c.revokedSessions}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Global Design</span><strong class="acc-kpi-val">v${state.globalDesign.version || 1}.0</strong></div>
       </div>
       <div class="panel">
@@ -367,6 +467,42 @@ function renderAdminHub() {
               </div>
             </div>
           `).join("") || `<div class="rms-row-sub">No activity recorded yet.</div>`}
+        </div>
+      </div>
+    `;
+  } else if (state.adminActiveTab === "restaurants") {
+    tabHtml = `
+      <div class="panel">
+        <div class="acc-privacy-pill">Read-Only Registration Directory (${state.adminRestaurants.length} shown · ${c.publicRestaurants} public) — Zero access to bills, menus, prices, orders, inventory, or expenses.</div>
+        <div class="field-row" style="margin-bottom:10px;">
+          <input id="accAdminRestSearchInp" type="search" value="${esc(state.adminRestSearch)}" placeholder="Search restaurant name, ID, Owner ID or city...">
+          <select id="accAdminRestVisSel">
+            <option value="">All Visibility</option>
+            <option value="public" ${state.adminRestVis === "public" ? "selected" : ""}>Public Listed</option>
+            <option value="private" ${state.adminRestVis === "private" ? "selected" : ""}>Private / Unlisted</option>
+          </select>
+          <select id="accAdminRestSortSel">
+            <option value="newest" ${state.adminRestSort === "newest" ? "selected" : ""}>Newest First</option>
+            <option value="oldest" ${state.adminRestSort === "oldest" ? "selected" : ""}>Oldest First</option>
+            <option value="name" ${state.adminRestSort === "name" ? "selected" : ""}>Name A–Z</option>
+          </select>
+        </div>
+        <div class="rms-list">
+          ${state.adminRestaurants.map(r => `
+            <div class="acc-rest-card">
+              <div class="acc-rest-lead">
+                ${r.logo
+                  ? `<img src="${esc(r.logo)}" alt="" class="acc-rest-logo" loading="lazy">`
+                  : `<div class="acc-rest-logo">${esc(String(r.name || "R").charAt(0).toUpperCase())}</div>`}
+                <div class="rms-row-main">
+                  <strong>${esc(r.name)} <span class="acc-status-badge ${r.isPublic ? "is-active" : "is-suspended"}">${r.isPublic ? "Public" : "Private"}</span></strong>
+                  <div class="rms-row-sub">ID: <code>${esc(r.id)}</code> · Owner: <code>${esc(r.ownerUniqueId)}</code> (${esc(r.ownerStatus)})</div>
+                  <div class="rms-row-sub">${r.locationLabel ? `${esc(r.locationLabel)} · ` : ""}Registered: ${fmtDate(r.createdAt)}</div>
+                </div>
+              </div>
+              <span class="rms-row-sub" style="font-size:11px;">Registration Info Only</span>
+            </div>
+          `).join("") || `<div class="empty-state">No registered restaurants match this filter.</div>`}
         </div>
       </div>
     `;
@@ -403,19 +539,34 @@ function renderAdminHub() {
       </div>
     `;
   } else if (state.adminActiveTab === "devices") {
+    const activeDevs = ov?.activeDevices || [];
+    const revokedDevs = ov?.revokedDevices || [];
     tabHtml = `
       <div class="panel">
-        <h4>Currently Connected Devices (${(ov?.activeDevices || []).length})</h4>
+        <h4>Currently Connected Devices (${activeDevs.length})</h4>
         <div class="rms-list" style="margin-top:8px;">
-          ${(ov?.activeDevices || []).map(s => `
+          ${activeDevs.map(s => `
             <div class="acc-device-card ${s.id === state.sessionId ? "is-current" : ""}">
               <div class="rms-row-main">
-                <strong>${esc(s.displayName)} (${esc(s.deviceType)} · ${esc(s.browser)}) <span class="acc-role-badge is-${esc(s.role)}">${esc(s.role)}</span></strong>
-                <div class="rms-row-sub">${esc(s.email)} · ${esc(s.os)} · Last Active: ${fmtDate(s.lastActiveAt)}</div>
+                <strong>${esc(s.displayName)} (${esc(s.deviceType)} · ${esc(s.browser)}) <span class="acc-role-badge is-${esc(s.role)}">${esc(s.role)}</span> ${s.id === state.sessionId ? `<span class="acc-status-badge is-active">This Device</span>` : ""}</strong>
+                <div class="rms-row-sub">${esc(s.email)} · ${esc(s.os)} · Login: ${fmtDate(s.createdAt)} · Active: ${fmtDate(s.lastActiveAt)}</div>
               </div>
               <button type="button" class="btn btn-sm btn-ghost" data-admin-revoke-sid="${esc(s.id)}">Terminate Session</button>
             </div>
           `).join("") || `<div class="empty-state">No active sessions found.</div>`}
+        </div>
+      </div>
+      <div class="panel" style="margin-top:14px;">
+        <h4>Session Termination History (${revokedDevs.length})</h4>
+        <div class="rms-list" style="margin-top:8px;">
+          ${revokedDevs.map(s => `
+            <div class="acc-device-card is-revoked">
+              <div class="rms-row-main">
+                <strong>${esc(s.displayName || s.email)} (${esc(s.deviceType)} · ${esc(s.browser)}) <span class="acc-status-badge is-revoked">Revoked</span></strong>
+                <div class="rms-row-sub">${esc(s.email)} · ${esc(s.revokeReason || "Remote logout")} · Revoked: ${fmtDate(s.revokedAt || s.lastActiveAt)}</div>
+              </div>
+            </div>
+          `).join("") || `<div class="rms-row-sub">No terminated sessions yet.</div>`}
         </div>
       </div>
     `;
@@ -423,9 +574,12 @@ function renderAdminHub() {
     tabHtml = `
       <div class="panel stack-form">
         <h4>Global Design Broadcast — Current: v${state.globalDesign.version || 1}.0</h4>
-        <p class="studio-tip">Publishes your current Design Studio theme, colours, fonts, cards &amp; layout to ALL restaurant owners and customers automatically in real time (without overwriting private restaurant data).</p>
+        <p class="studio-tip">Publishes your current Design Studio theme, colours, fonts, cards, animations &amp; layout to ALL restaurant owners and customers automatically in real time (without overwriting private restaurant data).</p>
+        <div class="rms-actions" style="margin-bottom:8px;">
+          <button type="button" class="btn btn-sm btn-secondary" data-jump-view="design-studio">Open Full Design Studio →</button>
+        </div>
         <div class="rms-perm-grid">
-          ${["theme", "colors", "typography", "components", "layout"].map(k => `
+          ${["theme", "colors", "typography", "components", "layout", "animations", "navigation", "background"].map(k => `
             <label class="rms-perm-check"><input type="checkbox" data-gd-lock="${k}" ${locks.has(k) ? "checked" : ""}> Lock ${k.toUpperCase()}</label>
           `).join("")}
         </div>
@@ -436,7 +590,7 @@ function renderAdminHub() {
         </div>
         <h4 style="margin-top:14px;">Version History &amp; Rollback</h4>
         <div class="rms-list">
-          ${state.globalDesignHistory.slice(0, 8).map(h => `
+          ${state.globalDesignHistory.slice(0, 10).map(h => `
             <div class="rms-row-card">
               <div class="rms-row-main"><strong>Global Design v${h.version}.0</strong><div class="rms-row-sub">Theme: ${esc(h.config?.themeId || "obsidian_dark")}</div></div>
               <button type="button" class="btn btn-sm btn-secondary" data-gd-rollback="${esc(h.id)}">Rollback</button>
@@ -453,7 +607,7 @@ function renderAdminHub() {
       <button type="button" class="btn btn-sm btn-secondary" id="accAdminRefreshBtn">↻ Refresh Live Data</button>
     </div>
     <div class="studio-tabs">
-      ${[["overview", "Overview"], ["accounts", "Accounts"], ["devices", "Active Devices"], ["global-design", "Global Design Sync"]].map(([tid, lbl]) =>
+      ${[["overview", "Overview"], ["restaurants", "Restaurants"], ["accounts", "Accounts"], ["devices", "Active Devices"], ["global-design", "Global Design Sync"]].map(([tid, lbl]) =>
         `<button type="button" class="studio-tab ${state.adminActiveTab === tid ? "is-active" : ""}" data-admin-tab="${tid}">${lbl}</button>`
       ).join("")}
     </div>
@@ -463,6 +617,60 @@ function renderAdminHub() {
 
 function wireEvents() {
   document.addEventListener("click", async e => {
+    if (e.target.closest("#drawerSwitchAccountBtn")) { openAccountSwitcher(); return; }
+    if (e.target.id === "accSwitcherCloseBtn" || e.target.id === "accSwitcherModal") { closeAccountSwitcher(); return; }
+    if (e.target.id === "accSwitcherAddBtn") {
+      try {
+        clearSessionId();
+        await switchGoogleAccount("");
+        closeAccountSwitcher();
+        toast("Switched account securely.", "success");
+      } catch (err) {
+        if (err?.code !== "auth/popup-closed-by-user") toast(err?.message || "Account switch cancelled.", "error");
+      }
+      return;
+    }
+    const switchBtn = e.target.closest("[data-acc-switch-email]");
+    if (switchBtn) {
+      try {
+        clearSessionId();
+        await switchGoogleAccount(switchBtn.dataset.accSwitchEmail);
+        closeAccountSwitcher();
+        toast(`Switched to ${switchBtn.dataset.accSwitchEmail}`, "success");
+      } catch (err) {
+        if (err?.code !== "auth/popup-closed-by-user") toast(err?.message || "Account switch cancelled.", "error");
+      }
+      return;
+    }
+    if (e.target.id === "accSwitcherDevicesBtn") {
+      closeAccountSwitcher();
+      const targetTab = isPrimaryAdminUser(auth.currentUser) ? "admin-hub" : "customer-auth";
+      if (isPrimaryAdminUser(auth.currentUser)) state.adminActiveTab = "devices";
+      if (typeof window.__dineflowNavigate === "function") window.__dineflowNavigate(targetTab);
+      else document.querySelector(`[data-view="${targetTab}"]`)?.click();
+      return;
+    }
+    if (e.target.id === "accSwitcherLogoutBtn") {
+      closeAccountSwitcher();
+      if (state.sessionId) {
+        await apiFetch("/api/sessions/revoke", { method: "POST", body: JSON.stringify({ sessionId: state.sessionId }) }).catch(() => {});
+      }
+      clearSessionId();
+      await signOutUser();
+      toast("Signed out securely.", "info");
+      return;
+    }
+    if (e.target.id === "accSwitcherLogoutAllBtn") {
+      if (!confirm("Log out from ALL devices and clear remembered accounts on this device?")) return;
+      closeAccountSwitcher();
+      await apiFetch("/api/sessions/revoke-all", { method: "POST" }).catch(() => {});
+      clearSessionId();
+      clearRememberedAccounts();
+      await signOutUser();
+      toast("Logged out from all devices.", "info");
+      return;
+    }
+
     if (e.target.id === "accCapRefreshBtn") { await loadNewCaptcha(); return; }
     if (e.target.id === "accCapVerifyBtn") {
       const answer = document.getElementById("accCapAnswerInput")?.value || "";
@@ -581,6 +789,8 @@ function wireEvents() {
 
   document.addEventListener("change", e => {
     if (e.target.id === "accAdminRoleSel") { state.adminRoleFilter = e.target.value; loadAdminData(); }
+    if (e.target.id === "accAdminRestVisSel") { state.adminRestVis = e.target.value; loadAdminData(); }
+    if (e.target.id === "accAdminRestSortSel") { state.adminRestSort = e.target.value; loadAdminData(); }
     if (e.target.dataset.gdLock) {
       const set = new Set(state.globalDesign.mandatoryLocks || []);
       if (e.target.checked) set.add(e.target.dataset.gdLock); else set.delete(e.target.dataset.gdLock);
@@ -592,6 +802,11 @@ function wireEvents() {
       state.adminSearch = e.target.value;
       clearTimeout(state._sTimer);
       state._sTimer = setTimeout(() => loadAdminData(), 300);
+    }
+    if (e.target.id === "accAdminRestSearchInp") {
+      state.adminRestSearch = e.target.value;
+      clearTimeout(state._rTimer);
+      state._rTimer = setTimeout(() => loadAdminData(), 300);
     }
   });
 }
@@ -607,6 +822,7 @@ export function initAccountsModule() {
     updateAdminNavVisibility();
     if (user) {
       await registerThisDeviceSession();
+      rememberCurrentAccount();
       if (isPrimaryAdminUser(user)) await loadAdminData();
     } else {
       state.mySessions = [];
@@ -617,7 +833,8 @@ export function initAccountsModule() {
   });
 
   window.__dineflowAccounts = {
-    openAdminHub: () => { loadAdminData(); }
+    openAdminHub: () => { loadAdminData(); },
+    openAccountSwitcher: () => { openAccountSwitcher(); }
   };
 }
 
