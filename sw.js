@@ -94,15 +94,17 @@ self.addEventListener("message", event => {
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
+  if (event.action === "dismiss") return;
   const data = event.notification.data || {};
   const allowedViews = ["insights", "orders", "owner-auth", "rate", "discover", "favorites", "map"];
-  const targetView = allowedViews.includes(data.view) ? data.view : "rate";
+  const targetView = allowedViews.includes(data.view) ? data.view : "orders";
   const targetUrl = `/?notifView=${encodeURIComponent(targetView)}`;
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clientList => {
       for (const client of clientList) {
         if (new URL(client.url).origin === self.location.origin && "focus" in client) {
+          client.postMessage({ type: "DINEFLOW_OPEN_VIEW", view: targetView });
           client.postMessage({ type: "OPEN_VIEW", view: targetView });
           return client.focus();
         }
@@ -241,27 +243,4 @@ self.addEventListener("push", event => {
     }
   };
   event.waitUntil(self.registration.showNotification(title, options));
-});
-
-// Open the exact DineFlow view when tapping a mobile notification alert
-self.addEventListener("notificationclick", event => {
-  const notif = event.notification;
-  const action = event.action || "";
-  const targetView = (notif && notif.data && notif.data.view) ? String(notif.data.view) : "orders";
-  if (notif) notif.close();
-  if (action === "dismiss") return;
-
-  event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then(clientList => {
-      for (const client of clientList) {
-        if ("focus" in client) {
-          client.postMessage({ type: "DINEFLOW_OPEN_VIEW", view: targetView });
-          return client.focus();
-        }
-      }
-      if (clients.openWindow) {
-        return clients.openWindow(`/?view=${encodeURIComponent(targetView)}`);
-      }
-    })
-  );
 });
