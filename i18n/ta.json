@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ கட்டணம் முடிந்தது ({m})",
     "pay_in_upi_app": "யுபிஐ செயலியில் {a} செலுத்தவும் (ஜிபே / போன்பே / பேடிஎம்)",
     "lang_switched": "மொழி {l} ஆக மாற்றப்பட்டது",
-    "signed_in_admin": "சூப்பர் நிர்வாகியாக உள்நுழைந்துள்ளீர்கள்: {e}"
+    "signed_in_admin": "சூப்பர் நிர்வாகியாக உள்நுழைந்துள்ளீர்கள்: {e}",
+    "captcha_q": "பாதுகாப்புச் சோதனை: {a} {op} {b} என்ன?",
+    "captcha_add": "{a} மற்றும் {b} கூட்டவும்",
+    "captcha_sub": "{b} இலிருந்து {a} கழிக்கவும்"
   },
   "words": {
     "table": "மேசை",
@@ -850,7 +853,7 @@
     "Live Status": "நேரடி நிலை",
     "Live UPI QR preview": "நேரடி யுபிஐ கியூஆர் முன்னோட்டம்",
     "Load": "ஏற்று",
-    "Load Security CAPTCHA": "பாதுகாப்பு கேப்சாவை ஏற்று",
+    "Load Security CAPTCHA": "பாதுகாப்பு கேப்சாவை ஏற்றுக",
     "Loading bill items…": "பில் பொருட்கள் ஏற்றப்படுகின்றன…",
     "Location permission denied. Pick a city manually instead.": "இருப்பிட அனுமதி மறுக்கப்பட்டது. அதற்குப் பதிலாக நகரத்தைக் கைமுறையாகத் தேர்ந்தெடுக்கவும்.",
     "Location updated privately on your device.": "இருப்பிடம் உங்கள் சாதனத்தில் தனிப்பட்ட முறையில் புதுப்பிக்கப்பட்டது.",
@@ -1585,6 +1588,17 @@
     "🔒 Protected Super Admin Portal — Authorized account verification required.": "🔒 பாதுகாக்கப்பட்ட சூப்பர் நிர்வாகத் தளம் — அங்கீகரிக்கப்பட்ட கணக்குச் சரிபார்ப்பு தேவை.",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "உங்கள் உணவகத்தை நிர்வகிக்க உள்நுழையவும், அல்லது ஆர்டர் செய்து உணவுகளுக்கு மதிப்பீடு அளிக்க மேசை கியூஆர் குறியீட்டை ஸ்கேன் செய்யவும்.",
     "Scan Table QR Code": "மேசை கியூஆர் குறியீட்டை ஸ்கேன் செய்யவும்",
-    "Each restaurant account stays private and secure.": "ஒவ்வொரு உணவகக் கணக்கும் தனிப்பட்டதாகவும் பாதுகாப்பாகவும் இருக்கும்."
+    "Each restaurant account stays private and secure.": "ஒவ்வொரு உணவகக் கணக்கும் தனிப்பட்டதாகவும் பாதுகாப்பாகவும் இருக்கும்.",
+    "Verify CAPTCHA": "கேப்சாவைச் சரிபார்",
+    "✓ Verified": "✓ சரிபார்க்கப்பட்டது",
+    "Incorrect CAPTCHA.": "தவறான கேப்சா.",
+    "Please complete the CAPTCHA check.": "தயவுசெய்து கேப்சா சோதனையை முடிக்கவும்.",
+    "Invalid CAPTCHA challenge.": "செல்லாத கேப்சா கேள்வி.",
+    "Malformed CAPTCHA token.": "தவறான கேப்சா டோக்கன்.",
+    "CAPTCHA expired. Please try a new challenge.": "கேப்சா காலாவதியானது. புதியதை முயற்சிக்கவும்.",
+    "CAPTCHA already used. Please refresh challenge.": "கேப்சா ஏற்கனவே பயன்படுத்தப்பட்டது. புதுப்பிக்கவும்.",
+    "Incorrect CAPTCHA answer.": "தவறான கேப்சா பதில்.",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "தவறான கேப்சா பதில். புதிய கேள்வி தயாராக உள்ளது.",
+    "CAPTCHA verification unavailable.": "கேப்சா சரிபார்ப்பு கிடைக்கவில்லை."
   }
 }

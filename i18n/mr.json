@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ पेमेंट पूर्ण ({m})",
     "pay_in_upi_app": "यूपीआय ॲपमध्ये {a} भरा (जीपे / फोनपे / पेटीएम)",
     "lang_switched": "भाषा बदलून {l} केली",
-    "signed_in_admin": "सुपर ॲडमिन म्हणून साइन इन केले: {e}"
+    "signed_in_admin": "सुपर ॲडमिन म्हणून साइन इन केले: {e}",
+    "captcha_q": "सुरक्षा तपासणी: {a} {op} {b} किती?",
+    "captcha_add": "{a} आणि {b} मिळवा",
+    "captcha_sub": "{b} मधून {a} वजा करा"
   },
   "words": {
     "home": "मुख्यपृष्ठ",
@@ -868,7 +871,7 @@
     "Live Status": "थेट स्थिती",
     "Live UPI QR preview": "थेट यूपीआय क्यूआर पूर्वावलोकन",
     "Load": "लोड करा",
-    "Load Security CAPTCHA": "सुरक्षितता कॅप्चा लोड करा",
+    "Load Security CAPTCHA": "सुरक्षा कॅप्चा लोड करा",
     "Loading bill items…": "बिलावरील वस्तू लोड होत आहेत…",
     "Location permission denied. Pick a city manually instead.": "स्थान परवानगी नाकारली. त्याऐवजी शहर स्वतः निवडा.",
     "Location updated privately on your device.": "तुमच्या डिव्हाइसवर स्थान खाजगीरीत्या अद्ययावत केले.",
@@ -1603,6 +1606,17 @@
     "🔒 Protected Super Admin Portal — Authorized account verification required.": "🔒 सुरक्षित सुपर ॲडमिन पोर्टल — अधिकृत खाते पडताळणी आवश्यक आहे.",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "तुमचे रेस्टॉरंट व्यवस्थापित करण्यासाठी साइन इन करा, किंवा ऑर्डर देण्यासाठी आणि पदार्थांना रेटिंग देण्यासाठी टेबल क्यूआर कोड स्कॅन करा.",
     "Scan Table QR Code": "टेबल क्यूआर कोड स्कॅन करा",
-    "Each restaurant account stays private and secure.": "प्रत्येक रेस्टॉरंट खाते खाजगी आणि सुरक्षित राहते."
+    "Each restaurant account stays private and secure.": "प्रत्येक रेस्टॉरंट खाते खाजगी आणि सुरक्षित राहते.",
+    "Verify CAPTCHA": "कॅप्चा सत्यापित करा",
+    "✓ Verified": "✓ सत्यापित",
+    "Incorrect CAPTCHA.": "चुकीचा कॅप्चा.",
+    "Please complete the CAPTCHA check.": "कृपया कॅप्चा तपासणी पूर्ण करा.",
+    "Invalid CAPTCHA challenge.": "अवैध कॅप्चा प्रश्न.",
+    "Malformed CAPTCHA token.": "चुकीचे कॅप्चा टोकन.",
+    "CAPTCHA expired. Please try a new challenge.": "कॅप्चा कालबाह्य झाला. कृपया नवीन प्रयत्न करा.",
+    "CAPTCHA already used. Please refresh challenge.": "कॅप्चा आधीच वापरला आहे. कृपया रिफ्रेश करा.",
+    "Incorrect CAPTCHA answer.": "चुकीचे कॅप्चा उत्तर.",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "चुकीचे कॅप्चा उत्तर. नवीन प्रश्न तयार आहे.",
+    "CAPTCHA verification unavailable.": "कॅप्चा सत्यापन उपलब्ध नाही."
   }
 }

@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ ਭੁਗਤਾਨ ਹੋ ਗਿਆ ({m})",
     "pay_in_upi_app": "ਯੂਪੀਆਈ ਐਪ ਵਿੱਚ {a} ਭੁਗਤਾਨ ਕਰੋ",
     "lang_switched": "ਭਾਸ਼ਾ ਬਦਲ ਕੇ {l} ਕਰ ਦਿੱਤੀ ਗਈ",
-    "signed_in_admin": "ਸੁਪਰ ਐਡਮਿਨ ਵਜੋਂ ਸਾਈਨ ਇਨ: {e}"
+    "signed_in_admin": "ਸੁਪਰ ਐਡਮਿਨ ਵਜੋਂ ਸਾਈਨ ਇਨ: {e}",
+    "captcha_q": "ਸੁਰੱਖਿਆ ਜਾਂਚ: {a} {op} {b} ਕਿੰਨੇ?",
+    "captcha_add": "{a} ਅਤੇ {b} ਜੋੜੋ",
+    "captcha_sub": "{b} ਵਿੱਚੋਂ {a} ਘਟਾਓ"
   },
   "words": {
     "home": "ਹੋਮ",
@@ -503,7 +506,7 @@
     "Business P&L, Sales & Export Reports": "ਕਾਰੋਬਾਰੀ ਲਾਭ-ਨੁਕਸਾਨ, ਵਿਕਰੀ ਅਤੇ ਐਕਸਪੋਰਟ ਰਿਪੋਰਟਾਂ",
     "Button Press Scale": "ਬਟਨ ਦਬਾਉਣ ਦਾ ਸਕੇਲ",
     "Button Style": "ਬਟਨ ਸ਼ੈਲੀ",
-    "CAPTCHA verified!": "ਕੈਪਚਾ ਪ੍ਰਮਾਣਿਤ!",
+    "CAPTCHA verified!": "ਕੈਪਚਾ ਤਸਦੀਕ ਹੋ ਗਿਆ!",
     "CSV feedback report downloaded.": "ਸੀਐਸਵੀ ਫੀਡਬੈਕ ਰਿਪੋਰਟ ਡਾਊਨਲੋਡ ਹੋ ਗਈ।",
     "Calories": "ਕੈਲੋਰੀਆਂ",
     "Calories (kcal)": "ਕੈਲੋਰੀਆਂ (ਕਿਲੋਕੈਲੋਰੀ)",
@@ -1541,6 +1544,17 @@
     "🔒 Protected Super Admin Portal — Authorized account verification required.": "🔒 ਸੁਰੱਖਿਅਤ ਸੁਪਰ ਐਡਮਿਨ ਪੋਰਟਲ — ਅਧਿਕਾਰਤ ਖ਼ਾਤਾ ਪੁਸ਼ਟੀ ਲੋੜੀਂਦੀ ਹੈ।",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "ਆਪਣਾ ਰੈਸਟੋਰੈਂਟ ਪ੍ਰਬੰਧਿਤ ਕਰਨ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ, ਜਾਂ ਆਰਡਰ ਕਰਨ ਅਤੇ ਡਿਸ਼ਾਂ ਨੂੰ ਰੇਟ ਕਰਨ ਲਈ ਟੇਬਲ ਕਿਊਆਰ ਕੋਡ ਸਕੈਨ ਕਰੋ।",
     "Scan Table QR Code": "ਟੇਬਲ ਕਿਊਆਰ ਕੋਡ ਸਕੈਨ ਕਰੋ",
-    "Each restaurant account stays private and secure.": "ਹਰ ਰੈਸਟੋਰੈਂਟ ਖਾਤਾ ਨਿੱਜੀ ਅਤੇ ਸੁਰੱਖਿਅਤ ਰਹਿੰਦਾ ਹੈ।"
+    "Each restaurant account stays private and secure.": "ਹਰ ਰੈਸਟੋਰੈਂਟ ਖਾਤਾ ਨਿੱਜੀ ਅਤੇ ਸੁਰੱਖਿਅਤ ਰਹਿੰਦਾ ਹੈ।",
+    "Verify CAPTCHA": "ਕੈਪਚਾ ਤਸਦੀਕ ਕਰੋ",
+    "✓ Verified": "✓ ਤਸਦੀਕ ਹੋਇਆ",
+    "Incorrect CAPTCHA.": "ਗਲਤ ਕੈਪਚਾ।",
+    "Please complete the CAPTCHA check.": "ਕਿਰਪਾ ਕਰਕੇ ਕੈਪਚਾ ਜਾਂਚ ਪੂਰੀ ਕਰੋ।",
+    "Invalid CAPTCHA challenge.": "ਅਵੈਧ ਕੈਪਚਾ ਸਵਾਲ।",
+    "Malformed CAPTCHA token.": "ਗਲਤ ਕੈਪਚਾ ਟੋਕਨ।",
+    "CAPTCHA expired. Please try a new challenge.": "ਕੈਪਚਾ ਦੀ ਮਿਆਦ ਖਤਮ। ਕਿਰਪਾ ਕਰਕੇ ਨਵਾਂ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+    "CAPTCHA already used. Please refresh challenge.": "ਕੈਪਚਾ ਪਹਿਲਾਂ ਹੀ ਵਰਤਿਆ ਗਿਆ ਹੈ। ਰਿਫ੍ਰੈਸ਼ ਕਰੋ।",
+    "Incorrect CAPTCHA answer.": "ਗਲਤ ਕੈਪਚਾ ਜਵਾਬ।",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "ਗਲਤ ਕੈਪਚਾ ਜਵਾਬ। ਨਵਾਂ ਸਵਾਲ ਤਿਆਰ ਹੈ।",
+    "CAPTCHA verification unavailable.": "ਕੈਪਚਾ ਤਸਦੀਕ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।"
   }
 }

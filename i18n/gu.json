@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ ચુકવણી પૂર્ણ ({m})",
     "pay_in_upi_app": "યુપીઆઈ એપમાં {a} ચૂકવો",
     "lang_switched": "ભાષા {l} માં બદલાઈ",
-    "signed_in_admin": "સુપર એડમિન તરીકે સાઇન ઇન: {e}"
+    "signed_in_admin": "સુપર એડમિન તરીકે સાઇન ઇન: {e}",
+    "captcha_q": "સુરક્ષા તપાસ: {a} {op} {b} કેટલા?",
+    "captcha_add": "{a} અને {b} ઉમેરો",
+    "captcha_sub": "{b} માંથી {a} બાદ કરો"
   },
   "words": {
     "home": "હોમ",
@@ -483,7 +486,7 @@
     "Business P&L, Sales & Export Reports": "વ્યવસાય નફો-નુકસાન, વેચાણ અને રિપોર્ટ નિકાસ",
     "Button Press Scale": "બટન પ્રેસ સ્કેલ",
     "Button Style": "બટન સ્ટાઇલ",
-    "CAPTCHA verified!": "કેપ્ચા ચકાસાયેલ!",
+    "CAPTCHA verified!": "કેપ્ચા ચકાસાઈ ગયો!",
     "CSV feedback report downloaded.": "સીએસવી પ્રતિસાદ રિપોર્ટ ડાઉનલોડ થયો.",
     "Calories": "કેલરી",
     "Calories (kcal)": "કેલરી (કિલોકેલરી)",
@@ -1521,6 +1524,17 @@
     "Sign in as the restaurant owner or admin to update this location.": "આ સ્થાન અપડેટ કરવા માટે રેસ્ટોરન્ટ માલિક અથવા એડમિન તરીકે સાઇન ઇન કરો.",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "તમારા રેસ્ટોરન્ટનું સંચાલન કરવા માટે સાઇન ઇન કરો, અથવા ઓર્ડર કરવા અને વાનગીઓને રેટ કરવા માટે ટેબલ ક્યુઆર કોડ સ્કેન કરો.",
     "Scan Table QR Code": "ટેબલ ક્યુઆર કોડ સ્કેન કરો",
-    "Each restaurant account stays private and secure.": "દરેક રેસ્ટોરન્ટ એકાઉન્ટ ખાનગી અને સુરક્ષિત રહે છે."
+    "Each restaurant account stays private and secure.": "દરેક રેસ્ટોરન્ટ એકાઉન્ટ ખાનગી અને સુરક્ષિત રહે છે.",
+    "Verify CAPTCHA": "કેપ્ચા ચકાસો",
+    "✓ Verified": "✓ ચકાસાયેલ",
+    "Incorrect CAPTCHA.": "ખોટો કેપ્ચા.",
+    "Please complete the CAPTCHA check.": "કૃપા કરીને કેપ્ચા તપાસ પૂર્ણ કરો.",
+    "Invalid CAPTCHA challenge.": "અમાન્ય કેપ્ચા પ્રશ્ન.",
+    "Malformed CAPTCHA token.": "ખોટો કેપ્ચા ટોકન.",
+    "CAPTCHA expired. Please try a new challenge.": "કેપ્ચાની સમયમર્યાદા પૂરી થઈ. નવો પ્રયાસ કરો.",
+    "CAPTCHA already used. Please refresh challenge.": "કેપ્ચા પહેલેથી વપરાઈ ગયો છે. રીફ્રેશ કરો.",
+    "Incorrect CAPTCHA answer.": "ખોટો કેપ્ચા જવાબ.",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "ખોટો કેપ્ચા જવાબ. નવો પ્રશ્ન તૈયાર છે.",
+    "CAPTCHA verification unavailable.": "કેપ્ચા ચકાસણી ઉપલબ્ધ નથી."
   }
 }

@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ చెల్లింపు పూర్తయింది ({m})",
     "pay_in_upi_app": "యుపిఐ యాప్‌లో {a} చెల్లించండి",
     "lang_switched": "భాష {l} కు మార్చబడింది",
-    "signed_in_admin": "సూపర్ అడ్మిన్‌గా సైన్ ఇన్ చేసారు: {e}"
+    "signed_in_admin": "సూపర్ అడ్మిన్‌గా సైన్ ఇన్ చేసారు: {e}",
+    "captcha_q": "భద్రతా తనిఖీ: {a} {op} {b} ఎంత?",
+    "captcha_add": "{a} మరియు {b} ను కలపండి",
+    "captcha_sub": "{b} నుండి {a} ను తీసివేయండి"
   },
   "words": {
     "home": "హోమ్",
@@ -484,7 +487,7 @@
     "Business P&L, Sales & Export Reports": "వ్యాపార లాభనష్టాలు, అమ్మకాలు & ఎగుమతి నివేదికలు",
     "Button Press Scale": "బటన్ నొక్కుడు పరిమాణం",
     "Button Style": "బటన్ శైలి",
-    "CAPTCHA verified!": "క్యాప్చా ధృవీకరించబడింది!",
+    "CAPTCHA verified!": "క్యాప్చా నిర్ధారించబడింది!",
     "CSV feedback report downloaded.": "సిఎస్‌వి అభిప్రాయ నివేదిక డౌన్‌లోడ్ చేయబడింది.",
     "Calories": "క్యాలరీలు",
     "Calories (kcal)": "క్యాలరీలు (కి.క్యా)",
@@ -787,7 +790,7 @@
     "Live Status": "లైవ్ స్థితి",
     "Live UPI QR preview": "లైవ్ యుపిఐ క్యూఆర్ ప్రివ్యూ",
     "Load": "లోడ్ చేయి",
-    "Load Security CAPTCHA": "భద్రతా క్యాప్చాను లోడ్ చేయి",
+    "Load Security CAPTCHA": "భద్రతా క్యాప్చా లోడ్ చేయండి",
     "Loading bill items…": "బిల్లు వస్తువులు లోడ్ అవుతున్నాయి…",
     "Location permission denied. Pick a city manually instead.": "లొకేషన్ అనుమతి నిరాకరించబడింది. దయచేసి నగరాన్ని మాన్యువల్‌గా ఎంచుకోండి.",
     "Location updated privately on your device.": "మీ పరికరంలో లొకేషన్ గోప్యంగా అప్‌డేట్ చేయబడింది.",
@@ -1522,6 +1525,17 @@
     "🔒 Protected Super Admin Portal — Authorized account verification required.": "🔒 రక్షిత సూపర్ అడ్మిన్ పోర్టల్ — అధికారిక ఖాతా ధృవీకరణ అవసరం.",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "మీ రెస్టారెంట్‌ను నిర్వహించడానికి సైన్ ఇన్ చేయండి, లేదా ఆర్డర్ చేసి వంటకాలకు రేటింగ్ ఇవ్వడానికి టేబుల్ క్యూఆర్ కోడ్‌ను స్కాన్ చేయండి.",
     "Scan Table QR Code": "టేబుల్ క్యూఆర్ కోడ్ స్కాన్ చేయండి",
-    "Each restaurant account stays private and secure.": "ప్రతి రెస్టారెంట్ ఖాతా గోప్యంగా మరియు సురక్షితంగా ఉంటుంది."
+    "Each restaurant account stays private and secure.": "ప్రతి రెస్టారెంట్ ఖాతా గోప్యంగా మరియు సురక్షితంగా ఉంటుంది.",
+    "Verify CAPTCHA": "క్యాప్చా నిర్ధారించండి",
+    "✓ Verified": "✓ నిర్ధారించబడింది",
+    "Incorrect CAPTCHA.": "తప్పు క్యాప్చా.",
+    "Please complete the CAPTCHA check.": "దయచేసి క్యాప్చా తనిఖీని పూర్తి చేయండి.",
+    "Invalid CAPTCHA challenge.": "చెల్లని క్యాప్చా సవాలు.",
+    "Malformed CAPTCHA token.": "తప్పు క్యాప్చా టోకెన్.",
+    "CAPTCHA expired. Please try a new challenge.": "క్యాప్చా గడువు ముగిసింది. దయచేసి కొత్తదాన్ని ప్రయత్నించండి.",
+    "CAPTCHA already used. Please refresh challenge.": "క్యాప్చా ఇప్పటికే ఉపయోగించబడింది. దయచేసి రిఫ్రెష్ చేయండి.",
+    "Incorrect CAPTCHA answer.": "తప్పు క్యాప్చా సమాధానం.",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "తప్పు క్యాప్చా సమాధానం. కొత్త ప్రశ్న సిద్ధంగా ఉంది.",
+    "CAPTCHA verification unavailable.": "క్యాప్చా నిర్ధారణ అందుబాటులో లేదు."
   }
 }

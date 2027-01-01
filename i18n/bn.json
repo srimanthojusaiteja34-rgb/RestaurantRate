@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ পেমেন্ট সম্পন্ন ({m})",
     "pay_in_upi_app": "ইউপিআই অ্যাপে {a} পরিশোধ করুন (জিপে / ফোনপে / পেটিএম)",
     "lang_switched": "ভাষা {l}-এ পরিবর্তন করা হয়েছে",
-    "signed_in_admin": "সুপার অ্যাডমিন হিসেবে সাইন ইন করা হয়েছে: {e}"
+    "signed_in_admin": "সুপার অ্যাডমিন হিসেবে সাইন ইন করা হয়েছে: {e}",
+    "captcha_q": "নিরাপত্তা যাচাই: {a} {op} {b} কত?",
+    "captcha_add": "{a} এবং {b} যোগ করুন",
+    "captcha_sub": "{b} থেকে {a} বিয়োগ করুন"
   },
   "words": {
     "home": "হোম",
@@ -541,7 +544,7 @@
     "Business P&L, Sales & Export Reports": "ব্যবসার লাভ-ক্ষতি, বিক্রি ও এক্সপোর্ট রিপোর্ট",
     "Button Press Scale": "বোতাম চাপার স্কেল",
     "Button Style": "বোতামের ধরন",
-    "CAPTCHA verified!": "ক্যাপচা যাচাইকৃত!",
+    "CAPTCHA verified!": "ক্যাপচা যাচাই সম্পন্ন!",
     "CSV feedback report downloaded.": "সিএসভি মতামত রিপোর্ট ডাউনলোড হয়েছে।",
     "Calories": "ক্যালোরি",
     "Calories (kcal)": "ক্যালোরি (কিলোক্যালোরি)",
@@ -844,7 +847,7 @@
     "Live Status": "লাইভ অবস্থা",
     "Live UPI QR preview": "লাইভ ইউপিআই কিউআর প্রিভিউ",
     "Load": "লোড করুন",
-    "Load Security CAPTCHA": "সুরক্ষা ক্যাপচা লোড করুন",
+    "Load Security CAPTCHA": "নিরাপত্তা ক্যাপচা লোড করুন",
     "Loading bill items…": "বিলের আইটেম লোড হচ্ছে…",
     "Location permission denied. Pick a city manually instead.": "অবস্থানের অনুমতি প্রত্যাখ্যান করা হয়েছে। পরিবর্তে নিজে একটি শহর নির্বাচন করুন।",
     "Location updated privately on your device.": "আপনার ডিভাইসে অবস্থান গোপনে আপডেট করা হয়েছে।",
@@ -1579,6 +1582,17 @@
     "🔒 Protected Super Admin Portal — Authorized account verification required.": "🔒 সুরক্ষিত সুপার অ্যাডমিন পোর্টাল — অনুমোদিত অ্যাকাউন্ট যাচাইকরণ প্রয়োজন।",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "আপনার রেস্টুরেন্ট পরিচালনা করতে সাইন ইন করুন, অথবা অর্ডার করতে ও খাবারের রেটিং দিতে টেবিল কিউআর কোড স্ক্যান করুন।",
     "Scan Table QR Code": "টেবিল কিউআর কোড স্ক্যান করুন",
-    "Each restaurant account stays private and secure.": "প্রতিটি রেস্টুরেন্ট অ্যাকাউন্ট ব্যক্তিগত ও সুরক্ষিত থাকে।"
+    "Each restaurant account stays private and secure.": "প্রতিটি রেস্টুরেন্ট অ্যাকাউন্ট ব্যক্তিগত ও সুরক্ষিত থাকে।",
+    "Verify CAPTCHA": "ক্যাপচা যাচাই করুন",
+    "✓ Verified": "✓ যাচাইকৃত",
+    "Incorrect CAPTCHA.": "ভুল ক্যাপচা।",
+    "Please complete the CAPTCHA check.": "অনুগ্রহ করে ক্যাপচা যাচাই সম্পন্ন করুন।",
+    "Invalid CAPTCHA challenge.": "অবৈধ ক্যাপচা প্রশ্ন।",
+    "Malformed CAPTCHA token.": "ত্রুটিপূর্ণ ক্যাপচা টোকেন।",
+    "CAPTCHA expired. Please try a new challenge.": "ক্যাপচার মেয়াদ শেষ। অনুগ্রহ করে নতুনটি চেষ্টা করুন।",
+    "CAPTCHA already used. Please refresh challenge.": "ক্যাপচা আগেই ব্যবহার হয়েছে। রিফ্রেশ করুন।",
+    "Incorrect CAPTCHA answer.": "ভুল ক্যাপচা উত্তর।",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "ভুল ক্যাপচা উত্তর। নতুন প্রশ্ন প্রস্তুত।",
+    "CAPTCHA verification unavailable.": "ক্যাপচা যাচাই উপলব্ধ নয়।"
   }
 }

@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ ಪಾವತಿ ಪೂರ್ಣಗೊಂಡಿದೆ ({m})",
     "pay_in_upi_app": "ಯುಪಿಐ ಆ್ಯಪ್‌ನಲ್ಲಿ {a} ಪಾವತಿಸಿ",
     "lang_switched": "ಭಾಷೆಯನ್ನು {l} ಗೆ ಬದಲಾಯಿಸಲಾಗಿದೆ",
-    "signed_in_admin": "ಸೂಪರ್ ಅಡ್ಮಿನ್ ಆಗಿ ಸೈನ್ ಇನ್ ಮಾಡಲಾಗಿದೆ: {e}"
+    "signed_in_admin": "ಸೂಪರ್ ಅಡ್ಮಿನ್ ಆಗಿ ಸೈನ್ ಇನ್ ಮಾಡಲಾಗಿದೆ: {e}",
+    "captcha_q": "ಭದ್ರತಾ ಪರೀಕ್ಷೆ: {a} {op} {b} ಎಷ್ಟು?",
+    "captcha_add": "{a} ಮತ್ತು {b} ಸೇರಿಸಿ",
+    "captcha_sub": "{b} ನಿಂದ {a} ಕಳೆಯಿರಿ"
   },
   "words": {
     "home": "ಮುಖಪುಟ",
@@ -805,7 +808,7 @@
     "Live Status": "ನೇರ ಸ್ಥಿತಿ",
     "Live UPI QR preview": "ನೇರ ಯುಪಿಐ ಕ್ಯೂಆರ್ ಪೂರ್ವವೀಕ್ಷಣೆ",
     "Load": "ಲೋಡ್ ಮಾಡಿ",
-    "Load Security CAPTCHA": "ಸುರಕ್ಷತಾ ಕ್ಯಾಪ್ಚಾ ಲೋಡ್ ಮಾಡಿ",
+    "Load Security CAPTCHA": "ಭದ್ರತಾ ಕ್ಯಾಪ್ಚಾ ಲೋಡ್ ಮಾಡಿ",
     "Loading bill items…": "ಬಿಲ್ ವಸ್ತುಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…",
     "Location permission denied. Pick a city manually instead.": "ಸ್ಥಳ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಬದಲಿಗೆ ನಗರವನ್ನು ಕೈಯಾರೆ ಆಯ್ಕೆಮಾಡಿ.",
     "Location updated privately on your device.": "ನಿಮ್ಮ ಸಾಧನದಲ್ಲಿ ಸ್ಥಳವನ್ನು ಖಾಸಗಿಯಾಗಿ ನವೀಕರಿಸಲಾಗಿದೆ.",
@@ -1540,6 +1543,17 @@
     "🔒 Protected Super Admin Portal — Authorized account verification required.": "🔒 ಸುರಕ್ಷಿತ ಸೂಪರ್ ಅಡ್ಮಿನ್ ಪೋರ್ಟಲ್ — ಅಧಿಕೃತ ಖಾತೆ ಪರಿಶೀಲನೆ ಅಗತ್ಯವಿದೆ.",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "ನಿಮ್ಮ ರೆಸ್ಟೋರೆಂಟ್ ನಿರ್ವಹಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ, ಅಥವಾ ಆರ್ಡರ್ ಮಾಡಲು ಮತ್ತು ಆಹಾರಕ್ಕೆ ರೇಟಿಂಗ್ ನೀಡಲು ಟೇಬಲ್ ಕ್ಯೂಆರ್ ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.",
     "Scan Table QR Code": "ಟೇಬಲ್ ಕ್ಯೂಆರ್ ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
-    "Each restaurant account stays private and secure.": "ಪ್ರತಿ ರೆಸ್ಟೋರೆಂಟ್ ಖಾತೆ ಖಾಸಗಿಯಾಗಿ ಮತ್ತು ಸುರಕ್ಷಿತವಾಗಿರುತ್ತದೆ."
+    "Each restaurant account stays private and secure.": "ಪ್ರತಿ ರೆಸ್ಟೋರೆಂಟ್ ಖಾತೆ ಖಾಸಗಿಯಾಗಿ ಮತ್ತು ಸುರಕ್ಷಿತವಾಗಿರುತ್ತದೆ.",
+    "Verify CAPTCHA": "ಕ್ಯಾಪ್ಚಾ ಪರಿಶೀಲಿಸಿ",
+    "✓ Verified": "✓ ಪರಿಶೀಲಿಸಲಾಗಿದೆ",
+    "Incorrect CAPTCHA.": "ತಪ್ಪು ಕ್ಯಾಪ್ಚಾ.",
+    "Please complete the CAPTCHA check.": "ದಯವಿಟ್ಟು ಕ್ಯಾಪ್ಚಾ ಪರೀಕ್ಷೆಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ.",
+    "Invalid CAPTCHA challenge.": "ಅಮಾನ್ಯ ಕ್ಯಾಪ್ಚಾ ಪ್ರಶ್ನೆ.",
+    "Malformed CAPTCHA token.": "ತಪ್ಪು ಕ್ಯಾಪ್ಚಾ ಟೋಕನ್.",
+    "CAPTCHA expired. Please try a new challenge.": "ಕ್ಯಾಪ್ಚಾ ಅವಧಿ ಮುಗಿದಿದೆ. ದಯವಿಟ್ಟು ಹೊಸದನ್ನು ಪ್ರಯತ್ನಿಸಿ.",
+    "CAPTCHA already used. Please refresh challenge.": "ಕ್ಯಾಪ್ಚಾ ಈಗಾಗಲೇ ಬಳಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ರಿಫ್ರೆಶ್ ಮಾಡಿ.",
+    "Incorrect CAPTCHA answer.": "ತಪ್ಪು ಕ್ಯಾಪ್ಚಾ ಉತ್ತರ.",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "ತಪ್ಪು ಕ್ಯಾಪ್ಚಾ ಉತ್ತರ. ಹೊಸ ಪ್ರಶ್ನೆ ಸಿದ್ಧವಾಗಿದೆ.",
+    "CAPTCHA verification unavailable.": "ಕ್ಯಾಪ್ಚಾ ಪರಿಶೀಲನೆ ಲಭ್ಯವಿಲ್ಲ."
   }
 }

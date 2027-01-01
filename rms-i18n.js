@@ -8,7 +8,7 @@
 
 const LANG_STORAGE_KEY = "dineflow_language_v1";
 const LOCALE_PREFS_KEY = "dineflow_locale_prefs_v1";
-const PACK_VERSION = "60";
+const PACK_VERSION = "61";
 const PACK_CACHE_PREFIX = `dineflow_i18n_pack_v${PACK_VERSION}_`;
 
 export const SUPPORTED_LANGUAGES = [
@@ -290,6 +290,16 @@ function translateByPatterns(norm, pack) {
   }
   if ((m = norm.match(/^(\d+)\s*\/\s*(\d+)\s+active$/i))) {
     return fillTemplate(pt.n_of_m_active || "{n} / {m}", { n: m[1], m: m[2] });
+  }
+  // Dynamic server-side math CAPTCHA prompts & accessible hints
+  if ((m = norm.match(/^Security check:\s*What is\s+(\d+)\s*([+\-×x*])\s*(\d+)\?$/i))) {
+    return fillTemplate(pt.captcha_q || "{a} {op} {b}?", { a: m[1], op: m[2], b: m[3] });
+  }
+  if ((m = norm.match(/^Add\s+(\d+)\s+and\s+(\d+)$/i))) {
+    return fillTemplate(pt.captcha_add || "{a} + {b}", { a: m[1], b: m[2] });
+  }
+  if ((m = norm.match(/^Subtract\s+(\d+)\s+from\s+(\d+)$/i))) {
+    return fillTemplate(pt.captcha_sub || "{b} - {a}", { a: m[1], b: m[2] });
   }
   // Grand Total (X dishes, Y qty)
   if ((m = norm.match(/^Grand Total \((\d+)\s+dish(?:es)?,\s*(\d+)\s+qty\)$/i))) {

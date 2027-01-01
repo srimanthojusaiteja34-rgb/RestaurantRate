@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ भुगतान पूर्ण ({m})",
     "pay_in_upi_app": "यूपीआई ऐप में {a} भुगतान करें",
     "lang_switched": "भाषा बदलकर {l} कर दी गई",
-    "signed_in_admin": "सुपर एडमिन के रूप में साइन इन: {e}"
+    "signed_in_admin": "सुपर एडमिन के रूप में साइन इन: {e}",
+    "captcha_q": "सुरक्षा जाँच: {a} {op} {b} कितना है?",
+    "captcha_add": "{a} और {b} जोड़ें",
+    "captcha_sub": "{b} में से {a} घटाएँ"
   },
   "words": {
     "home": "होम",
@@ -1541,6 +1544,17 @@
     "🔒 Protected Super Admin Portal — Authorized account verification required.": "🔒 सुरक्षित सुपर एडमिन पोर्टल — अधिकृत खाता सत्यापन आवश्यक है।",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "अपना रेस्टोरेंट प्रबंधित करने के लिए साइन इन करें, या ऑर्डर करने और डिश को रेट करने के लिए टेबल क्यूआर कोड स्कैन करें।",
     "Scan Table QR Code": "टेबल क्यूआर कोड स्कैन करें",
-    "Each restaurant account stays private and secure.": "हर रेस्टोरेंट खाता निजी और सुरक्षित रहता है।"
+    "Each restaurant account stays private and secure.": "हर रेस्टोरेंट खाता निजी और सुरक्षित रहता है।",
+    "Verify CAPTCHA": "कैप्चा सत्यापित करें",
+    "✓ Verified": "✓ सत्यापित",
+    "Incorrect CAPTCHA.": "गलत कैप्चा।",
+    "Please complete the CAPTCHA check.": "कृपया कैप्चा जाँच पूरी करें।",
+    "Invalid CAPTCHA challenge.": "अमान्य कैप्चा प्रश्न।",
+    "Malformed CAPTCHA token.": "गलत कैप्चा टोकन।",
+    "CAPTCHA expired. Please try a new challenge.": "कैप्चा समाप्त हो गया। कृपया नया प्रयास करें।",
+    "CAPTCHA already used. Please refresh challenge.": "कैप्चा पहले ही उपयोग किया जा चुका है। कृपया रीफ़्रेश करें।",
+    "Incorrect CAPTCHA answer.": "गलत कैप्चा उत्तर।",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "गलत कैप्चा उत्तर। नया प्रश्न तैयार है।",
+    "CAPTCHA verification unavailable.": "कैप्चा सत्यापन उपलब्ध नहीं है।"
   }
 }

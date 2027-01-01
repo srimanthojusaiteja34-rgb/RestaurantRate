@@ -8017,17 +8017,19 @@ body[data-app-mode="qr-customer"] #activeRestaurantBtn .pill-caret {
   flex-shrink: 0;
 }
 
-@media (max-width: 440px) {
-  .lang-quick-btn {
-    height: 32px;
-    padding: 0 8px;
-    font-size: 11px;
-    max-width: 88px;
+/* Avoid duplicate button on Welcome screen where #welcomeLangBtn is already shown */
+body[data-app-mode="auth-gate"] #headerLangBtn {
+  display: none !important;
+}
+
+@media (max-width: 480px) {
+  .lang-quick-btn:not(.is-welcome) {
+    width: 34px;
+    height: 34px;
+    padding: 0;
   }
-  .lang-quick-btn .lang-quick-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 54px;
+  .lang-quick-btn:not(.is-welcome) .lang-quick-label {
+    display: none;
   }
 }
 

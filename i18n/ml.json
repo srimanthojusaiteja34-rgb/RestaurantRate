@@ -92,7 +92,10 @@
     "payment_done_mode": "✓ പെയ്മെന്റ് പൂർത്തിയായി ({m})",
     "pay_in_upi_app": "യുപിഐ ആപ്പിൽ {a} അടയ്ക്കുക",
     "lang_switched": "ഭാഷ {l} എന്നതിലേക്ക് മാറ്റി",
-    "signed_in_admin": "സൂപ്പർ അഡ്മിനായി സൈൻ ഇൻ ചെയ്തു: {e}"
+    "signed_in_admin": "സൂപ്പർ അഡ്മിനായി സൈൻ ഇൻ ചെയ്തു: {e}",
+    "captcha_q": "സുരക്ഷാ പരിശോധന: {a} {op} {b} എത്രയാണ്?",
+    "captcha_add": "{a} ഉം {b} ഉം കൂട്ടുക",
+    "captcha_sub": "{b} ൽ നിന്ന് {a} കുറയ്ക്കുക"
   },
   "words": {
     "home": "ഹോം",
@@ -1542,6 +1545,17 @@
     "🔒 Protected Super Admin Portal — Authorized account verification required.": "🔒 സംരക്ഷിത സൂപ്പർ അഡ്മിൻ പോർട്ടൽ — അംഗീകൃത അക്കൗണ്ട് സ്ഥിരീകരണം ആവശ്യമാണ്.",
     "Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.": "നിങ്ങളുടെ റെസ്റ്റോറന്റ് നിയന്ത്രിക്കാൻ സൈൻ ഇൻ ചെയ്യുക, അല്ലെങ്കിൽ ഓർഡർ ചെയ്യാനും ഭക്ഷണത്തിന് റേറ്റിംഗ് നൽകാനും ടേബിൾ ക്യുആർ കോഡ് സ്കാൻ ചെയ്യുക.",
     "Scan Table QR Code": "ടേബിൾ ക്യുആർ കോഡ് സ്കാൻ ചെയ്യുക",
-    "Each restaurant account stays private and secure.": "ഓരോ റെസ്റ്റോറന്റ് അക്കൗണ്ടും സ്വകാര്യവും സുരക്ഷിതവുമായിരിക്കും."
+    "Each restaurant account stays private and secure.": "ഓരോ റെസ്റ്റോറന്റ് അക്കൗണ്ടും സ്വകാര്യവും സുരക്ഷിതവുമായിരിക്കും.",
+    "Verify CAPTCHA": "ക്യാപ്ച സ്ഥിരീകരിക്കുക",
+    "✓ Verified": "✓ സ്ഥിരീകരിച്ചു",
+    "Incorrect CAPTCHA.": "തെറ്റായ ക്യാപ്ച.",
+    "Please complete the CAPTCHA check.": "ദയവായി ക്യാപ്ച പരിശോധന പൂർത്തിയാക്കുക.",
+    "Invalid CAPTCHA challenge.": "അസാധുവായ ക്യാപ്ച ചോദ്യം.",
+    "Malformed CAPTCHA token.": "തെറ്റായ ക്യാപ്ച ടോക്കൺ.",
+    "CAPTCHA expired. Please try a new challenge.": "ക്യാപ്ച കാലഹരണപ്പെട്ടു. പുതിയത് ശ്രമിക്കുക.",
+    "CAPTCHA already used. Please refresh challenge.": "ക്യാപ്ച ഇതിനകം ഉപയോഗിച്ചു. പുതുക്കുക.",
+    "Incorrect CAPTCHA answer.": "തെറ്റായ ക്യാപ്ച ഉത്തരം.",
+    "Incorrect CAPTCHA answer. A new challenge is ready.": "തെറ്റായ ക്യാപ്ച ഉത്തരം. പുതിയ ചോദ്യം തയ്യാറാണ്.",
+    "CAPTCHA verification unavailable.": "ക്യാപ്ച സ്ഥിരീകരണം ലഭ്യമല്ല."
   }
 }
