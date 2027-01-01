@@ -607,9 +607,19 @@ function wireAnimStudioEvents() {
     if (e.target.id === "animTestSplashBtn") {
       const splash = document.getElementById("dfSplash");
       if (splash) {
-        splash.classList.remove("is-hidden");
+        splash.classList.remove("is-hidden", "is-leaving");
         splash.style.display = "flex";
-        setTimeout(() => { splash.classList.add("is-hidden"); }, animState.draftConfig.splashDurationMs || 900);
+        const svg = splash.querySelector(".df-cloche-svg");
+        if (svg) {
+          svg.classList.remove("is-playing");
+          void svg.getBoundingClientRect();
+          svg.classList.add("is-playing");
+        }
+        const dur = Math.max(1200, animState.draftConfig.splashDurationMs || 1450);
+        setTimeout(() => {
+          splash.classList.add("is-leaving");
+          setTimeout(() => { splash.classList.add("is-hidden"); splash.classList.remove("is-leaving"); }, 360);
+        }, dur);
       }
     }
   });

@@ -1,11 +1,11 @@
 {
-  "webVersion": "61",
+  "webVersion": "62",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Cleaner, friendlier interface with a 1-tap Language Picker, removed tabbed auth mockup, fixed 360px header spacing, and complete zero-leak translation across all 10 languages including live CAPTCHA prompts.",
+  "releaseNotes": "Added signature animated DineFlow cloche logo (golden ring draw, dome spring drop, speed lines, rising steam, and light sheen) on splash and Welcome screen with tap-to-replay.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-31"

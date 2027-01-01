@@ -27,11 +27,11 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=61" as="style">
-  <link rel="stylesheet" href="/style.css?v=61">
+  <link rel="preload" href="/style.css?v=62" as="style">
+  <link rel="stylesheet" href="/style.css?v=62">
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=51">
-  <link rel="stylesheet" href="/rms-anim.css?v=50">
+  <link rel="stylesheet" href="/rms-anim.css?v=62">
   <link rel="stylesheet" href="/rms-accounts.css?v=57">
   <script src="/maps-shim.js"></script>
   <script defer src="https://unpkg.com/html5-qrcode" referrerpolicy="no-referrer"></script>
@@ -39,7 +39,7 @@
 </head>
 <body data-app-mode="auth-gate">
 
-  <!-- Premium Animated Splash Screen (runs once per session, zero startup delay) -->
+  <!-- Premium Animated Splash Screen (instant inline SVG cloche draw + sheen, zero startup delay) -->
   <div id="dfSplash" class="df-splash" aria-hidden="true">
     <div class="df-splash-glow" aria-hidden="true"></div>
     <div class="df-splash-streaks" aria-hidden="true">
@@ -48,7 +48,48 @@
       <span></span>
     </div>
     <div class="df-splash-content">
-      <img src="/assets/dineflow-cloche-full.png" alt="DineFlow" class="df-splash-logo" width="176" height="176" decoding="async">
+      <div class="df-cloche-stage df-cloche-stage-lg" aria-hidden="true">
+        <svg class="df-cloche-svg is-playing" viewBox="0 0 120 120" width="152" height="152" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="dfGoldRingSplash" x1="18" y1="14" x2="104" y2="106" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFD07B"/>
+              <stop offset="52%" stop-color="#FFB547"/>
+              <stop offset="100%" stop-color="#C48A2C"/>
+            </linearGradient>
+            <linearGradient id="dfSheenGradSplash" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="rgba(255,255,255,0)"/>
+              <stop offset="48%" stop-color="rgba(255,232,180,0.42)"/>
+              <stop offset="52%" stop-color="rgba(255,255,255,0.58)"/>
+              <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+            </linearGradient>
+            <clipPath id="dfSheenClipSplash">
+              <circle cx="60" cy="60" r="54"/>
+            </clipPath>
+          </defs>
+          <!-- Open golden ring (draws clockwise around cloche) -->
+          <path class="df-cloche-ring" d="M 33.5 41 A 39 39 0 1 1 36.5 91.5" stroke="url(#dfGoldRingSplash)" stroke-width="5.2" stroke-linecap="round" pathLength="100"/>
+          <!-- 3 cream Flow speed lines -->
+          <rect class="df-cloche-line df-cloche-line-1" x="14.5" y="49.5" width="17" height="3.8" rx="1.9" fill="#F5F0E6"/>
+          <rect class="df-cloche-line df-cloche-line-2" x="8" y="57.5" width="21.5" height="3.8" rx="1.9" fill="#F5F0E6"/>
+          <rect class="df-cloche-line df-cloche-line-3" x="19.5" y="65.5" width="10" height="3.8" rx="1.9" fill="#F5F0E6"/>
+          <!-- Rising steam wisps -->
+          <path class="df-cloche-steam df-cloche-steam-1" d="M 56 34 C 53.5 29, 59 26, 56.5 21" stroke="#FFD07B" stroke-width="2.1" stroke-linecap="round" pathLength="100"/>
+          <path class="df-cloche-steam df-cloche-steam-2" d="M 68 33 C 65.5 28, 71 25, 68.5 20" stroke="#F5F0E6" stroke-width="1.9" stroke-linecap="round" pathLength="100"/>
+          <!-- Cloche dome & lid knob -->
+          <g class="df-cloche-dome">
+            <path d="M 62 44.3 C 77.6 45.2 89.2 55.6 90.2 69.2 L 33.8 69.2 C 34.8 55.6 46.4 45.2 62 44.3 Z" fill="#F5F0E6"/>
+            <ellipse cx="62" cy="39" rx="4.6" ry="3.6" fill="#F5F0E6"/>
+            <rect x="60.1" y="41.8" width="3.8" height="3.2" fill="#F5F0E6"/>
+          </g>
+          <!-- Serving tray base -->
+          <path class="df-cloche-tray" d="M 29.5 72.8 L 94.5 72.8 C 94.5 76.2 91.6 78.8 88 78.8 L 36 78.8 C 32.4 78.8 29.5 76.2 29.5 72.8 Z" fill="#F5F0E6"/>
+          <!-- Diagonal light sheen sweep -->
+          <g clip-path="url(#dfSheenClipSplash)">
+            <rect class="df-cloche-sheen" x="-80" y="-20" width="38" height="160" transform="rotate(24 60 60)" fill="url(#dfSheenGradSplash)"/>
+          </g>
+        </svg>
+      </div>
+      <div class="df-splash-wordmark">DineFlow</div>
       <p class="df-splash-tagline">Order · Bill · Pay · Rate</p>
       <div class="df-splash-bar"><span></span></div>
     </div>
@@ -790,7 +831,41 @@
           </button>
         </div>
         <div class="df-welcome-brand">
-          <img src="/assets/dineflow-cloche-192.png" alt="DineFlow" class="df-welcome-logo" width="68" height="68">
+          <button type="button" id="welcomeLogoBtn" class="df-cloche-stage df-welcome-logo-btn" aria-label="DineFlow" title="DineFlow">
+            <svg class="df-cloche-svg is-playing is-idle-glow" viewBox="0 0 120 120" width="76" height="76" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="dfGoldRingWelcome" x1="18" y1="14" x2="104" y2="106" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFD07B"/>
+                  <stop offset="52%" stop-color="#FFB547"/>
+                  <stop offset="100%" stop-color="#C48A2C"/>
+                </linearGradient>
+                <linearGradient id="dfSheenGradWelcome" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="rgba(255,255,255,0)"/>
+                  <stop offset="48%" stop-color="rgba(255,232,180,0.45)"/>
+                  <stop offset="52%" stop-color="rgba(255,255,255,0.62)"/>
+                  <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+                </linearGradient>
+                <clipPath id="dfSheenClipWelcome">
+                  <rect x="6" y="6" width="108" height="108" rx="24"/>
+                </clipPath>
+              </defs>
+              <path class="df-cloche-ring" d="M 33.5 41 A 39 39 0 1 1 36.5 91.5" stroke="url(#dfGoldRingWelcome)" stroke-width="5.2" stroke-linecap="round" pathLength="100"/>
+              <rect class="df-cloche-line df-cloche-line-1" x="14.5" y="49.5" width="17" height="3.8" rx="1.9" fill="#F5F0E6"/>
+              <rect class="df-cloche-line df-cloche-line-2" x="8" y="57.5" width="21.5" height="3.8" rx="1.9" fill="#F5F0E6"/>
+              <rect class="df-cloche-line df-cloche-line-3" x="19.5" y="65.5" width="10" height="3.8" rx="1.9" fill="#F5F0E6"/>
+              <path class="df-cloche-steam df-cloche-steam-1" d="M 56 34 C 53.5 29, 59 26, 56.5 21" stroke="#FFD07B" stroke-width="2.1" stroke-linecap="round" pathLength="100"/>
+              <path class="df-cloche-steam df-cloche-steam-2" d="M 68 33 C 65.5 28, 71 25, 68.5 20" stroke="#F5F0E6" stroke-width="1.9" stroke-linecap="round" pathLength="100"/>
+              <g class="df-cloche-dome">
+                <path d="M 62 44.3 C 77.6 45.2 89.2 55.6 90.2 69.2 L 33.8 69.2 C 34.8 55.6 46.4 45.2 62 44.3 Z" fill="#F5F0E6"/>
+                <ellipse cx="62" cy="39" rx="4.6" ry="3.6" fill="#F5F0E6"/>
+                <rect x="60.1" y="41.8" width="3.8" height="3.2" fill="#F5F0E6"/>
+              </g>
+              <path class="df-cloche-tray" d="M 29.5 72.8 L 94.5 72.8 C 94.5 76.2 91.6 78.8 88 78.8 L 36 78.8 C 32.4 78.8 29.5 76.2 29.5 72.8 Z" fill="#F5F0E6"/>
+              <g clip-path="url(#dfSheenClipWelcome)">
+                <rect class="df-cloche-sheen" x="-80" y="-20" width="38" height="160" transform="rotate(24 60 60)" fill="url(#dfSheenGradWelcome)"/>
+              </g>
+            </svg>
+          </button>
           <h2 id="ownerAuthHeading">Welcome to DineFlow</h2>
           <p class="df-welcome-tagline">Smart Restaurant Management Platform</p>
         </div>
@@ -1815,7 +1890,7 @@
             <select id="rmsLangSelect"></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v61</span>
+            <span id="drawerVersionLabel">Web v62</span>
           </div>
         </div>
       </div>
@@ -2687,10 +2762,10 @@
   </footer>
 
   <script type="module" src="/rms-i18n.js"></script>
-  <script type="module" src="/script.js?v=61"></script>
+  <script type="module" src="/script.js?v=62"></script>
   <script type="module" src="/rms-app.js?v=60"></script>
   <script type="module" src="/rms-studio.js?v=60"></script>
-  <script type="module" src="/rms-anim.js?v=60"></script>
+  <script type="module" src="/rms-anim.js?v=62"></script>
   <script type="module" src="/rms-accounts.js?v=60"></script>
 </body>
 </html>

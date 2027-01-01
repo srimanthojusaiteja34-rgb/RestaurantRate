@@ -897,25 +897,43 @@ import {
     requestAnimationFrame(tick);
   }
 
+  function replayClocheSvg(svg) {
+    if (!svg) return;
+    svg.classList.remove("is-playing");
+    void svg.getBoundingClientRect();
+    svg.classList.add("is-playing");
+  }
+
   function initSplashScreen() {
+    const welcomeLogoBtn = document.getElementById("welcomeLogoBtn");
+    if (welcomeLogoBtn && !welcomeLogoBtn.dataset.wired) {
+      welcomeLogoBtn.dataset.wired = "1";
+      welcomeLogoBtn.addEventListener("click", () => {
+        replayClocheSvg(welcomeLogoBtn.querySelector(".df-cloche-svg"));
+      });
+    }
+
     const splash = document.getElementById("dfSplash");
     if (!splash) return;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let seen = false;
     try {
-      seen = sessionStorage.getItem("df_splash_seen_v27") === "1";
+      seen = sessionStorage.getItem("df_splash_seen_v62") === "1";
     } catch (_) {}
     if (reduced || seen) {
-      splash.remove();
+      splash.classList.add("is-hidden");
       return;
     }
     try {
-      sessionStorage.setItem("df_splash_seen_v27", "1");
+      sessionStorage.setItem("df_splash_seen_v62", "1");
     } catch (_) {}
     setTimeout(() => {
       splash.classList.add("is-leaving");
-      setTimeout(() => splash.remove(), 340);
-    }, 760);
+      setTimeout(() => {
+        splash.classList.add("is-hidden");
+        splash.classList.remove("is-leaving");
+      }, 360);
+    }, 1450);
   }
 
   function dishInitials(name) {
@@ -10464,7 +10482,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "61";
+  const CURRENT_WEB_VERSION = "62";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
