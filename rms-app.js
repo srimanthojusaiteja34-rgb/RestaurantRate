@@ -844,7 +844,8 @@ function wireEvents() {
   // Language selector (pure native names only — zero mixed English labels)
   const langSel = document.getElementById("rmsLangSelect");
   if (langSel) {
-    langSel.innerHTML = SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}">${l.native}</option>`).join("");
+    langSel.setAttribute("data-no-i18n", "");
+    langSel.innerHTML = SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}" data-no-i18n>${l.native}</option>`).join("");
     langSel.value = getLang();
     langSel.addEventListener("change", async () => {
       const code = langSel.value;

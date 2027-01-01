@@ -648,12 +648,16 @@ function syncLanguageControls() {
   const wLabel = document.getElementById("welcomeLangLabel");
   if (wLabel) wLabel.textContent = info.native;
 
-  // Keep all <select> language controls synced with pure native names only
+  // Keep all <select> language controls synced with pure native names only (English always visible as "English")
   ["rmsLangSelect", "stLangSel"].forEach(id => {
     const sel = document.getElementById(id);
     if (!sel) return;
-    if (sel.options.length !== SUPPORTED_LANGUAGES.length || sel.options[1]?.text !== SUPPORTED_LANGUAGES[1].native) {
-      sel.innerHTML = SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}">${l.native}</option>`).join("");
+    sel.setAttribute("data-no-i18n", "");
+    const mismatch =
+      sel.options.length !== SUPPORTED_LANGUAGES.length ||
+      SUPPORTED_LANGUAGES.some((l, i) => sel.options[i]?.value !== l.code || sel.options[i]?.text !== l.native);
+    if (mismatch) {
+      sel.innerHTML = SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}" data-no-i18n>${l.native}</option>`).join("");
     }
     sel.value = currentLang;
   });

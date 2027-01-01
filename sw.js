@@ -1,9 +1,9 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v62)
+   DineFlow — Progressive Web App Service Worker (v63)
    Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v62";
+const CACHE_NAME = "dineflow-pwa-v63";
 const OFFLINE_URL = "/offline.html";
 
 // Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
@@ -16,9 +16,9 @@ const PRECACHE_URLS = [
   "/rms-studio.css?v=51",
   "/rms-anim.css?v=62",
   "/rms-accounts.css?v=57",
-  "/script.js?v=62",
-  "/rms-app.js?v=60",
-  "/rms-studio.js?v=60",
+  "/script.js?v=63",
+  "/rms-app.js?v=63",
+  "/rms-studio.js?v=63",
   "/rms-anim.js?v=62",
   "/rms-accounts.js?v=60",
   "/rms-studio-themes.js",

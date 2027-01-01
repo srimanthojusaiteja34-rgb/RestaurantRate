@@ -729,8 +729,8 @@ function renderStudio() {
         <h4>Language &amp; Localization (10 Languages)</h4>
         <div class="field-row">
           <label class="field"><span>Default App Language</span>
-            <select id="stLangSel">
-              ${SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}" ${getLang() === l.code ? "selected" : ""}>${l.native}</option>`).join("")}
+            <select id="stLangSel" data-no-i18n>
+              ${SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}" data-no-i18n ${getLang() === l.code ? "selected" : ""}>${l.native}</option>`).join("")}
             </select>
           </label>
           <label class="field"><span>Currency</span>
