@@ -8,7 +8,7 @@
 
 const LANG_STORAGE_KEY = "dineflow_language_v1";
 const LOCALE_PREFS_KEY = "dineflow_locale_prefs_v1";
-const PACK_VERSION = "64";
+const PACK_VERSION = "65";
 const PACK_CACHE_PREFIX = `dineflow_i18n_pack_v${PACK_VERSION}_`;
 
 export const SUPPORTED_LANGUAGES = [
@@ -290,6 +290,15 @@ function translateByPatterns(norm, pack) {
   }
   if ((m = norm.match(/^(\d+)\s*\/\s*(\d+)\s+active$/i))) {
     return fillTemplate(pt.n_of_m_active || "{n} / {m}", { n: m[1], m: m[2] });
+  }
+  if ((m = norm.match(/^Admin Team\s*\((\d+)\)$/i)) && pt.admin_team_count) {
+    return fillTemplate(pt.admin_team_count, { n: m[1] });
+  }
+  if ((m = norm.match(/^Sign in with Google to verify Bill\s+(.+)\s+and rate your dishes\.$/i)) && pt.verify_bill_prompt) {
+    return fillTemplate(pt.verify_bill_prompt, { bill: m[1] });
+  }
+  if ((m = norm.match(/^Remove\s+(.+)\s+from Admin Mode access\?$/i)) && pt.remove_admin_confirm) {
+    return fillTemplate(pt.remove_admin_confirm, { email: m[1] });
   }
   // Dynamic server-side math CAPTCHA prompts & accessible hints
   if ((m = norm.match(/^Security check:\s*What is\s+(\d+)\s*([+\-×x*])\s*(\d+)\?$/i))) {

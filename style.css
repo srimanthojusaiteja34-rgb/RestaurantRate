@@ -8369,4 +8369,235 @@ body[data-owner-suite="simple"] [data-rms-advanced] {
   }
 }
 
+/* ==================== WEB v65: 3-MODE SYSTEM & ADMIN TEAM ==================== */
+.df-preview-bar {
+  position: sticky;
+  top: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: linear-gradient(90deg, rgba(196, 162, 101, 0.24), rgba(20, 23, 28, 0.96));
+  border-bottom: 1px solid rgba(255, 181, 71, 0.45);
+  color: #F5F5F5;
+  font-size: 13px;
+  font-weight: 700;
+}
 
+.df-preview-bar[hidden] {
+  display: none !important;
+}
+
+.df-preview-bar .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.df-mode-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.df-mode-grid[hidden] {
+  display: none !important;
+}
+
+.df-mode-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: #14171C;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #F5F5F5;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.14s ease;
+}
+
+.df-mode-card:hover {
+  border-color: rgba(196, 162, 101, 0.55);
+}
+
+.df-mode-card:active {
+  transform: scale(0.99);
+}
+
+.df-mode-card.is-active {
+  background: linear-gradient(135deg, rgba(255, 181, 71, 0.16), rgba(27, 31, 38, 0.96));
+  border-color: rgba(255, 181, 71, 0.72);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+
+.df-mode-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.df-mode-card.is-active .df-mode-icon {
+  background: rgba(255, 181, 71, 0.18);
+  border-color: rgba(255, 181, 71, 0.45);
+}
+
+.df-mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.df-mode-copy strong {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #F5F5F5;
+  line-height: 1.25;
+}
+
+.df-mode-copy small {
+  font-size: 12px;
+  color: #A1A7B3;
+  line-height: 1.35;
+}
+
+.df-customer-mode-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #111419;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.df-customer-mode-box[hidden] {
+  display: none !important;
+}
+
+.df-mode-form-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.df-mode-form-row .df-auth-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 13.5px;
+}
+
+.df-mode-form-row .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0 12px;
+  font-size: 12.5px;
+  border-radius: 10px;
+}
+
+.drawer-mode-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.drawer-mode-switcher[hidden] {
+  display: none !important;
+}
+
+.drawer-mode-pill {
+  min-height: 36px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #14171C;
+  color: #A1A7B3;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 0.18s ease;
+}
+
+.drawer-mode-pill[hidden] {
+  display: none !important;
+}
+
+.drawer-mode-pill.is-active {
+  background: rgba(255, 181, 71, 0.18);
+  border-color: rgba(255, 181, 71, 0.65);
+  color: #FFB547;
+}
+
+.acc-admin-team-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.acc-admin-team-form input {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+
+.acc-admin-team-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+}
+
+.acc-admin-team-row.is-primary {
+  border-color: rgba(255, 181, 71, 0.45);
+}
+
+.acc-admin-edit-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.acc-admin-edit-inline input {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+
+@media (max-width: 390px) {
+  .df-mode-form-row {
+    flex-direction: column;
+  }
+  .df-mode-form-row .btn {
+    min-height: 40px;
+    width: 100%;
+  }
+  .df-preview-bar {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+}

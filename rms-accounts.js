@@ -41,12 +41,28 @@ const state = {
   adminRoleFilter: "",
   adminStatusFilter: "",
   adminSearch: "",
+  me: null,
+  adminTeam: { primaryEmail: "", extraEmails: [], canManage: false },
+  adminTeamEditEmail: "",
+  selectedLoginMode: "customer",
   globalDesign: { version: 1, config: null, mandatoryLocks: [], publishMode: "immediate", scheduledAt: "", updatedAt: "" },
   globalDesignHistory: [],
   lastSeenDesignVer: 0,
   heartbeatTimer: null,
   lastVerifiedUid: ""
 };
+
+function isAdminAccount() {
+  return Boolean(state.me?.isAdmin || isPrimaryAdminUser(auth.currentUser));
+}
+
+function canManageAdminTeam() {
+  return Boolean(state.me?.canManageAdmins || isPrimaryAdminUser(auth.currentUser));
+}
+
+function isPrimaryAdminOnly() {
+  return Boolean(isPrimaryAdminUser(auth.currentUser));
+}
 
 function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -229,8 +245,31 @@ async function registerThisDeviceSession() {
   state.role = data.role || "customer";
   state.uniqueId = data.uniqueId || "";
   state.lastVerifiedUid = auth.currentUser.uid;
+  await loadMyAccountRole();
   updateAdminNavVisibility();
   await loadMySessions();
+}
+
+async function loadMyAccountRole() {
+  if (!auth.currentUser) { state.me = null; return; }
+  const { ok, data } = await apiFetch("/api/accounts/me");
+  if (ok && data?.ok) {
+    state.me = data;
+    if (typeof window.__dineflowApplyModeUi === "function") window.__dineflowApplyModeUi();
+    syncDrawerModeSwitcher();
+  }
+}
+
+async function loadAdminTeam() {
+  if (!isAdminAccount()) return;
+  const { ok, data } = await apiFetch("/api/admin/team");
+  if (ok && data?.ok) {
+    state.adminTeam = {
+      primaryEmail: data.primaryEmail || "",
+      extraEmails: Array.isArray(data.extraEmails) ? data.extraEmails : [],
+      canManage: Boolean(data.canManage)
+    };
+  }
 }
 
 async function loadMySessions() {
@@ -348,7 +387,7 @@ function rememberCurrentAccount() {
     uid: u.uid,
     email: u.email,
     displayName: u.displayName || u.email.split("@")[0],
-    role: state.role || (isPrimaryAdminUser(u) ? "super_admin" : "customer"),
+    role: state.role || (isAdminAccount() ? "super_admin" : "customer"),
     restaurantName: state.role === "owner" ? activeRestName.slice(0, 60) : "",
     lastUsedAt: new Date().toISOString()
   });
@@ -369,8 +408,8 @@ function renderAccountSwitcher() {
   if (!mount) return;
   const u = auth.currentUser;
   const activeRestName = String(document.getElementById("restaurantNameInput")?.value || "").trim();
-  const curRole = u ? (isPrimaryAdminUser(u) ? "super_admin" : state.role || "customer") : "guest";
-  const curRoleLabel = curRole === "super_admin" ? "Super Admin" : curRole === "owner" ? "Restaurant Owner" : curRole === "customer" ? "Customer" : "Guest";
+  const curRole = u ? (isAdminAccount() ? "super_admin" : state.role || "customer") : "guest";
+  const curRoleLabel = curRole === "super_admin" ? "Admin" : curRole === "owner" ? "Restaurant Owner" : curRole === "customer" ? "Customer" : "Guest";
   const initials = u ? String(u.displayName || u.email || "U").trim().charAt(0).toUpperCase() : "?";
   const remembered = getRememberedAccounts().filter(a => !u || a.uid !== u.uid);
 
@@ -423,9 +462,89 @@ function openAccountSwitcher() {
   if (modal) { modal.hidden = false; modal.setAttribute("aria-hidden", "false"); }
 }
 
+// ==================== 3-MODE WELCOME CARDS & DRAWER SWITCHER ====================
+function syncModeCards() {
+  const cards = document.querySelectorAll("#dfModeCards [data-select-mode]");
+  const custPanel = document.getElementById("dfCustomerModePanel");
+  const authOut = document.getElementById("ownerAuthSignedOut");
+  const subtitle = document.getElementById("dfModeAuthSubtitle");
+  const note = document.getElementById("dfModeAuthNote");
+  const mode = state.selectedLoginMode || "customer";
+
+  cards.forEach(btn => {
+    const active = btn.dataset.selectMode === mode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+
+  if (auth.currentUser) {
+    if (custPanel) custPanel.hidden = true;
+    if (authOut) authOut.hidden = true;
+    return;
+  }
+
+  if (mode === "customer") {
+    if (custPanel) custPanel.hidden = false;
+    if (authOut) authOut.hidden = true;
+  } else {
+    if (custPanel) custPanel.hidden = true;
+    if (authOut) authOut.hidden = false;
+    if (subtitle) {
+      subtitle.textContent = mode === "admin"
+        ? "Authorized Admin emails only — sign in with Google."
+        : "Sign in with your approved restaurant owner account.";
+    }
+    if (note) {
+      note.textContent = mode === "admin"
+        ? "Only Primary Admin and added Admin emails can open Admin Mode."
+        : "Each restaurant account stays private and secure.";
+    }
+  }
+}
+
+function selectLoginMode(mode) {
+  if (!["admin", "owner", "customer"].includes(mode)) mode = "customer";
+  state.selectedLoginMode = mode;
+  syncModeCards();
+}
+
+function syncDrawerModeSwitcher() {
+  const box = document.getElementById("drawerModeSwitcher");
+  if (!box) return;
+  const curAppMode = window.__dineflowGetMode ? window.__dineflowGetMode() : (document.body.dataset.appMode || "auth-gate");
+  const isAdm = isAdminAccount();
+  const isOwn = Boolean(window.__dineflowCanOwner?.());
+  const signedIn = Boolean(auth.currentUser);
+
+  const adminPill = box.querySelector('[data-switch-mode="admin"]');
+  const ownerPill = box.querySelector('[data-switch-mode="owner"]');
+  const custPill = box.querySelector('[data-switch-mode="customer"]');
+
+  if (signedIn) {
+    if (adminPill) adminPill.hidden = !isAdm;
+    if (ownerPill) ownerPill.hidden = !(isOwn || isAdm);
+    if (custPill) custPill.hidden = false;
+  } else {
+    if (adminPill) adminPill.hidden = false;
+    if (ownerPill) ownerPill.hidden = false;
+    if (custPill) custPill.hidden = false;
+  }
+
+  const activePill = !signedIn
+    ? (state.selectedLoginMode || "customer")
+    : curAppMode === "admin" ? "admin"
+    : curAppMode === "owner" ? "owner"
+    : "customer";
+
+  [adminPill, ownerPill, custPill].forEach(p => {
+    if (!p) return;
+    p.classList.toggle("is-active", p.dataset.switchMode === activePill);
+  });
+}
+
 // ==================== SUPER ADMIN ACCOUNT, RESTAURANT & DEVICE HUB ====================
 async function loadAdminData() {
-  if (!isPrimaryAdminUser(auth.currentUser)) return;
+  if (!isAdminAccount()) return;
   const [ov, acc, rests] = await Promise.all([
     apiFetch("/api/admin/overview"),
     apiFetch(`/api/admin/accounts?role=${encodeURIComponent(state.adminRoleFilter)}&status=${encodeURIComponent(state.adminStatusFilter)}&q=${encodeURIComponent(state.adminSearch)}`),
@@ -434,28 +553,32 @@ async function loadAdminData() {
   if (ov.ok) state.adminOverview = ov.data;
   if (acc.ok) state.adminAccounts = acc.data.accounts || [];
   if (rests.ok) state.adminRestaurants = rests.data.restaurants || [];
-  await loadGlobalDesignHistory();
+  await loadAdminTeam();
+  if (isPrimaryAdminOnly()) await loadGlobalDesignHistory();
   renderAdminHub();
 }
 
 function updateAdminNavVisibility() {
-  const isSuper = isPrimaryAdminUser(auth.currentUser);
+  const isSuper = isAdminAccount();
   document.querySelectorAll("[data-super-admin-only]").forEach(el => {
     el.hidden = !isSuper;
   });
+  syncDrawerModeSwitcher();
 }
 
 function renderAdminHub() {
   const mount = document.getElementById("accAdminHubMount");
   if (!mount) return;
-  if (!isPrimaryAdminUser(auth.currentUser)) {
-    mount.innerHTML = `<div class="empty-state"><strong>Super Admin Only</strong>This dashboard is strictly restricted to the authorized Super Admin account.</div>`;
+  if (!isAdminAccount()) {
+    mount.innerHTML = `<div class="empty-state"><strong>Admin Only</strong>This dashboard is strictly restricted to authorized Admin accounts.</div>`;
     return;
   }
 
   const ov = state.adminOverview;
   const c = ov?.counts || { restaurants: 0, publicRestaurants: 0, admins: 0, owners: 0, customers: 0, activeAccounts: 0, suspendedAccounts: 0, activeSessions: 0, revokedSessions: 0 };
   const locks = new Set(state.globalDesign.mandatoryLocks || []);
+  const team = state.adminTeam || { primaryEmail: "", extraEmails: [], canManage: false };
+  const canEditTeam = canManageAdminTeam();
 
   let tabHtml = "";
   if (state.adminActiveTab === "overview") {
@@ -471,17 +594,18 @@ function renderAdminHub() {
         <div class="admin-health-actions">
           <button type="button" class="btn btn-sm btn-primary" data-admin-tab="restaurants">Restaurants (${c.restaurants})</button>
           <button type="button" class="btn btn-sm btn-secondary" data-admin-tab="accounts">Accounts (${c.activeAccounts})</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-admin-tab="admins">Admin Team (${1 + (team.extraEmails?.length || 0)})</button>
           <button type="button" class="btn btn-sm btn-secondary" data-admin-tab="devices">Active Devices (${c.activeSessions})</button>
           <button type="button" class="btn btn-sm btn-secondary" data-jump-view="customize">Design Studio</button>
         </div>
       </div>
-      <div class="acc-privacy-pill">🛡 Strict Privacy Enforced — Super Admin manages Global Design, Registrations &amp; Devices only. Private bills, orders, menus, prices, inventory, expenses &amp; customer records are blocked by database rules.</div>
+      <div class="acc-privacy-pill">🛡 Strict Privacy Enforced — Admin manages Global Design, Registrations, Admin Team &amp; Devices only. Private bills, orders, menus, prices, inventory, expenses &amp; customer records are blocked by database rules.</div>
       <div class="acc-kpi-grid">
         <div class="acc-kpi-card"><span class="acc-kpi-label">Registered Restaurants</span><strong class="acc-kpi-val">${c.restaurants}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Restaurant Owners</span><strong class="acc-kpi-val">${c.owners}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Customers</span><strong class="acc-kpi-val">${c.customers}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Active Sessions</span><strong class="acc-kpi-val">${c.activeSessions}</strong></div>
-        <div class="acc-kpi-card"><span class="acc-kpi-label">Super Admins</span><strong class="acc-kpi-val">${c.admins}</strong></div>
+        <div class="acc-kpi-card"><span class="acc-kpi-label">Admins</span><strong class="acc-kpi-val">${Math.max(c.admins, 1 + (team.extraEmails?.length || 0))}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Active Accounts</span><strong class="acc-kpi-val">${c.activeAccounts}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Suspended</span><strong class="acc-kpi-val" style="color:#FF5C5C;">${c.suspendedAccounts}</strong></div>
         <div class="acc-kpi-card"><span class="acc-kpi-label">Global Design</span><strong class="acc-kpi-val">v${state.globalDesign.version || 1}.0</strong></div>
@@ -497,6 +621,51 @@ function renderAdminHub() {
               </div>
             </div>
           `).join("") || `<div class="rms-row-sub">No activity recorded yet.</div>`}
+        </div>
+      </div>
+    `;
+  } else if (state.adminActiveTab === "admins") {
+    tabHtml = `
+      <div class="panel stack-form" id="accAdminTeamPanel">
+        <h4>Admin Team Access</h4>
+        <p class="studio-tip">${canEditTeam
+          ? "Primary Admin can add, edit, or remove extra Admin emails (up to 10). Only verified Google accounts on this list can open Admin Mode."
+          : "Read-only Admin directory. Only the Primary Admin can add, edit, or remove Admin emails."}</p>
+        ${canEditTeam ? `
+          <div class="acc-admin-team-form">
+            <input type="email" id="accAdminTeamAddInput" maxlength="120" placeholder="Enter Admin email (e.g. manager@gmail.com)">
+            <button type="button" class="btn btn-sm btn-primary" id="accAdminTeamAddBtn">Add Admin Email</button>
+          </div>
+        ` : ""}
+        <div class="rms-list">
+          <div class="acc-admin-team-row is-primary">
+            <div class="rms-row-main">
+              <strong>${esc(team.primaryEmail || "srimanthojusaiteja34@gmail.com")}</strong>
+              <div class="rms-row-sub">Primary Admin · Locked (cannot be edited or removed)</div>
+            </div>
+            <span class="acc-role-badge is-super_admin">Primary</span>
+          </div>
+          ${(team.extraEmails || []).map(em => `
+            <div class="acc-admin-team-row">
+              <div class="rms-row-main">
+                <strong>${esc(em)}</strong>
+                <div class="rms-row-sub">Authorized Admin email</div>
+              </div>
+              ${canEditTeam ? `
+                <div class="rms-actions">
+                  <button type="button" class="btn btn-sm btn-secondary" data-admin-team-edit="${esc(em)}">Edit</button>
+                  <button type="button" class="btn btn-sm btn-ghost" style="color:#FF5C5C;" data-admin-team-remove="${esc(em)}">Remove</button>
+                </div>
+                ${state.adminTeamEditEmail === em ? `
+                  <div class="acc-admin-edit-inline">
+                    <input type="email" id="accAdminTeamEditInput" maxlength="120" value="${esc(em)}" placeholder="Updated Admin email">
+                    <button type="button" class="btn btn-sm btn-primary" id="accAdminTeamSaveEditBtn">Save</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="accAdminTeamCancelEditBtn">Cancel</button>
+                  </div>
+                ` : ""}
+              ` : `<span class="acc-status-badge is-active">Active</span>`}
+            </div>
+          `).join("") || `<div class="rms-row-sub" style="padding:6px 2px;">No extra Admin emails added yet.</div>`}
         </div>
       </div>
     `;
@@ -540,12 +709,12 @@ function renderAdminHub() {
   } else if (state.adminActiveTab === "accounts") {
     tabHtml = `
       <div class="panel">
-        <div class="acc-privacy-pill">Confidential Contact Data — Emails &amp; phone numbers are strictly hidden from customers and other owners. Visible ONLY to Super Admin.</div>
+        <div class="acc-privacy-pill">Confidential Contact Data — Emails &amp; phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.</div>
         <div class="field-row" style="margin-bottom:10px;">
           <input id="accAdminSearchInp" type="search" value="${esc(state.adminSearch)}" placeholder="Search ID, name or email...">
           <select id="accAdminRoleSel">
             <option value="">All Roles</option>
-            <option value="super_admin" ${state.adminRoleFilter === "super_admin" ? "selected" : ""}>Super Admin</option>
+            <option value="super_admin" ${state.adminRoleFilter === "super_admin" ? "selected" : ""}>Admin</option>
             <option value="owner" ${state.adminRoleFilter === "owner" ? "selected" : ""}>Owners</option>
             <option value="customer" ${state.adminRoleFilter === "customer" ? "selected" : ""}>Customers</option>
           </select>
@@ -608,6 +777,7 @@ function renderAdminHub() {
       <div class="panel stack-form">
         <h4>Global Design Broadcast — Current: v${state.globalDesign.version || 1}.0</h4>
         <p class="studio-tip">Admin-only control: publishes your Design Studio theme, colours, fonts, cards &amp; layout to ALL restaurant owners and customer apps automatically in real time.</p>
+        ${!isPrimaryAdminOnly() ? `<div class="acc-privacy-pill">Publishing global design directly to Firestore is reserved for the Primary Admin account.</div>` : ""}
         <div class="rms-actions" style="margin-bottom:8px;">
           <button type="button" class="btn btn-sm btn-secondary" data-jump-view="customize">Open Full Design Studio →</button>
         </div>
@@ -616,17 +786,19 @@ function renderAdminHub() {
             <label class="rms-perm-check"><input type="checkbox" data-gd-lock="${k}" ${locks.has(k) ? "checked" : ""}> Lock ${k.toUpperCase()}</label>
           `).join("")}
         </div>
-        <div class="rms-actions" style="margin-top:10px;">
-          <button type="button" class="btn btn-sm btn-primary" id="gdPublishNowBtn">Publish Global Design Now (v${(state.globalDesign.version || 1) + 1}.0)</button>
-          <input id="gdScheduleInput" type="datetime-local" style="max-width:210px;">
-          <button type="button" class="btn btn-sm btn-secondary" id="gdScheduleBtn">Schedule</button>
-        </div>
+        ${isPrimaryAdminOnly() ? `
+          <div class="rms-actions" style="margin-top:10px;">
+            <button type="button" class="btn btn-sm btn-primary" id="gdPublishNowBtn">Publish Global Design Now (v${(state.globalDesign.version || 1) + 1}.0)</button>
+            <input id="gdScheduleInput" type="datetime-local" style="max-width:210px;">
+            <button type="button" class="btn btn-sm btn-secondary" id="gdScheduleBtn">Schedule</button>
+          </div>
+        ` : ""}
         <h4 style="margin-top:14px;">Version History &amp; Rollback</h4>
         <div class="rms-list">
           ${state.globalDesignHistory.slice(0, 10).map(h => `
             <div class="rms-row-card">
               <div class="rms-row-main"><strong>Global Design v${h.version}.0</strong><div class="rms-row-sub">Theme: ${esc(h.config?.themeId || "obsidian_dark")}</div></div>
-              <button type="button" class="btn btn-sm btn-secondary" data-gd-rollback="${esc(h.id)}">Rollback</button>
+              ${isPrimaryAdminOnly() ? `<button type="button" class="btn btn-sm btn-secondary" data-gd-rollback="${esc(h.id)}">Rollback</button>` : ""}
             </div>
           `).join("") || `<div class="rms-row-sub">Publish once to save version history.</div>`}
         </div>
@@ -636,11 +808,11 @@ function renderAdminHub() {
 
   mount.innerHTML = `
     <div class="acc-sync-banner">
-      <span><strong>Signed in as Super Admin:</strong> ${esc(auth.currentUser?.email || "")}</span>
+      <span><strong>Signed in as ${isPrimaryAdminOnly() ? "Primary Admin" : "Admin"}:</strong> ${esc(auth.currentUser?.email || "")}</span>
       <button type="button" class="btn btn-sm btn-secondary" id="accAdminRefreshBtn">↻ Refresh Live Data</button>
     </div>
     <div class="studio-tabs">
-      ${[["overview", "Overview"], ["restaurants", "Restaurants"], ["accounts", "Accounts"], ["devices", "Active Devices"], ["global-design", "Global Design Sync"]].map(([tid, lbl]) =>
+      ${[["overview", "Overview"], ["admins", "Admin Team"], ["restaurants", "Restaurants"], ["accounts", "Accounts"], ["devices", "Active Devices"], ["global-design", "Global Design Sync"]].map(([tid, lbl]) =>
         `<button type="button" class="studio-tab ${state.adminActiveTab === tid ? "is-active" : ""}" data-admin-tab="${tid}">${lbl}</button>`
       ).join("")}
     </div>
@@ -650,6 +822,134 @@ function renderAdminHub() {
 
 function wireEvents() {
   document.addEventListener("click", async e => {
+    const modeCard = e.target.closest("#dfModeCards [data-select-mode]");
+    if (modeCard) {
+      selectLoginMode(modeCard.dataset.selectMode);
+      syncDrawerModeSwitcher();
+      return;
+    }
+
+    const drawerModeBtn = e.target.closest("#drawerModeSwitcher [data-switch-mode]");
+    if (drawerModeBtn) {
+      const target = drawerModeBtn.dataset.switchMode;
+      if (typeof window.__dineflowSetMode === "function") window.__dineflowSetMode(target);
+      else selectLoginMode(target);
+      return;
+    }
+
+    if (e.target.closest("#dfExitPreviewBtn")) {
+      if (typeof window.__dineflowExitPreview === "function") window.__dineflowExitPreview();
+      return;
+    }
+
+    if (e.target.id === "dfCustOpenRestBtn") {
+      const raw = String(document.getElementById("dfCustRestCodeInput")?.value || "").trim();
+      const code = raw.replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!code || code.length < 3) {
+        toast("Please enter a valid Restaurant Code.", "error");
+        return;
+      }
+      window.location.href = `/?restaurant=${encodeURIComponent(code)}`;
+      return;
+    }
+
+    if (e.target.id === "dfCustVerifyBillBtn") {
+      const billId = String(document.getElementById("dfCustBillIdInput")?.value || "").trim().toUpperCase();
+      if (!billId || billId.length < 4) {
+        toast("Please enter your Bill ID (e.g. INV-XXXXXX).", "error");
+        return;
+      }
+      if (!auth.currentUser) {
+        try { sessionStorage.setItem("df_pending_bill_id", billId); } catch (_) {}
+        const authOut = document.getElementById("ownerAuthSignedOut");
+        const subtitle = document.getElementById("dfModeAuthSubtitle");
+        const note = document.getElementById("dfModeAuthNote");
+        if (authOut) authOut.hidden = false;
+        if (subtitle) subtitle.textContent = `Sign in with Google to verify Bill ${billId} and rate your dishes.`;
+        if (note) note.textContent = "Other restaurants stay private — only dishes on your bill will open.";
+        toast("Sign in with Google to verify your Bill ID.", "info");
+        return;
+      }
+      const { ok, data } = await apiFetch("/api/bills/verify", { method: "POST", body: JSON.stringify({ billId }) });
+      if (!ok) {
+        toast(data.error || "Could not verify Bill ID.", "error");
+        return;
+      }
+      const rid = data.restaurantId ? String(data.restaurantId) : "";
+      if (rid) {
+        const params = new URLSearchParams({ restaurant: rid, bill: data.invoiceNumber || billId });
+        window.location.href = `/?${params.toString()}`;
+      } else {
+        toast(`Verified ${data.invoiceNumber || billId}!`, "success");
+      }
+      return;
+    }
+
+    if (e.target.id === "accAdminTeamAddBtn") {
+      const email = String(document.getElementById("accAdminTeamAddInput")?.value || "").trim();
+      const { ok, data } = await apiFetch("/api/admin/team", {
+        method: "POST",
+        body: JSON.stringify({ action: "add", email })
+      });
+      if (ok) {
+        state.adminTeam = { primaryEmail: data.primaryEmail, extraEmails: data.extraEmails || [], canManage: Boolean(data.canManage) };
+        toast("Admin email added!", "success");
+        renderAdminHub();
+      } else {
+        toast(data.error || "Could not add Admin email.", "error");
+      }
+      return;
+    }
+
+    const editTeamBtn = e.target.closest("[data-admin-team-edit]");
+    if (editTeamBtn) {
+      state.adminTeamEditEmail = editTeamBtn.dataset.adminTeamEdit;
+      renderAdminHub();
+      return;
+    }
+
+    if (e.target.id === "accAdminTeamCancelEditBtn") {
+      state.adminTeamEditEmail = "";
+      renderAdminHub();
+      return;
+    }
+
+    if (e.target.id === "accAdminTeamSaveEditBtn") {
+      const oldEmail = state.adminTeamEditEmail;
+      const newEmail = String(document.getElementById("accAdminTeamEditInput")?.value || "").trim();
+      const { ok, data } = await apiFetch("/api/admin/team", {
+        method: "POST",
+        body: JSON.stringify({ action: "edit", oldEmail, email: newEmail })
+      });
+      if (ok) {
+        state.adminTeamEditEmail = "";
+        state.adminTeam = { primaryEmail: data.primaryEmail, extraEmails: data.extraEmails || [], canManage: Boolean(data.canManage) };
+        toast("Admin email updated!", "success");
+        renderAdminHub();
+      } else {
+        toast(data.error || "Could not update Admin email.", "error");
+      }
+      return;
+    }
+
+    const remTeamBtn = e.target.closest("[data-admin-team-remove]");
+    if (remTeamBtn) {
+      const em = remTeamBtn.dataset.adminTeamRemove;
+      if (!confirm(`Remove ${em} from Admin Mode access?`)) return;
+      const { ok, data } = await apiFetch("/api/admin/team", {
+        method: "POST",
+        body: JSON.stringify({ action: "remove", email: em })
+      });
+      if (ok) {
+        state.adminTeam = { primaryEmail: data.primaryEmail, extraEmails: data.extraEmails || [], canManage: Boolean(data.canManage) };
+        toast("Admin email removed.", "info");
+        renderAdminHub();
+      } else {
+        toast(data.error || "Could not remove Admin email.", "error");
+      }
+      return;
+    }
+
     if (e.target.closest("#drawerSwitchAccountBtn")) { openAccountSwitcher(); return; }
     if (e.target.id === "accSwitcherCloseBtn" || e.target.id === "accSwitcherModal") { closeAccountSwitcher(); return; }
     if (e.target.id === "accSwitcherAddBtn") {
@@ -677,8 +977,8 @@ function wireEvents() {
     }
     if (e.target.id === "accSwitcherDevicesBtn") {
       closeAccountSwitcher();
-      const targetTab = isPrimaryAdminUser(auth.currentUser) ? "admin-hub" : "customer-auth";
-      if (isPrimaryAdminUser(auth.currentUser)) state.adminActiveTab = "devices";
+      const targetTab = isAdminAccount() ? "admin-hub" : "customer-auth";
+      if (isAdminAccount()) state.adminActiveTab = "devices";
       if (typeof window.__dineflowNavigate === "function") window.__dineflowNavigate(targetTab);
       else document.querySelector(`[data-view="${targetTab}"]`)?.click();
       return;
@@ -807,7 +1107,7 @@ function wireEvents() {
         method: "POST",
         body: JSON.stringify({ phone })
       });
-      if (ok) toast("Confidential phone number saved (visible to Super Admin only).", "success");
+      if (ok) toast("Confidential phone number saved (visible to Admin only).", "success");
       else toast(data.error || "Could not save phone number.", "error");
       return;
     }
@@ -861,7 +1161,7 @@ function renderOwnerContactBox() {
   mount.innerHTML = `
     <div class="panel stack-form" style="margin-top:14px;">
       <h4>Confidential Contact (Admin Only)</h4>
-      <p class="studio-tip" style="margin:0;">Your email (<strong>${esc(auth.currentUser.email || "")}</strong>) and phone number are strictly confidential — hidden from customers and other restaurant owners. Only Super Admin can view them.</p>
+      <p class="studio-tip" style="margin:0;">Your email (<strong>${esc(auth.currentUser.email || "")}</strong>) and phone number are strictly confidential — hidden from customers and other restaurant owners. Only Admin can view them.</p>
       <div class="rms-actions">
         <input id="accOwnerPhoneInput" type="tel" inputmode="tel" maxlength="24" placeholder="+91 98765 43210" style="flex:1 1 180px;">
         <button type="button" class="btn btn-sm btn-primary" id="accSavePhoneBtn">Save Private Phone</button>
@@ -901,6 +1201,8 @@ async function applyOwnerSignupPrefillAfterLogin() {
 
 function wireWelcomeAuthControls() {
   updateWelcomeAuthUi();
+  syncModeCards();
+  syncDrawerModeSwitcher();
 }
 
 export function initAccountsModule() {
@@ -914,25 +1216,46 @@ export function initAccountsModule() {
 
   auth.onAuthStateChanged(async user => {
     if (await enforceGlobalLogoutEpoch()) return;
+    if (!user) state.me = null;
     updateAdminNavVisibility();
     renderOwnerContactBox();
+    syncModeCards();
     if (user) {
       await registerThisDeviceSession();
       await applyOwnerSignupPrefillAfterLogin();
       rememberCurrentAccount();
-      if (isPrimaryAdminUser(user)) await loadAdminData();
+      try {
+        const pendingBill = sessionStorage.getItem("df_pending_bill_id") || "";
+        if (pendingBill) {
+          sessionStorage.removeItem("df_pending_bill_id");
+          const { ok, data } = await apiFetch("/api/bills/verify", { method: "POST", body: JSON.stringify({ billId: pendingBill }) });
+          if (ok && data?.restaurantId) {
+            const params = new URLSearchParams({ restaurant: String(data.restaurantId), bill: data.invoiceNumber || pendingBill });
+            window.location.href = `/?${params.toString()}`;
+            return;
+          }
+          toast(data?.error || "Could not verify Bill ID.", "error");
+        }
+      } catch (_) {}
+      if (isAdminAccount()) await loadAdminData();
+      syncDrawerModeSwitcher();
     } else {
       state.mySessions = [];
       state.lastVerifiedUid = "";
       renderMyDevicesPanels();
       renderAdminHub();
+      syncDrawerModeSwitcher();
     }
   });
 
   window.__dineflowAccounts = {
     openAdminHub: () => { loadAdminData(); },
     openAccountSwitcher: () => { openAccountSwitcher(); },
-    publishGlobalDesignNow: () => publishGlobalDesign({ immediate: true })
+    publishGlobalDesignNow: () => publishGlobalDesign({ immediate: true }),
+    isDelegatedAdmin: () => Boolean(state.me?.isDelegatedAdmin),
+    syncModeCards: () => syncModeCards(),
+    selectLoginMode: mode => selectLoginMode(mode),
+    syncDrawerModeSwitcher: () => syncDrawerModeSwitcher()
   };
 }
 

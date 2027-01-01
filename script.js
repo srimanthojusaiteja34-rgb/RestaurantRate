@@ -1167,9 +1167,17 @@ import {
 
   const sessionSubmittedDishes = new Set();
   let qrCustomerLocked = false;
+  let previewFromMode = "";
+
+  function isEffectiveAdmin() {
+    return Boolean(
+      currentUser && (isPrimaryAdminUser(currentUser) || window.__dineflowAccounts?.isDelegatedAdmin?.())
+    );
+  }
 
   function getAppMode() {
-    if (currentUser && isPrimaryAdminUser(currentUser)) return "admin";
+    if (previewFromMode && currentUser) return "qr-customer";
+    if (isEffectiveAdmin()) return "admin";
     if (currentUser && (isCurrentUserOwner() || hasOwnerApproval())) return "owner";
     if (qrCustomerLocked && getActiveRestaurant().id) return "qr-customer";
     return "auth-gate";
@@ -1178,14 +1186,82 @@ import {
   function applyAppModeUi() {
     const mode = getAppMode();
     document.body.dataset.appMode = mode;
+    document.body.dataset.previewFrom = previewFromMode || "";
     const qrBanner = document.getElementById("qrOnlyBanner");
     if (qrBanner) qrBanner.hidden = mode !== "qr-customer";
+    const previewBar = document.getElementById("dfPreviewBar");
+    const previewExitBtn = document.getElementById("dfExitPreviewBtn");
+    const previewText = document.getElementById("dfPreviewBarText");
+    if (previewBar) {
+      previewBar.hidden = !previewFromMode;
+      if (previewText) previewText.textContent = "Viewing Customer Mode";
+      if (previewExitBtn) {
+        previewExitBtn.textContent = previewFromMode === "admin" ? "Back to Admin Mode" : "Back to Owner Mode";
+      }
+    }
     const mobileTabLabel = document.getElementById("mobileAccountTabLabel");
     if (mobileTabLabel) {
       mobileTabLabel.textContent = mode === "qr-customer" ? "Ratings" : currentUser ? "Account" : "Login";
     }
+    window.__dineflowAccounts?.syncDrawerModeSwitcher?.();
     return mode;
   }
+
+  window.__dineflowGetMode = () => getAppMode();
+  window.__dineflowApplyModeUi = () => applyAppModeUi();
+  window.__dineflowCanOwner = () => Boolean(currentUser && (isCurrentUserOwner() || hasOwnerApproval()));
+  window.__dineflowNavigate = viewName => switchView(viewName);
+  window.__dineflowOpenPreviewCustomer = () => {
+    if (!currentUser) return;
+    const base = isEffectiveAdmin() ? "admin" : (isCurrentUserOwner() || hasOwnerApproval()) ? "owner" : "";
+    if (!base) return;
+    previewFromMode = base;
+    applyAppModeUi();
+    switchView("rate");
+    showToast("Previewing Customer Mode", "info");
+  };
+  window.__dineflowExitPreview = () => {
+    if (!previewFromMode) return;
+    const back = previewFromMode;
+    previewFromMode = "";
+    applyAppModeUi();
+    switchView(back === "admin" ? "admin-hub" : "insights");
+  };
+  window.__dineflowSetMode = target => {
+    if (typeof closeNavDrawer === "function") closeNavDrawer();
+    if (target === "customer") {
+      if (currentUser && (isEffectiveAdmin() || isCurrentUserOwner() || hasOwnerApproval())) {
+        window.__dineflowOpenPreviewCustomer();
+      } else {
+        window.__dineflowAccounts?.selectLoginMode?.("customer");
+        switchView("owner-auth");
+      }
+      return;
+    }
+    if (target === "admin") {
+      if (isEffectiveAdmin()) {
+        previewFromMode = "";
+        applyAppModeUi();
+        switchView("admin-hub");
+      } else {
+        window.__dineflowAccounts?.selectLoginMode?.("admin");
+        switchView("owner-auth");
+        showToast("Sign in with an authorized Admin email.", "info");
+      }
+      return;
+    }
+    if (target === "owner") {
+      if (currentUser && (isCurrentUserOwner() || hasOwnerApproval())) {
+        previewFromMode = "";
+        applyAppModeUi();
+        switchView("insights");
+      } else {
+        window.__dineflowAccounts?.selectLoginMode?.("owner");
+        switchView("owner-auth");
+        showToast("Sign in with your approved restaurant owner account.", "info");
+      }
+    }
+  };
 
   function isCurrentUserOwner(restaurantId = null) {
     const rest = restaurantId ? state.restaurants[restaurantId] : getActiveRestaurant();
@@ -1396,12 +1472,12 @@ import {
     }
 
     const rmsOwnerViews = new Set(["insights", "menu", "orders", "pos", "inventory", "expenses", "customers", "tables", "staff", "customize", "backups", "admin-hub"]);
-    if (viewName === "admin-hub" && !isPrimaryAdminUser(currentUser)) {
-      showToast("Super Admin access required.", "error");
+    if (viewName === "admin-hub" && !isEffectiveAdmin()) {
+      showToast("Admin access required.", "error");
       viewName = mode === "qr-customer" ? "rate" : "owner-auth";
     }
-    if (viewName === "customize" && !isPrimaryAdminUser(currentUser) && !isCurrentUserOwner() && !hasOwnerApproval()) {
-      showToast("Owner or Super Admin account required to access Design Studio.", "error");
+    if (viewName === "customize" && !isEffectiveAdmin() && !isCurrentUserOwner() && !hasOwnerApproval()) {
+      showToast("Owner or Admin account required to access Design Studio.", "error");
       viewName = mode === "qr-customer" ? "rate" : "owner-auth";
     }
     if (rmsOwnerViews.has(viewName) && viewName !== "admin-hub" && viewName !== "customize" && !isCurrentUserOwner()) {
@@ -7295,14 +7371,25 @@ import {
     const mobileTabLabel = document.getElementById("mobileAccountTabLabel");
     if (!ownerOut || !ownerIn || !custOut || !custIn) return;
 
+    const modeCards = document.getElementById("dfModeCards");
+    const custPanel = document.getElementById("dfCustomerModePanel");
     if (!currentUser) {
-      ownerOut.hidden = false;
+      if (modeCards) modeCards.hidden = false;
+      if (window.__dineflowAccounts?.syncModeCards) {
+        window.__dineflowAccounts.syncModeCards();
+      } else {
+        ownerOut.hidden = true;
+        if (custPanel) custPanel.hidden = false;
+      }
       ownerIn.hidden = true;
       custOut.hidden = false;
       custIn.hidden = true;
       if (mobileTabLabel) mobileTabLabel.textContent = "Login";
       return;
     }
+
+    if (modeCards) modeCards.hidden = true;
+    if (custPanel) custPanel.hidden = true;
 
     const displayName = currentUser.displayName || currentUser.email || "Account";
     const initial = displayName.trim()[0].toUpperCase();
@@ -7322,7 +7409,7 @@ import {
     document.getElementById("customerProfileEmail").textContent = email;
     document.getElementById("customerProfileAvatar").textContent = initial;
 
-    const isAdminUser = isPrimaryAdminUser(currentUser);
+    const isAdminUser = isEffectiveAdmin();
     const isApproved = hasOwnerApproval();
     const isSuspended = Boolean(myOwnerAccess.isSuspended);
     const requestsOpen = appPublicSettings.allowOwnerRequests !== false;
@@ -8001,7 +8088,7 @@ import {
         return;
       }
 
-      if (isPrimaryAdminUser(currentUser) && !qrCustomerLocked && activeView === "owner-auth") {
+      if (isEffectiveAdmin() && !qrCustomerLocked && activeView === "owner-auth") {
         switchView("admin-hub", { replace: true });
       }
 
@@ -10504,7 +10591,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "64";
+  const CURRENT_WEB_VERSION = "65";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

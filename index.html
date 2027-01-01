@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=64" as="style">
-  <link rel="stylesheet" href="/style.css?v=64">
+  <link rel="preload" href="/style.css?v=65" as="style">
+  <link rel="stylesheet" href="/style.css?v=65">
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=51">
   <link rel="stylesheet" href="/rms-anim.css?v=62">
@@ -228,6 +228,12 @@
         <button type="button" class="install-dismiss" id="pwaBannerDismissBtn" aria-label="Dismiss install banner">&times;</button>
       </div>
     </div>
+  </div>
+
+  <!-- Floating Customer Preview Bar (shown only when Owner/Admin previews Customer Mode) -->
+  <div id="dfPreviewBar" class="df-preview-bar" hidden aria-live="polite">
+    <span id="dfPreviewBarText">Viewing Customer Mode</span>
+    <button type="button" class="btn btn-sm btn-primary" id="dfExitPreviewBtn">Back to Owner Mode</button>
   </div>
 
   <main class="app-main">
@@ -874,9 +880,50 @@
           <p class="df-welcome-tagline">Smart Restaurant Management Platform</p>
         </div>
 
-        <!-- Signed Out: Simple, Friendly Welcome & Sign-In -->
-        <div id="ownerAuthSignedOut" class="auth-state-box">
-          <p class="df-auth-subtitle">Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.</p>
+        <!-- 3 Clean Modes: Admin Mode · Owner Mode · Customer Mode -->
+        <div id="dfModeCards" class="df-mode-grid" role="group" aria-label="Choose mode">
+          <button type="button" class="df-mode-card" data-select-mode="admin">
+            <span class="df-mode-icon" aria-hidden="true">🔒</span>
+            <span class="df-mode-copy">
+              <strong>Admin Mode</strong>
+              <small>Global design, Admin emails &amp; devices</small>
+            </span>
+          </button>
+          <button type="button" class="df-mode-card" data-select-mode="owner">
+            <span class="df-mode-icon" aria-hidden="true">🏪</span>
+            <span class="df-mode-copy">
+              <strong>Owner Mode</strong>
+              <small>Menu, orders, bills, UPI QR &amp; stats</small>
+            </span>
+          </button>
+          <button type="button" class="df-mode-card is-active" data-select-mode="customer">
+            <span class="df-mode-icon" aria-hidden="true">🍽</span>
+            <span class="df-mode-copy">
+              <strong>Customer Mode</strong>
+              <small>Scan Table QR, Restaurant Code or Bill ID</small>
+            </span>
+          </button>
+        </div>
+
+        <!-- Customer Mode Panel: Scan Table QR + Manual Restaurant Code + Bill ID -->
+        <div id="dfCustomerModePanel" class="auth-state-box df-customer-mode-box">
+          <button type="button" class="df-btn-gold" data-jump-view="qr">
+            Scan Table QR Code
+          </button>
+          <div class="df-mode-form-row">
+            <input type="text" class="df-auth-input" id="dfCustRestCodeInput" maxlength="64" placeholder="Enter Restaurant Code">
+            <button type="button" class="btn btn-secondary" id="dfCustOpenRestBtn">Open Menu</button>
+          </div>
+          <div class="df-mode-form-row">
+            <input type="text" class="df-auth-input" id="dfCustBillIdInput" maxlength="32" placeholder="Enter Bill ID to rate">
+            <button type="button" class="btn btn-secondary" id="dfCustVerifyBillBtn">Verify &amp; Rate</button>
+          </div>
+          <p class="df-auth-note">Other restaurants stay private — use your table QR, code, or bill.</p>
+        </div>
+
+        <!-- Signed Out: Focused Sign-In for Admin / Owner Mode -->
+        <div id="ownerAuthSignedOut" class="auth-state-box" hidden>
+          <p class="df-auth-subtitle" id="dfModeAuthSubtitle">Sign in with your approved restaurant owner account.</p>
 
           <!-- Real Server-Side CAPTCHA Challenge -->
           <div id="accCaptchaMount" style="margin-bottom:12px;"></div>
@@ -888,11 +935,7 @@
             <span id="dfPrimaryAuthBtnLabel">Sign in with Google</span>
           </button>
 
-          <button type="button" class="df-btn-outline" data-jump-view="qr" style="margin-top:10px;">
-            Scan Table QR Code
-          </button>
-
-          <p class="df-auth-note">Each restaurant account stays private and secure.</p>
+          <p class="df-auth-note" id="dfModeAuthNote">Each restaurant account stays private and secure.</p>
         </div>
 
         <!-- Signed In -->
@@ -1832,6 +1875,12 @@
         <span class="nav-drawer-chevron" aria-hidden="true">›</span>
       </button>
 
+      <div id="drawerModeSwitcher" class="drawer-mode-switcher" role="group" aria-label="Switch mode">
+        <button type="button" class="drawer-mode-pill" data-switch-mode="admin">Admin</button>
+        <button type="button" class="drawer-mode-pill" data-switch-mode="owner">Owner</button>
+        <button type="button" class="drawer-mode-pill" data-switch-mode="customer">Customer</button>
+      </div>
+
       <div class="nav-drawer-scroll">
         <div class="nav-drawer-group" id="rmsOwnerNavGroup" data-owner-only hidden>
           <div class="owner-suite-head">
@@ -1912,7 +1961,7 @@
             <select id="rmsLangSelect" data-no-i18n></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v64</span>
+            <span id="drawerVersionLabel">Web v65</span>
           </div>
         </div>
       </div>
@@ -2786,10 +2835,10 @@
   </footer>
 
   <script type="module" src="/rms-i18n.js"></script>
-  <script type="module" src="/script.js?v=64"></script>
+  <script type="module" src="/script.js?v=65"></script>
   <script type="module" src="/rms-app.js?v=64"></script>
   <script type="module" src="/rms-studio.js?v=63"></script>
   <script type="module" src="/rms-anim.js?v=62"></script>
-  <script type="module" src="/rms-accounts.js?v=64"></script>
+  <script type="module" src="/rms-accounts.js?v=65"></script>
 </body>
 </html>

@@ -1,12 +1,12 @@
 {
-  "webVersion": "64",
+  "webVersion": "65",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Added Simple/Full Owner Mode, 3-Step Quick Setup Checklist, 1-tap Call Waiter & Request Bill with Loud Kitchen Bell, 58mm Thermal Receipt Print, Monthly GST-Ready CA Report, and Admin Hub Platform Health Summary.",
+  "releaseNotes": "Added Three Modes (Admin Mode, Owner Mode, Customer Mode) with 3-mode welcome cards, drawer mode switcher, manual Restaurant Code & Bill ID access, instant Customer Mode preview with 1-tap return, and Primary Admin Team email management (add/edit/remove extra Admin emails).",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-31"
+  "releaseDate": "2027-01-01"
 }

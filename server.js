@@ -33,7 +33,10 @@ const {
   markBillReviewed,
   createTableRequest,
   listTableRequests,
-  resolveTableRequest
+  resolveTableRequest,
+  getAdminTeamInfo,
+  manageAdminTeam,
+  getCallerModeInfo
 } = require("./account-engine");
 
 // Load local .env safely if present (excluded from git & Cloud Run uploads)
@@ -1026,6 +1029,45 @@ async function handleTableRequestResolve(req, res) {
   }
 }
 
+async function handleAccountsMe(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  try {
+    const out = await getCallerModeInfo(caller);
+    sendJson(res, out.ok ? 200 : (out.status || 400), out);
+  } catch (_) {
+    sendJson(res, 500, { error: "Could not load account role." });
+  }
+}
+
+async function handleAdminTeamGet(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  try {
+    const out = await getAdminTeamInfo(caller);
+    sendJson(res, out.ok ? 200 : (out.status || 403), out);
+  } catch (_) {
+    sendJson(res, 500, { error: "Could not load Admin team." });
+  }
+}
+
+async function handleAdminTeamPost(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    const out = await manageAdminTeam(
+      { action: body.action, email: body.email, oldEmail: body.oldEmail },
+      caller,
+      getClientIp(req)
+    );
+    sendJson(res, out.ok ? 200 : (out.status || 400), out);
+  } catch (_) {
+    sendJson(res, 500, { error: "Could not update Admin team." });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
@@ -1152,6 +1194,9 @@ const server = http.createServer((req, res) => {
   if (pathname === "/api/table/request" && reqMethod === "POST") { handleTableRequestCreate(req, res); return; }
   if (pathname === "/api/table/requests" && reqMethod === "GET") { handleTableRequestsList(req, res, parsedUrl); return; }
   if (pathname === "/api/table/requests/resolve" && reqMethod === "POST") { handleTableRequestResolve(req, res); return; }
+  if (pathname === "/api/accounts/me" && reqMethod === "GET") { handleAccountsMe(req, res); return; }
+  if (pathname === "/api/admin/team" && reqMethod === "GET") { handleAdminTeamGet(req, res); return; }
+  if (pathname === "/api/admin/team" && reqMethod === "POST") { handleAdminTeamPost(req, res); return; }
 
   if (pathname.startsWith("/api/")) {
     sendJson(res, 404, { error: "API endpoint not found." });

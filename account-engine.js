@@ -142,12 +142,22 @@ async function verifyFirebaseCaller(idToken) {
     const uid = String(user.localId);
     const email = String(user.email || "");
     const emailVerified = Boolean(user.emailVerified);
-    const isSuperAdmin = uid === PRIMARY_ADMIN_UID && email === PRIMARY_ADMIN_EMAIL && emailVerified;
+    const isPrimaryAdmin = uid === PRIMARY_ADMIN_UID && email.toLowerCase() === PRIMARY_ADMIN_EMAIL && emailVerified;
+    let isDelegatedAdmin = false;
+    if (!isPrimaryAdmin && emailVerified && email) {
+      try {
+        const extra = await getExtraAdminEmails();
+        isDelegatedAdmin = extra.includes(email.toLowerCase());
+      } catch (_) {}
+    }
+    const isSuperAdmin = isPrimaryAdmin || isDelegatedAdmin;
     return {
       uid,
       email,
       emailVerified,
       displayName: String(user.displayName || email.split("@")[0] || "User").slice(0, 60),
+      isPrimaryAdmin,
+      isDelegatedAdmin,
       isSuperAdmin
     };
   } catch (_) {
@@ -697,8 +707,109 @@ module.exports = {
   markBillReviewed,
   createTableRequest,
   listTableRequests,
-  resolveTableRequest
+  resolveTableRequest,
+  getAdminTeamInfo,
+  manageAdminTeam,
+  getCallerModeInfo
 };
+
+// ==================== MULTI-ADMIN EMAIL TEAM (PRIMARY ADMIN ONLY) ====================
+const ADMIN_TEAM_DOC = "adminTeam";
+let cachedExtraAdmins = { emails: [], expiresAt: 0 };
+
+function normalizeEmail(raw) {
+  const e = String(raw || "").trim().toLowerCase();
+  if (!e || e.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return "";
+  return e;
+}
+
+async function getExtraAdminEmails(forceFresh = false) {
+  const now = Date.now();
+  if (!forceFresh && cachedExtraAdmins.expiresAt > now) {
+    return cachedExtraAdmins.emails;
+  }
+  const doc = await fsGet("appSettings", ADMIN_TEAM_DOC).catch(() => null);
+  const rawList = Array.isArray(doc?.adminEmails) ? doc.adminEmails : [];
+  const cleaned = [...new Set(rawList.map(normalizeEmail).filter(e => e && e !== PRIMARY_ADMIN_EMAIL))].slice(0, 10);
+  cachedExtraAdmins = { emails: cleaned, expiresAt: now + 15000 };
+  return cleaned;
+}
+
+async function getAdminTeamInfo(caller) {
+  if (!caller?.isSuperAdmin) {
+    return { ok: false, status: 403, error: "Admin access required." };
+  }
+  const extraEmails = await getExtraAdminEmails(true);
+  return {
+    ok: true,
+    primaryEmail: PRIMARY_ADMIN_EMAIL,
+    extraEmails,
+    canManage: Boolean(caller.isPrimaryAdmin)
+  };
+}
+
+async function manageAdminTeam({ action, email, oldEmail }, caller, ip = "") {
+  if (!caller?.isPrimaryAdmin) {
+    return { ok: false, status: 403, error: "Only the Primary Admin can add, edit, or remove Admin emails." };
+  }
+  const current = await getExtraAdminEmails(true);
+  const act = String(action || "").toLowerCase();
+  let next = [...current];
+  let detail = "";
+
+  if (act === "add") {
+    const clean = normalizeEmail(email);
+    if (!clean) return { ok: false, status: 400, error: "Please enter a valid email address." };
+    if (clean === PRIMARY_ADMIN_EMAIL) return { ok: false, status: 400, error: "Primary Admin is already active." };
+    if (next.includes(clean)) return { ok: false, status: 400, error: "This email is already an Admin." };
+    if (next.length >= 10) return { ok: false, status: 400, error: "Maximum 10 extra Admin emails allowed." };
+    next.push(clean);
+    detail = `Added Admin email: ${clean}`;
+  } else if (act === "remove") {
+    const clean = normalizeEmail(email);
+    if (!clean) return { ok: false, status: 400, error: "Invalid email address." };
+    if (clean === PRIMARY_ADMIN_EMAIL) return { ok: false, status: 400, error: "Primary Admin cannot be removed." };
+    next = next.filter(e => e !== clean);
+    detail = `Removed Admin email: ${clean}`;
+  } else if (act === "edit") {
+    const oldClean = normalizeEmail(oldEmail);
+    const newClean = normalizeEmail(email);
+    if (!oldClean || !newClean) return { ok: false, status: 400, error: "Please enter valid email addresses." };
+    if (oldClean === PRIMARY_ADMIN_EMAIL) return { ok: false, status: 400, error: "Primary Admin email cannot be edited here." };
+    if (newClean === PRIMARY_ADMIN_EMAIL) return { ok: false, status: 400, error: "Primary Admin is already active." };
+    if (!next.includes(oldClean)) return { ok: false, status: 404, error: "Original Admin email not found." };
+    if (oldClean !== newClean && next.includes(newClean)) return { ok: false, status: 400, error: "New email is already in the Admin list." };
+    next = next.map(e => (e === oldClean ? newClean : e));
+    detail = `Edited Admin email: ${oldClean} -> ${newClean}`;
+  } else {
+    return { ok: false, status: 400, error: "Invalid action." };
+  }
+
+  await fsPatch("appSettings", ADMIN_TEAM_DOC, {
+    adminEmails: next,
+    updatedAt: new Date().toISOString(),
+    updatedBy: caller.uid
+  });
+  cachedExtraAdmins = { emails: next, expiresAt: Date.now() + 15000 };
+  await logAuthEvent({ uid: caller.uid, email: caller.email, role: "super_admin", event: "admin_team_updated", details: detail, ip, actorUid: caller.uid });
+  return { ok: true, primaryEmail: PRIMARY_ADMIN_EMAIL, extraEmails: next, canManage: true };
+}
+
+async function getCallerModeInfo(caller) {
+  if (!caller) return { ok: false, status: 401, error: "Sign in required." };
+  const role = await resolveUserRole(caller);
+  return {
+    ok: true,
+    uid: caller.uid,
+    email: caller.email,
+    displayName: caller.displayName,
+    role,
+    isPrimaryAdmin: Boolean(caller.isPrimaryAdmin),
+    isDelegatedAdmin: Boolean(caller.isDelegatedAdmin),
+    isAdmin: Boolean(caller.isSuperAdmin),
+    canManageAdmins: Boolean(caller.isPrimaryAdmin)
+  };
+}
 
 // ==================== TABLE SERVICE REQUESTS (CALL WAITER / REQUEST BILL) ====================
 const tableReqCooldown = new Map(); // key -> timestampMs
