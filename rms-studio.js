@@ -730,7 +730,7 @@ function renderStudio() {
         <div class="field-row">
           <label class="field"><span>Default App Language</span>
             <select id="stLangSel">
-              ${SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}" ${getLang() === l.code ? "selected" : ""}>${l.native} (${l.label})</option>`).join("")}
+              ${SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}" ${getLang() === l.code ? "selected" : ""}>${l.native}</option>`).join("")}
             </select>
           </label>
           <label class="field"><span>Currency</span>
@@ -1253,7 +1253,13 @@ function wireStudioEvents() {
     if (id === "stNavIconOnlyChk") { pushUndo(); applyStudioConfig({ ...studioState.config, navIconOnly: e.target.checked }); return; }
     if (id === "stNavCompactChk") { pushUndo(); applyStudioConfig({ ...studioState.config, navCompact: e.target.checked }); return; }
     if (id === "stFooterAlign") { pushUndo(); applyStudioConfig({ ...studioState.config, footerAlign: e.target.value }); return; }
-    if (id === "stLangSel") { setLang(e.target.value); toast("Language updated!", "success"); return; }
+    if (id === "stLangSel") {
+      setLang(e.target.value).then(() => {
+        const msg = typeof window.__dineflowT === "function" ? window.__dineflowT("Language updated!") : "Language updated!";
+        toast(msg, "success");
+      });
+      return;
+    }
     if (id === "stCurrencySel") { saveLocalePrefs({ currency: e.target.value }); toast("Currency updated!", "success"); return; }
     if (id === "stDateFmtSel") { saveLocalePrefs({ dateFormat: e.target.value }); return; }
     if (id === "stTimeFmtSel") { saveLocalePrefs({ timeFormat: e.target.value }); return; }

@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=58" as="style">
-  <link rel="stylesheet" href="/style.css?v=58">
+  <link rel="preload" href="/style.css?v=60" as="style">
+  <link rel="stylesheet" href="/style.css?v=60">
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=51">
   <link rel="stylesheet" href="/rms-anim.css?v=50">
@@ -118,8 +118,16 @@
         </button>
       </nav>
 
-      <!-- Auth, Theme & Install Controls -->
+      <!-- Auth, Language, Theme & Install Controls -->
       <div class="auth-slot">
+        <button type="button" class="lang-quick-btn" id="headerLangBtn" data-open-lang-picker aria-label="Change language" title="Change language">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M3 12h18"></path>
+            <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"></path>
+          </svg>
+          <span class="lang-quick-label" id="headerLangLabel" data-no-i18n>English</span>
+        </button>
         <button type="button" class="theme-toggle-btn" id="themeToggleBtn" aria-label="Switch light or dark theme" title="Toggle Light / Dark theme">
           <span class="theme-ico-dark" aria-hidden="true">☀</span>
           <span class="theme-ico-light" aria-hidden="true">☾</span>
@@ -771,42 +779,29 @@
     <!-- ======================= VIEW 5: OWNER LOGIN / SIGN UP ======================= -->
     <section id="view-owner-auth" class="view auth-page-view" aria-labelledby="ownerAuthHeading">
       <div class="df-welcome-shell">
+        <div class="df-welcome-lang-row">
+          <button type="button" class="lang-quick-btn is-welcome" id="welcomeLangBtn" data-open-lang-picker aria-label="Change language">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M3 12h18"></path>
+              <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"></path>
+            </svg>
+            <span id="welcomeLangLabel" data-no-i18n>English</span>
+          </button>
+        </div>
         <div class="df-welcome-brand">
           <img src="/assets/dineflow-cloche-192.png" alt="DineFlow" class="df-welcome-logo" width="68" height="68">
-          <h2 id="ownerAuthHeading">Welcome to Dine<span>Flow</span></h2>
+          <h2 id="ownerAuthHeading">Welcome to DineFlow</h2>
           <p class="df-welcome-tagline">Smart Restaurant Management Platform</p>
         </div>
 
-        <!-- Signed Out: Exact Reference-Style Luxury Gold Tabs + Real Backend Auth -->
+        <!-- Signed Out: Simple, Friendly Welcome & Sign-In -->
         <div id="ownerAuthSignedOut" class="auth-state-box">
-          <div class="df-auth-tabs" role="tablist" aria-label="Authentication mode">
-            <button type="button" class="df-auth-tab" data-df-auth-tab="signup">Create account</button>
-            <button type="button" class="df-auth-tab is-active" data-df-auth-tab="signin">Sign in</button>
-          </div>
-
-          <div class="df-auth-role-row" role="group" aria-label="Choose account type">
-            <button type="button" class="df-auth-role-pill is-active" data-df-auth-role="owner">Restaurant Owner</button>
-            <button type="button" class="df-auth-role-pill" data-df-auth-role="customer">Customer</button>
-          </div>
-
-          <p class="df-auth-subtitle" id="dfAuthSubtitle">Welcome back, sign in to manage your restaurant.</p>
-
-          <!-- Owner Pre-Registration Fields (staged cleanly for private setup after Google Sign-In; no plaintext passwords stored) -->
-          <div id="dfOwnerSignupFields" class="df-auth-input-stack" hidden>
-            <input type="text" class="df-auth-input" id="dfPreFullName" maxlength="60" placeholder="Full Name">
-            <input type="text" class="df-auth-input" id="dfPreRestName" maxlength="80" placeholder="Restaurant Name">
-            <input type="tel" class="df-auth-input" id="dfPrePhone" inputmode="tel" maxlength="24" placeholder="Mobile (Private · Admin Only)">
-          </div>
-
-          <!-- Private Admin Portal Notice (hidden by default; zero public Create Admin option, zero credentials exposed) -->
-          <div id="dfAdminPortalNotice" class="acc-privacy-pill" style="display:none;width:100%;box-sizing:border-box;justify-content:center;text-align:center;">
-            🔒 Protected Super Admin Portal — Authorized account verification required.
-          </div>
+          <p class="df-auth-subtitle">Sign in to manage your restaurant, or scan a table QR code to order and rate dishes.</p>
 
           <!-- Real Server-Side CAPTCHA Challenge -->
           <div id="accCaptchaMount" style="margin-bottom:12px;"></div>
 
-          <!-- Primary Gold Action: Owner / Admin Real Google Sign-In -->
           <button type="button" class="df-btn-gold" id="ownerGoogleSignInBtn">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path fill="#0B0D10" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.1-1.5H12z"/>
@@ -814,23 +809,11 @@
             <span id="dfPrimaryAuthBtnLabel">Sign in with Google</span>
           </button>
 
-          <!-- Customer QR Action (shown when Customer role is selected) -->
-          <button type="button" class="df-btn-gold" id="dfCustomerQrBtn" data-jump-view="qr" hidden>
-            Scan Restaurant QR Code
+          <button type="button" class="df-btn-outline" data-jump-view="qr" style="margin-top:10px;">
+            Scan Table QR Code
           </button>
 
-          <div class="df-auth-divider"><span>or</span></div>
-
-          <button type="button" class="df-btn-outline" data-jump-view="qr">
-            Order &amp; Rate via Table QR Code
-          </button>
-
-          <p class="df-auth-note" id="dfAuthNote">Secured by Google Firebase Auth &amp; server-side CAPTCHA. Owner email &amp; phone stay strictly confidential (Admin only).</p>
-
-          <div class="df-auth-footer-links">
-            <button type="button" class="df-auth-gold-link" data-jump-view="qr">Dining at a restaurant? Scan QR →</button>
-            <button type="button" class="df-auth-admin-link" id="dfOpenAdminPortalBtn">🔒 Private Admin Portal</button>
-          </div>
+          <p class="df-auth-note">Each restaurant account stays private and secure.</p>
         </div>
 
         <!-- Signed In -->
@@ -1281,9 +1264,9 @@
     <section id="view-pos" class="view" aria-labelledby="posHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Point of Sale</p>
-          <h2 id="posHeading" class="page-title" data-i18n="pos_title">Smart POS &amp; Billing</h2>
-          <p class="page-subtitle" data-i18n="pos_subtitle">Create Dine-in, Takeaway &amp; Delivery bills with GST, discounts, split methods &amp; instant stock sync.</p>
+          <p class="page-eyebrow">Quick Billing</p>
+          <h2 id="posHeading" class="page-title" data-i18n="pos_title">Billing</h2>
+          <p class="page-subtitle" data-i18n="pos_subtitle">Make bills for dine-in, takeaway, and delivery with tax, discounts, and automatic stock updates.</p>
         </div>
       </div>
 
@@ -1383,12 +1366,12 @@
     <section id="view-inventory" class="view" aria-labelledby="invHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Stock Control</p>
-          <h2 id="invHeading" class="page-title" data-i18n="inv_title">Inventory &amp; Stock Management</h2>
-          <p class="page-subtitle" data-i18n="inv_subtitle">Track raw materials, recipes, low-stock alerts, suppliers, purchases &amp; wastage.</p>
+          <p class="page-eyebrow">Kitchen Stock</p>
+          <h2 id="invHeading" class="page-title" data-i18n="inv_title">Stock &amp; Items</h2>
+          <p class="page-subtitle" data-i18n="inv_subtitle">Keep track of ingredients, recipes, low-stock alerts, suppliers, and wastage.</p>
         </div>
         <div class="page-head-actions">
-          <button type="button" class="btn btn-sm btn-secondary" id="rmsExportInventoryBtn" data-i18n="btn_export_csv">Export Excel (CSV)</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="rmsExportInventoryBtn" data-i18n="btn_export_csv">Download Sheet</button>
         </div>
       </div>
 
@@ -1451,12 +1434,12 @@
     <section id="view-expenses" class="view" aria-labelledby="expHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Accounts</p>
-          <h2 id="expHeading" class="page-title" data-i18n="exp_title">Expense Management &amp; P&amp;L</h2>
-          <p class="page-subtitle" data-i18n="exp_subtitle">Record daily rent, electricity, salaries, purchases &amp; compute estimated profit and loss.</p>
+          <p class="page-eyebrow">Money &amp; Profit</p>
+          <h2 id="expHeading" class="page-title" data-i18n="exp_title">Expenses &amp; Profit</h2>
+          <p class="page-subtitle" data-i18n="exp_subtitle">Record daily rent, electricity, salaries, and purchases to see your estimated profit.</p>
         </div>
         <div class="page-head-actions">
-          <button type="button" class="btn btn-sm btn-secondary" id="rmsExportExpensesBtn" data-i18n="btn_export_csv">Export Excel (CSV)</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="rmsExportExpensesBtn" data-i18n="btn_export_csv">Download Sheet</button>
         </div>
       </div>
 
@@ -1481,13 +1464,13 @@
       </div>
     </section>
 
-    <!-- ======================= VIEW: CUSTOMERS CRM ======================= -->
+    <!-- ======================= VIEW: CUSTOMERS ======================= -->
     <section id="view-customers" class="view" aria-labelledby="custHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Loyalty &amp; Profiles</p>
-          <h2 id="custHeading" class="page-title" data-i18n="cust_title">Customer CRM &amp; Loyalty</h2>
-          <p class="page-subtitle" data-i18n="cust_subtitle">Customer profiles, order history, loyalty points, rewards &amp; privacy-protected contacts.</p>
+          <p class="page-eyebrow">Guests &amp; Rewards</p>
+          <h2 id="custHeading" class="page-title" data-i18n="cust_title">Customers &amp; Rewards</h2>
+          <p class="page-subtitle" data-i18n="cust_subtitle">View guest profiles, past orders, reward points, and private contact details.</p>
         </div>
       </div>
 
@@ -1556,9 +1539,9 @@
     <section id="view-staff" class="view" aria-labelledby="staffHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Team &amp; Permissions</p>
-          <h2 id="staffHeading" class="page-title" data-i18n="staff_title">Staff &amp; Role-Based Access</h2>
-          <p class="page-subtitle" data-i18n="staff_subtitle">Configure Super Admin, Restaurant Admin, Manager, Cashier &amp; Kitchen Staff permissions + activity logs.</p>
+          <p class="page-eyebrow">Team &amp; Access</p>
+          <h2 id="staffHeading" class="page-title" data-i18n="staff_title">Staff &amp; Access</h2>
+          <p class="page-subtitle" data-i18n="staff_subtitle">Set access for managers, cashiers, and kitchen staff and view activity history.</p>
         </div>
       </div>
 
@@ -1592,33 +1575,33 @@
         <section class="panel"><div class="panel-head"><h3>Staff Directory</h3></div><div id="rmsStaffList" class="rms-list"></div></section>
       </div>
 
-      <section class="panel"><div class="panel-head"><h3>Staff Activity Audit Logs</h3></div><div id="rmsActivityLogsList" class="rms-list"></div></section>
+      <section class="panel"><div class="panel-head"><h3>Activity History</h3></div><div id="rmsActivityLogsList" class="rms-list"></div></section>
     </section>
 
-    <!-- ======================= VIEW: ULTIMATE ADMIN DESIGN STUDIO ======================= -->
+    <!-- ======================= VIEW: DESIGN STUDIO ======================= -->
     <section id="view-customize" class="view" aria-labelledby="custUiHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Live Workspace Studio</p>
-          <h2 id="custUiHeading" class="page-title" data-i18n="cust_ui_title">Ultimate Admin Design Studio</h2>
-          <p class="page-subtitle" data-i18n="cust_ui_subtitle">Simple &amp; Advanced modes, 8 one-click Brand Kits, 50 themes, 60 colours, 24 fonts, visual card/button/input tiles, backgrounds &amp; live preview.</p>
+          <p class="page-eyebrow">Appearance</p>
+          <h2 id="custUiHeading" class="page-title" data-i18n="cust_ui_title">Design Studio</h2>
+          <p class="page-subtitle" data-i18n="cust_ui_subtitle">Pick themes, colors, fonts, backgrounds, card styles, and animations with live preview.</p>
         </div>
       </div>
       <div class="acc-sync-banner" data-super-admin-only hidden>
-        <span><strong>Super Admin Global Design:</strong> Publishing updates ALL owner &amp; customer apps automatically in real time.</span>
+        <span><strong>Global Design:</strong> Publishing updates all owner and customer apps automatically.</span>
         <button type="button" class="btn btn-sm btn-primary" id="studioPublishGlobalBtn">Publish to All Apps</button>
       </div>
       <div id="rmsStudioMount"></div>
       <div id="rmsAnimStudioMount"></div>
     </section>
 
-    <!-- ======================= VIEW: SECURITY, BACKUP & NOTIFICATIONS ======================= -->
+    <!-- ======================= VIEW: BACKUP & SAFETY ======================= -->
     <section id="view-backups" class="view" aria-labelledby="secHeading">
       <div class="page-head">
         <div>
-          <p class="page-eyebrow">Data Protection</p>
-          <h2 id="secHeading" class="page-title" data-i18n="sec_title">Backup &amp; Data Security</h2>
-          <p class="page-subtitle" data-i18n="sec_subtitle">Automatic &amp; manual JSON backups, restore, role-based access &amp; activity audit logs.</p>
+          <p class="page-eyebrow">Data Safety</p>
+          <h2 id="secHeading" class="page-title" data-i18n="sec_title">Backup &amp; Safety</h2>
+          <p class="page-subtitle" data-i18n="sec_subtitle">Save and restore backups of your menu, bills, stock, expenses, tables, and guests.</p>
         </div>
       </div>
 
@@ -1776,14 +1759,14 @@
             <span>Stats &amp; Insights</span>
             <span class="nav-badge" id="drawerAlertBadge" hidden>0</span>
           </button>
-          <button type="button" class="nav-drawer-item" data-view="pos"><span data-i18n="nav_pos">POS &amp; Billing</span></button>
+          <button type="button" class="nav-drawer-item" data-view="pos"><span data-i18n="nav_pos">Billing</span></button>
           <button type="button" class="nav-drawer-item" data-view="tables"><span data-i18n="nav_tables">Tables &amp; Bookings</span></button>
-          <button type="button" class="nav-drawer-item" data-view="inventory"><span data-i18n="nav_inventory">Inventory</span></button>
-          <button type="button" class="nav-drawer-item" data-view="expenses"><span data-i18n="nav_expenses">Expenses &amp; P&amp;L</span></button>
-          <button type="button" class="nav-drawer-item" data-view="customers"><span data-i18n="nav_customers">Customers CRM</span></button>
-          <button type="button" class="nav-drawer-item" data-view="staff"><span data-i18n="nav_staff">Staff &amp; Roles</span></button>
+          <button type="button" class="nav-drawer-item" data-view="inventory"><span data-i18n="nav_inventory">Stock &amp; Items</span></button>
+          <button type="button" class="nav-drawer-item" data-view="expenses"><span data-i18n="nav_expenses">Expenses &amp; Profit</span></button>
+          <button type="button" class="nav-drawer-item" data-view="customers"><span data-i18n="nav_customers">Customers</span></button>
+          <button type="button" class="nav-drawer-item" data-view="staff"><span data-i18n="nav_staff">Staff &amp; Access</span></button>
           <button type="button" class="nav-drawer-item" data-view="customize"><span data-i18n="nav_customize">Design Studio</span></button>
-          <button type="button" class="nav-drawer-item" data-view="backups"><span data-i18n="nav_backups">Security &amp; Backup</span></button>
+          <button type="button" class="nav-drawer-item" data-view="backups"><span data-i18n="nav_backups">Backup &amp; Safety</span></button>
         </div>
 
         <div class="nav-drawer-group" data-explore-disabled hidden>
@@ -1813,11 +1796,7 @@
           </button>
           <button type="button" class="nav-drawer-item" data-view="admin-hub" data-super-admin-only hidden>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-            <span>Super Admin Hub</span>
-          </button>
-          <button type="button" class="nav-drawer-item" data-view="customize" data-super-admin-only hidden>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1"></circle><circle cx="17.5" cy="10.5" r="1"></circle><circle cx="8.5" cy="7.5" r="1"></circle><circle cx="6.5" cy="12.5" r="1"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path></svg>
-            <span>Global Design Studio</span>
+            <span>Admin Hub</span>
           </button>
           <button type="button" class="nav-drawer-item" data-view="owner-auth">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
@@ -1836,7 +1815,7 @@
             <select id="rmsLangSelect"></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v59</span>
+            <span id="drawerVersionLabel">Web v60</span>
           </div>
         </div>
       </div>
@@ -2681,6 +2660,22 @@
     <div id="accSwitcherContent" class="acc-switcher-card"></div>
   </div>
 
+  <!-- Language Picker Modal (Native names only, instant full-app switch) -->
+  <div class="modal-backdrop" id="langPickerModal" hidden aria-hidden="true">
+    <div class="modal-sheet modal-sheet-sm lang-picker-sheet" role="dialog" aria-modal="true" aria-labelledby="langPickerTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <h2 id="langPickerTitle" data-i18n="lang_label">App Language</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeLangPickerModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body lang-picker-body">
+        <div id="langPickerGrid" class="lang-picker-grid" role="listbox" aria-label="App Language"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
 
@@ -2691,10 +2686,11 @@
     </div>
   </footer>
 
-  <script type="module" src="/script.js?v=59"></script>
-  <script type="module" src="/rms-app.js?v=59"></script>
-  <script type="module" src="/rms-studio.js?v=58"></script>
-  <script type="module" src="/rms-anim.js?v=50"></script>
-  <script type="module" src="/rms-accounts.js?v=57"></script>
+  <script type="module" src="/rms-i18n.js"></script>
+  <script type="module" src="/script.js?v=60"></script>
+  <script type="module" src="/rms-app.js?v=60"></script>
+  <script type="module" src="/rms-studio.js?v=60"></script>
+  <script type="module" src="/rms-anim.js?v=60"></script>
+  <script type="module" src="/rms-accounts.js?v=60"></script>
 </body>
 </html>

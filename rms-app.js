@@ -841,15 +841,17 @@ function wireEvents() {
     }
   });
 
-  // Language selector
+  // Language selector (pure native names only — zero mixed English labels)
   const langSel = document.getElementById("rmsLangSelect");
   if (langSel) {
-    langSel.innerHTML = SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}">${l.native} (${l.label})</option>`).join("");
+    langSel.innerHTML = SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}">${l.native}</option>`).join("");
     langSel.value = getLang();
-    langSel.addEventListener("change", () => {
-      setLang(langSel.value);
+    langSel.addEventListener("change", async () => {
+      const code = langSel.value;
+      await setLang(code);
       renderAllRmsViews();
-      toast(`Language switched to ${langSel.options[langSel.selectedIndex].text}`, "success");
+      const native = langSel.options[langSel.selectedIndex]?.text || code;
+      toast(`${t("lang_updated", "Language updated!")} · ${native}`, "success");
     });
   }
 

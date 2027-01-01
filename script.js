@@ -844,7 +844,8 @@ import {
     const toast = document.createElement("div");
     toast.className = `toast ${type}`;
     const span = document.createElement("span");
-    span.textContent = message;
+    const tr = typeof window.__dineflowT === "function" ? window.__dineflowT : s => s;
+    span.textContent = tr(message);
     toast.appendChild(span);
 
     const dismiss = () => {
@@ -10463,7 +10464,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "59";
+  const CURRENT_WEB_VERSION = "60";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

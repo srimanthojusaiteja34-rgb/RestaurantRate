@@ -871,117 +871,20 @@ async function enforceGlobalLogoutEpoch() {
   return false;
 }
 
-const PREFILL_OWNER_KEY = "dineflow_owner_prefill_v1";
-const welcomeUi = { tab: "signin", role: "owner", adminPortal: false };
-
 function updateWelcomeAuthUi() {
-  const tabs = document.querySelectorAll("[data-df-auth-tab]");
-  const roles = document.querySelectorAll("[data-df-auth-role]");
-  const sub = document.getElementById("dfAuthSubtitle");
-  const signupBox = document.getElementById("dfOwnerSignupFields");
-  const adminNotice = document.getElementById("dfAdminPortalNotice");
   const googleBtn = document.getElementById("ownerGoogleSignInBtn");
-  const custQrBtn = document.getElementById("dfCustomerQrBtn");
   const primaryLabel = document.getElementById("dfPrimaryAuthBtnLabel");
-  const note = document.getElementById("dfAuthNote");
-  const adminBtn = document.getElementById("dfOpenAdminPortalBtn");
-
-  tabs.forEach(t => t.classList.toggle("is-active", !welcomeUi.adminPortal && t.dataset.dfAuthTab === welcomeUi.tab));
-  roles.forEach(r => r.classList.toggle("is-active", !welcomeUi.adminPortal && r.dataset.dfAuthRole === welcomeUi.role));
-
-  if (adminNotice) adminNotice.style.display = welcomeUi.adminPortal ? "inline-flex" : "none";
-  if (adminBtn) adminBtn.textContent = welcomeUi.adminPortal ? "← Back to Owner / Customer Login" : "🔒 Private Admin Portal";
-
-  if (welcomeUi.adminPortal) {
-    if (sub) sub.textContent = "Sign in with your authorized Super Admin account.";
-    if (signupBox) signupBox.hidden = true;
-    if (googleBtn) googleBtn.hidden = false;
-    if (custQrBtn) custQrBtn.hidden = true;
-    if (primaryLabel) primaryLabel.textContent = "Verify Super Admin Account";
-    if (note) note.textContent = "No public Admin registration. Unauthorized accounts are automatically denied.";
-    return;
-  }
-
-  if (welcomeUi.role === "customer") {
-    if (sub) sub.textContent = "Order food & rate dishes using the QR code provided by your restaurant.";
-    if (signupBox) signupBox.hidden = true;
-    if (googleBtn) googleBtn.hidden = true;
-    if (custQrBtn) custQrBtn.hidden = false;
-    if (note) note.textContent = "Other owners' restaurants are kept private — scan your table or bill QR to start.";
-    return;
-  }
-
-  // Restaurant Owner mode
   if (googleBtn) googleBtn.hidden = false;
-  if (custQrBtn) custQrBtn.hidden = true;
-  if (welcomeUi.tab === "signup") {
-    if (sub) sub.textContent = "Create your private restaurant owner account.";
-    if (signupBox) signupBox.hidden = false;
-    if (primaryLabel) primaryLabel.textContent = "Create Owner Account with Google";
-    if (note) note.textContent = "Your details are staged securely & saved privately after Google verification. Email & phone stay confidential (Admin only).";
-  } else {
-    if (sub) sub.textContent = "Welcome back, sign in to manage your restaurant.";
-    if (signupBox) signupBox.hidden = true;
-    if (primaryLabel) primaryLabel.textContent = "Sign in with Google";
-    if (note) note.textContent = "Secured by Google Firebase Auth & server-side CAPTCHA. Owner email & phone stay strictly confidential (Admin only).";
-  }
-}
-
-function captureOwnerSignupPrefill() {
-  if (welcomeUi.role !== "owner" || welcomeUi.tab !== "signup") return;
-  const fullName = String(document.getElementById("dfPreFullName")?.value || "").trim().slice(0, 60);
-  const restName = String(document.getElementById("dfPreRestName")?.value || "").trim().slice(0, 80);
-  const phone = String(document.getElementById("dfPrePhone")?.value || "").trim().slice(0, 24);
-  if (fullName || restName || phone) {
-    try { localStorage.setItem(PREFILL_OWNER_KEY, JSON.stringify({ fullName, restName, phone })); } catch (_) {}
+  if (primaryLabel && !primaryLabel.textContent.trim()) {
+    primaryLabel.textContent = "Sign in with Google";
   }
 }
 
 async function applyOwnerSignupPrefillAfterLogin() {
-  let staged = null;
-  try { staged = JSON.parse(localStorage.getItem(PREFILL_OWNER_KEY) || "null"); } catch (_) {}
-  if (!staged) return;
-  if (staged.restName) {
-    const reqNameEl = document.getElementById("ownerReqRestName");
-    if (reqNameEl && !reqNameEl.value) reqNameEl.value = staged.restName;
-  }
-  if (staged.fullName) {
-    const reqNoteEl = document.getElementById("ownerReqNote");
-    if (reqNoteEl && !reqNoteEl.value) reqNoteEl.value = `Owner: ${staged.fullName}`;
-  }
-  if (staged.phone && auth.currentUser) {
-    const phoneEl = document.getElementById("accOwnerPhoneInput");
-    if (phoneEl) phoneEl.value = staged.phone;
-    await apiFetch("/api/accounts/contact", { method: "POST", body: JSON.stringify({ phone: staged.phone }) }).catch(() => {});
-  }
-  try { localStorage.removeItem(PREFILL_OWNER_KEY); } catch (_) {}
+  // No-op: welcome prefill tabs were removed per user request.
 }
 
 function wireWelcomeAuthControls() {
-  document.addEventListener("click", e => {
-    const tabBtn = e.target.closest("[data-df-auth-tab]");
-    if (tabBtn) {
-      welcomeUi.adminPortal = false;
-      welcomeUi.tab = tabBtn.dataset.dfAuthTab;
-      updateWelcomeAuthUi();
-      return;
-    }
-    const roleBtn = e.target.closest("[data-df-auth-role]");
-    if (roleBtn) {
-      welcomeUi.adminPortal = false;
-      welcomeUi.role = roleBtn.dataset.dfAuthRole;
-      updateWelcomeAuthUi();
-      return;
-    }
-    if (e.target.id === "dfOpenAdminPortalBtn") {
-      welcomeUi.adminPortal = !welcomeUi.adminPortal;
-      updateWelcomeAuthUi();
-      return;
-    }
-    if (e.target.closest("#ownerGoogleSignInBtn")) {
-      captureOwnerSignupPrefill();
-    }
-  });
   updateWelcomeAuthUi();
 }
 

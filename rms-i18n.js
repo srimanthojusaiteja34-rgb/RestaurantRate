@@ -1,238 +1,771 @@
 // ================================================================
-// DineFlow RMS — Multilingual & Localization Engine
+// DineFlow — Strict Zero-Leak Multilingual & Localization Engine
 // Supports 10 Languages: EN, TE, HI, TA, KN, ML, MR, BN, GU, PA
-// Plus Date, Time, Currency & Number Format preferences
+// When a non-English language is selected, EVERY UI label, button,
+// tab, heading, placeholder, tooltip, modal, toast, and dynamic
+// template is rendered in that language ONLY — zero English leaks.
 // ================================================================
 
 const LANG_STORAGE_KEY = "dineflow_language_v1";
 const LOCALE_PREFS_KEY = "dineflow_locale_prefs_v1";
+const PACK_VERSION = "60";
+const PACK_CACHE_PREFIX = `dineflow_i18n_pack_v${PACK_VERSION}_`;
 
 export const SUPPORTED_LANGUAGES = [
-  { code: "en", label: "English", native: "English" },
-  { code: "te", label: "Telugu", native: "తెలుగు" },
-  { code: "hi", label: "Hindi", native: "हिन्दी" },
-  { code: "ta", label: "Tamil", native: "தமிழ்" },
-  { code: "kn", label: "Kannada", native: "ಕನ್ನಡ" },
-  { code: "ml", label: "Malayalam", native: "മലയാളം" },
-  { code: "mr", label: "Marathi", native: "मराठी" },
-  { code: "bn", label: "Bengali", native: "বাংলা" },
-  { code: "gu", label: "Gujarati", native: "ગુજરાતી" },
-  { code: "pa", label: "Punjabi", native: "ਪੰਜਾਬੀ" }
+  { code: "en", label: "English", native: "English", short: "English", font: "" },
+  { code: "te", label: "Telugu", native: "తెలుగు", short: "తెలుగు", font: "Noto+Sans+Telugu:wght@400;500;600;700" },
+  { code: "hi", label: "Hindi", native: "हिन्दी", short: "हिन्दी", font: "Noto+Sans+Devanagari:wght@400;500;600;700" },
+  { code: "ta", label: "Tamil", native: "தமிழ்", short: "தமிழ்", font: "Noto+Sans+Tamil:wght@400;500;600;700" },
+  { code: "kn", label: "Kannada", native: "ಕನ್ನಡ", short: "ಕನ್ನಡ", font: "Noto+Sans+Kannada:wght@400;500;600;700" },
+  { code: "ml", label: "Malayalam", native: "മലയാളം", short: "മലയാളം", font: "Noto+Sans+Malayalam:wght@400;500;600;700" },
+  { code: "mr", label: "Marathi", native: "मराठी", short: "मराठी", font: "Noto+Sans+Devanagari:wght@400;500;600;700" },
+  { code: "bn", label: "Bengali", native: "বাংলা", short: "বাংলা", font: "Noto+Sans+Bengali:wght@400;500;600;700" },
+  { code: "gu", label: "Gujarati", native: "ગુજરાતી", short: "ગુજરાતી", font: "Noto+Sans+Gujarati:wght@400;500;600;700" },
+  { code: "pa", label: "Punjabi", native: "ਪੰਜਾਬੀ", short: "ਪੰਜਾਬੀ", font: "Noto+Sans+Gurmukhi:wght@400;500;600;700" }
 ];
 
+const LANG_MAP = Object.fromEntries(SUPPORTED_LANGUAGES.map(l => [l.code, l]));
+
+// Canonical English semantic keys (used by data-i18n and t(key)).
+// Non-English values are resolved strictly through the active language pack!
 export const DICT = {
   en: {
-    nav_rate: "Rate", nav_orders: "Orders", nav_menu: "Menu", nav_insights: "Insights",
-    nav_discover: "Discover", nav_map: "Map", nav_favorites: "Favorites", nav_qr: "QR & Setup",
-    nav_pos: "POS & Billing", nav_inventory: "Inventory", nav_expenses: "Expenses",
-    nav_customers: "Customers", nav_tables: "Tables", nav_staff: "Staff & Roles",
-    nav_customize: "Design Studio", nav_backups: "Security & Backup",
-    pos_title: "Smart POS & Billing",
-    pos_subtitle: "Create Dine-in, Takeaway & Delivery bills with GST, discounts, split methods & instant stock sync.",
-    pos_generate_bill: "Generate Bill & Checkout", pos_clear_ticket: "Clear Ticket",
-    pos_billing_history: "Billing History & Refunds", pos_order_type: "Order Type",
-    pos_dine_in: "Dine-in", pos_takeaway: "Takeaway", pos_delivery: "Delivery",
-    pos_subtotal: "Subtotal", pos_discount: "Discount", pos_gst: "GST / Tax", pos_grand_total: "Grand Total",
-    pos_print_invoice: "Print / Save PDF", pos_download_invoice: "Download Invoice", pos_refund_bill: "Refund / Cancel",
-    orders_kds_mode: "Kitchen Display (KDS)", orders_list_mode: "Order Queue",
-    inv_title: "Inventory & Stock Management",
-    inv_subtitle: "Track raw materials, recipes, low-stock alerts, suppliers, purchases & wastage.",
-    inv_add_item: "Add Stock Item", inv_low_stock: "Low Stock Alerts",
-    inv_suppliers: "Suppliers", inv_recipes: "Dish Recipes", inv_movements: "Stock Movements",
-    exp_title: "Expense Management & P&L",
-    exp_subtitle: "Record daily rent, electricity, salaries, purchases & compute estimated profit and loss.",
+    nav_rate: "Home",
+    nav_orders: "Bills",
+    nav_menu: "Menu",
+    nav_insights: "Stats",
+    nav_discover: "Discover",
+    nav_map: "Map",
+    nav_favorites: "Saved",
+    nav_qr: "QR & Tables",
+    nav_pos: "Billing",
+    nav_inventory: "Stock & Items",
+    nav_expenses: "Expenses & Profit",
+    nav_customers: "Customers",
+    nav_tables: "Tables & Bookings",
+    nav_staff: "Staff & Access",
+    nav_customize: "Design Studio",
+    nav_backups: "Backup & Safety",
+    pos_title: "Billing",
+    pos_subtitle: "Make bills for dine-in, takeaway, and delivery with tax, discounts, and automatic stock updates.",
+    pos_generate_bill: "Generate Bill & Checkout",
+    pos_clear_ticket: "Clear Ticket",
+    pos_billing_history: "Billing History & Refunds",
+    pos_order_type: "Order Type",
+    pos_dine_in: "Dine-in",
+    pos_takeaway: "Takeaway",
+    pos_delivery: "Delivery",
+    pos_subtotal: "Subtotal",
+    pos_discount: "Discount",
+    pos_gst: "GST / Tax",
+    pos_grand_total: "Grand Total",
+    pos_print_invoice: "Print / Save PDF",
+    pos_download_invoice: "Download Invoice",
+    pos_refund_bill: "Refund / Cancel",
+    orders_kds_mode: "Kitchen Display (KDS)",
+    orders_list_mode: "Order Queue",
+    inv_title: "Stock & Items",
+    inv_subtitle: "Keep track of ingredients, recipes, low-stock alerts, suppliers, and wastage.",
+    inv_add_item: "Add Stock Item",
+    inv_low_stock: "Low Stock Alerts",
+    inv_suppliers: "Suppliers",
+    inv_recipes: "Dish Recipes (Auto-Deduct on Bill)",
+    inv_movements: "Recent Stock Movements",
+    exp_title: "Expenses & Profit",
+    exp_subtitle: "Record daily rent, electricity, salaries, and purchases to see your estimated profit.",
     exp_add: "Record Expense",
-    cust_title: "Customer CRM & Loyalty",
-    cust_subtitle: "Customer profiles, order history, loyalty points, rewards & privacy-protected contacts.",
+    cust_title: "Customers & Rewards",
+    cust_subtitle: "View guest profiles, past orders, reward points, and private contact details.",
     tbl_title: "Table & Reservation Management",
     tbl_subtitle: "Manage floor tables, live occupancy, table orders & guest reservations.",
-    staff_title: "Staff & Role-Based Access",
-    staff_subtitle: "Configure Super Admin, Restaurant Admin, Manager, Cashier & Kitchen Staff permissions + activity logs.",
-    cust_ui_title: "Ultimate Admin Design Studio",
-    cust_ui_subtitle: "35+ themes, backgrounds, 40+ colors, typography, cards, layouts, widgets, animations & live device preview.",
-    sec_title: "Backup & Data Security",
-    sec_subtitle: "Automatic & manual JSON backups, restore, role-based access & activity audit logs.",
-    lang_label: "App Language", btn_save: "Save", btn_reset: "Reset",
-    btn_export_csv: "Export Excel (CSV)", btn_export_pdf: "Export PDF (Print)",
+    staff_title: "Staff & Access",
+    staff_subtitle: "Set access for managers, cashiers, and kitchen staff and view activity history.",
+    cust_ui_title: "Design Studio",
+    cust_ui_subtitle: "Pick themes, colors, fonts, backgrounds, card styles, and animations with live preview.",
+    sec_title: "Backup & Safety",
+    sec_subtitle: "Save and restore backups of your menu, bills, stock, expenses, tables, and guests.",
+    lang_label: "App Language",
+    btn_save: "Save",
+    btn_reset: "Reset",
+    btn_export_csv: "Download Sheet",
+    btn_export_pdf: "Export PDF (Print)",
     share_app: "Share DineFlow App",
-    status_paid: "PAID", status_unpaid: "UNPAID", status_refunded: "REFUNDED", status_cancelled: "CANCELLED"
-  },
-  te: {
-    nav_rate: "రేటింగ్", nav_orders: "ఆర్డర్లు", nav_menu: "మెనూ", nav_insights: "విశ్లేషణ",
-    nav_discover: "అన్వేషించు", nav_map: "మ్యాప్", nav_favorites: "ఇష్టమైనవి", nav_qr: "QR & సెటప్",
-    nav_pos: "POS & బిల్లింగ్", nav_inventory: "స్టాక్ & ఇన్వెంటరీ", nav_expenses: "ఖర్చులు",
-    nav_customers: "కస్టమర్లు", nav_tables: "టేబుళ్లు", nav_staff: "సిబ్బంది & పాత్రలు",
-    nav_customize: "డిజైన్ స్టూడియో", nav_backups: "భద్రత & బ్యాకప్",
-    pos_title: "స్మార్ట్ POS & బిల్లింగ్",
-    pos_subtitle: "GST, డిస్కౌంట్లు, నగదు/UPI/కార్డ్ & ఆటో స్టాక్ అప్‌డేట్‌తో బిల్లులు రూపొందించండి.",
-    pos_generate_bill: "బిల్లు రూపొందించు", pos_clear_ticket: "టికెట్ క్లియర్",
-    pos_billing_history: "బిల్లింగ్ చరిత్ర & రీఫండ్‌లు", pos_order_type: "ఆర్డర్ రకం",
-    pos_dine_in: "డైన్-ఇన్", pos_takeaway: "టేక్‌అవే", pos_delivery: "డెలివరీ",
-    pos_subtotal: "ఉప మొత్తం", pos_discount: "డిస్కౌంట్", pos_gst: "GST / పన్ను", pos_grand_total: "మొత్తం బిల్లు",
-    pos_print_invoice: "ప్రింట్ / PDF సేవ్", pos_download_invoice: "ఇన్వాయిస్ డౌన్‌లోడ్", pos_refund_bill: "రీఫండ్ / రద్దు",
-    orders_kds_mode: "కిచెన్ డిస్ప్లే (KDS)", orders_list_mode: "ఆర్డర్ క్యూ",
-    inv_title: "ఇన్వెంటరీ & స్టాక్ నిర్వహణ",
-    inv_subtitle: "సరుకులు, తక్కువ స్టాక్ అలర్ట్‌లు, సరఫరాదారులు, కొనుగోళ్లు & వృథా ట్రాక్ చేయండి.",
-    inv_add_item: "స్టాక్ ఐటమ్ జోడించు", inv_low_stock: "తక్కువ స్టాక్ అలర్ట్‌లు",
-    inv_suppliers: "సరఫరాదారులు", inv_recipes: "డిష్ రెసిపీలు", inv_movements: "స్టాక్ కదలికలు",
-    exp_title: "ఖర్చుల నిర్వహణ & లాభనష్టాలు",
-    exp_subtitle: "అద్దె, కరెంట్, జీతాలు, కొనుగోళ్లు నమోదు చేసి నికర లాభం లెక్కించండి.",
-    exp_add: "ఖర్చు నమోదు చేయి",
-    cust_title: "కస్టమర్ CRM & లాయల్టీ",
-    cust_subtitle: "కస్టమర్ ప్రొఫైళ్లు, ఆర్డర్ చరిత్ర, లాయల్టీ పాయింట్లు & రివార్డులు.",
-    tbl_title: "టేబుల్ & రిజర్వేషన్ నిర్వహణ",
-    tbl_subtitle: "టేబుల్ అమరిక, ఖాళీ/ఆక్రమిత స్థితి, ఆర్డర్లు & రిజర్వేషన్లు.",
-    staff_title: "సిబ్బంది & అధికారాల నిర్వహణ",
-    staff_subtitle: "సూపర్ అడ్మిన్, మేనేజర్, క్యాషియర్ & కిచెన్ సిబ్బంది అధికారాలు.",
-    cust_ui_title: "అల్టిమేట్ అడ్మిన్ డిజైన్ స్టూడియో",
-    cust_ui_subtitle: "35+ థీమ్‌లు, బ్యాక్‌గ్రౌండ్‌లు, రంగులు, ఫాంట్లు, లేఅవుట్ & లైవ్ ప్రివ్యూ.",
-    sec_title: "బ్యాకప్ & డేటా భద్రత",
-    sec_subtitle: "ఆటోమేటిక్ & మాన్యువల్ బ్యాకప్‌లు, రీస్టోర్ & యాక్టివిటీ లాగ్‌లు.",
-    lang_label: "యాప్ భాష", btn_save: "సేవ్ చేయి", btn_reset: "రీసెట్",
-    btn_export_csv: "Excel (CSV) ఎగుమతి", btn_export_pdf: "PDF ప్రింట్",
-    share_app: "యాప్ షేర్ చేయండి",
-    status_paid: "చెల్లించబడింది", status_unpaid: "చెల్లించాల్సి ఉంది", status_refunded: "రీఫండ్ అయింది", status_cancelled: "రద్దు చేయబడింది"
-  },
-  hi: {
-    nav_rate: "रेटिंग", nav_orders: "ऑर्डर", nav_menu: "मेनू", nav_insights: "विश्लेषण",
-    nav_discover: "खोजें", nav_map: "मैप", nav_favorites: "पसंदीदा", nav_qr: "QR और सेटअप",
-    nav_pos: "POS और बिलिंग", nav_inventory: "इन्वेंटरी", nav_expenses: "खर्च",
-    nav_customers: "ग्राहक", nav_tables: "टेबल", nav_staff: "स्टाफ और भूमिकाएँ",
-    nav_customize: "डिज़ाइन स्टूडियो", nav_backups: "सुरक्षा और बैकअप",
-    pos_title: "स्मार्ट POS और बिलिंग",
-    pos_subtitle: "GST, छूट, नकद/UPI/कार्ड और ऑटो स्टॉक अपडेट के साथ बिल बनाएँ।",
-    pos_generate_bill: "बिल बनाएँ और भुगतान करें", pos_clear_ticket: "टिकट साफ़ करें",
-    pos_billing_history: "बिलिंग इतिहास और रिफंड", pos_order_type: "ऑर्डर प्रकार",
-    pos_dine_in: "डाइन-इन", pos_takeaway: "टेकअवे", pos_delivery: "डिलीवरी",
-    pos_subtotal: "उप-योग", pos_discount: "छूट", pos_gst: "GST / कर", pos_grand_total: "कुल बिल",
-    pos_print_invoice: "प्रिंट / PDF सेव", pos_download_invoice: "इनवॉइस डाउनलोड", pos_refund_bill: "रिफंड / रद्द करें",
-    orders_kds_mode: "किचन डिस्प्ले (KDS)", orders_list_mode: "ऑर्डर कतार",
-    inv_title: "इन्वेंटरी और स्टॉक प्रबंधन",
-    inv_subtitle: "कच्चा माल, कम-स्टॉक अलर्ट, सप्लायर, खरीद और बर्बादी ट्रैक करें।",
-    inv_add_item: "स्टॉक आइटम जोड़ें", inv_low_stock: "कम स्टॉक अलर्ट",
-    inv_suppliers: "सप्लायर", inv_recipes: "डिश रेसिपी", inv_movements: "स्टॉक मूवमेंट",
-    exp_title: "खर्च प्रबंधन और लाभ-हानि",
-    exp_subtitle: "किराया, बिजली, वेतन, खरीद दर्ज करें और अनुमानित लाभ निकालें।",
-    exp_add: "खर्च दर्ज करें",
-    cust_title: "ग्राहक CRM और लॉयल्टी",
-    cust_subtitle: "ग्राहक प्रोफाइल, ऑर्डर इतिहास, लॉयल्टी पॉइंट्स और रिवॉर्ड्स।",
-    tbl_title: "टेबल और आरक्षण प्रबंधन",
-    tbl_subtitle: "टेबल व्यवस्था, उपलब्धता, टेबल ऑर्डर और बुकिंग प्रबंधित करें।",
-    staff_title: "स्टाफ और रोल-आधारित एक्सेस",
-    staff_subtitle: "सुपर एडमिन, मैनेजर, कैशियर और किचन स्टाफ अनुमतियाँ व लॉग।",
-    cust_ui_title: "अल्टीमेट एडमिन डिज़ाइन स्टूडियो",
-    cust_ui_subtitle: "35+ थीम, बैकग्राउंड, रंग, फ़ॉन्ट, लेआउट, विजेट और लाइव प्रीव्यू।",
-    sec_title: "बैकअप और डेटा सुरक्षा",
-    sec_subtitle: "स्वचालित और मैन्युअल JSON बैकअप, रिस्टोर और गतिविधि लॉग।",
-    lang_label: "ऐप भाषा", btn_save: "सहेजें", btn_reset: "रीसेट",
-    btn_export_csv: "Excel (CSV) निर्यात", btn_export_pdf: "PDF प्रिंट",
-    share_app: "ऐप शेयर करें",
-    status_paid: "भुगतान पूर्ण", status_unpaid: "बकाया", status_refunded: "रिफंड", status_cancelled: "रद्द"
-  },
-  ta: {
-    nav_rate: "மதிப்பீடு", nav_orders: "ஆர்டர்கள்", nav_menu: "மெனு", nav_insights: "பகுப்பாய்வு",
-    nav_discover: "தேடு", nav_map: "வரைபடம்", nav_favorites: "விருப்பம்", nav_qr: "QR & அமைப்பு",
-    nav_pos: "POS & பில்லிங்", nav_inventory: "சரக்கு", nav_expenses: "செலவுகள்",
-    nav_customers: "வாடிக்கையாளர்கள்", nav_tables: "மேசைகள்", nav_staff: "ஊழியர்கள்",
-    nav_customize: "டிசைன் ஸ்டுடியோ", nav_backups: "பாதுகாப்பு & காப்பு",
-    pos_title: "ஸ்மார்ட் POS & பில்லிங்", cust_ui_title: "அட்மின் டிசைன் ஸ்டுடியோ",
-    lang_label: "மொழி", btn_save: "சேமி", btn_reset: "மீட்டமை",
-    btn_export_csv: "Excel (CSV)", btn_export_pdf: "PDF அச்சிடு", share_app: "பயன்பாட்டைப் பகிர்"
-  },
-  kn: {
-    nav_rate: "ರೇಟಿಂಗ್", nav_orders: "ಆರ್ಡರ್‌ಗಳು", nav_menu: "ಮೆನು", nav_insights: "ವಿಶ್ಲೇಷಣೆ",
-    nav_discover: "ಹುಡುಕಿ", nav_map: "ನಕ್ಷೆ", nav_favorites: "ಮೆಚ್ಚಿನವು", nav_qr: "QR & ಸೆಟಪ್",
-    nav_pos: "POS & ಬಿಲ್ಲಿಂಗ್", nav_inventory: "ದಾಸ್ತಾನು", nav_expenses: "ವೆಚ್ಚಗಳು",
-    nav_customers: "ಗ್ರಾಹಕರು", nav_tables: "ಟೇಬಲ್‌ಗಳು", nav_staff: "ಸಿಬ್ಬಂದಿ & ಪಾತ್ರಗಳು",
-    nav_customize: "ಡಿಸೈನ್ ಸ್ಟುಡಿಯೋ", nav_backups: "ಭದ್ರತೆ & ಬ್ಯಾಕಪ್",
-    pos_title: "ಸ್ಮಾರ್ಟ್ POS & ಬಿಲ್ಲಿಂಗ್", cust_ui_title: "ಅಡ್ಮಿನ್ ಡಿಸೈನ್ ಸ್ಟುಡಿಯೋ",
-    lang_label: "ಭಾಷೆ", btn_save: "ಉಳಿಸಿ", btn_reset: "ಮರುಹೊಂದಿಸಿ",
-    btn_export_csv: "Excel (CSV)", btn_export_pdf: "PDF ಪ್ರಿಂಟ್", share_app: "ಆ್ಯಪ್ ಹಂಚಿಕೊಳ್ಳಿ"
-  },
-  ml: {
-    nav_rate: "റേറ്റിംഗ്", nav_orders: "ഓർഡറുകൾ", nav_menu: "മെനു", nav_insights: "അനലിറ്റിക്സ്",
-    nav_discover: "കണ്ടെത്തുക", nav_map: "മാപ്പ്", nav_favorites: "പ്രിയപ്പെട്ടവ", nav_qr: "QR & സെറ്റപ്പ്",
-    nav_pos: "POS & ബില്ലിംഗ്", nav_inventory: "സ്റ്റോക്ക്", nav_expenses: "ചെലവുകൾ",
-    nav_customers: "ഉപഭോക്താക്കൾ", nav_tables: "ടേബിളുകൾ", nav_staff: "സ്റ്റാഫ്",
-    nav_customize: "ഡിസൈൻ സ്റ്റുഡിയോ", nav_backups: "ബാക്കപ്പ് & സുരക്ഷ",
-    pos_title: "സ്മാർട്ട് POS & ബില്ലിംഗ്", cust_ui_title: "അഡ്മിൻ ഡിസൈൻ സ്റ്റുഡിയോ",
-    lang_label: "ഭാഷ", btn_save: "സേവ്", btn_reset: "റീസെറ്റ്",
-    btn_export_csv: "Excel (CSV)", btn_export_pdf: "PDF പ്രിന്റ്", share_app: "ആപ്പ് പങ്കിടുക"
-  },
-  mr: {
-    nav_rate: "रेटिंग", nav_orders: "ऑर्डर", nav_menu: "मेनू", nav_insights: "विश्लेषण",
-    nav_discover: "शोधा", nav_map: "नकाशा", nav_favorites: "आवडते", nav_qr: "QR व सेटअप",
-    nav_pos: "POS व बिलिंग", nav_inventory: "इन्व्हेंटरी", nav_expenses: "खर्च",
-    nav_customers: "ग्राहक", nav_tables: "टेबल", nav_staff: "कर्मचारी",
-    nav_customize: "डिझाइन स्टुडिओ", nav_backups: "सुरक्षा व बॅकअप",
-    pos_title: "स्मार्ट POS व बिलिंग", cust_ui_title: "अ‍ॅडमिन डिझाइन स्टुडिओ",
-    lang_label: "भाषा", btn_save: "जतन करा", btn_reset: "रीसेट",
-    btn_export_csv: "Excel (CSV)", btn_export_pdf: "PDF प्रिंट", share_app: "अ‍ॅप शेअर करा"
-  },
-  bn: {
-    nav_rate: "রেটিং", nav_orders: "অর্ডার", nav_menu: "মেনু", nav_insights: "বিশ্লেষণ",
-    nav_discover: "খুঁজুন", nav_map: "মানচিত্র", nav_favorites: "পছন্দের", nav_qr: "QR ও সেটআপ",
-    nav_pos: "POS ও বিলিং", nav_inventory: "ইনভেন্টরি", nav_expenses: "খরচ",
-    nav_customers: "গ্রাহক", nav_tables: "টেবিল", nav_staff: "স্টাফ",
-    nav_customize: "ডিজাইন স্টুডিও", nav_backups: "নিরাপত্তা ও ব্যাকআপ",
-    pos_title: "স্মার্ট POS ও বিলিং", cust_ui_title: "অ্যাডমিন ডিজাইন স্টুডিও",
-    lang_label: "ভাষা", btn_save: "সংরক্ষণ", btn_reset: "রিসেট",
-    btn_export_csv: "Excel (CSV)", btn_export_pdf: "PDF প্রিন্ট", share_app: "অ্যাপ শেয়ার করুন"
-  },
-  gu: {
-    nav_rate: "રેટિંગ", nav_orders: "ઓર્ડર", nav_menu: "મેનુ", nav_insights: "વિશ્લેષણ",
-    nav_discover: "શોધો", nav_map: "નકશો", nav_favorites: "મનપસંદ", nav_qr: "QR અને સેટઅપ",
-    nav_pos: "POS અને બિલિંગ", nav_inventory: "ઇન્વેન્ટરી", nav_expenses: "ખર્ચ",
-    nav_customers: "ગ્રાહકો", nav_tables: "ટેબલ", nav_staff: "સ્ટાફ",
-    nav_customize: "ડિઝાઇન સ્ટુડિયો", nav_backups: "સુરક્ષા અને બેકઅપ",
-    pos_title: "સ્માર્ટ POS અને બિલિંગ", cust_ui_title: "એડમિન ડિઝાઇન સ્ટુડિયો",
-    lang_label: "ભાષા", btn_save: "સાચવો", btn_reset: "રીસેટ",
-    btn_export_csv: "Excel (CSV)", btn_export_pdf: "PDF પ્રિન્ટ", share_app: "એપ શેર કરો"
-  },
-  pa: {
-    nav_rate: "ਰੇਟਿੰਗ", nav_orders: "ਆਰਡਰ", nav_menu: "ਮੇਨੂ", nav_insights: "ਵਿਸ਼ਲੇਸ਼ਣ",
-    nav_discover: "ਖੋਜੋ", nav_map: "ਨਕਸ਼ਾ", nav_favorites: "ਮਨਪਸੰਦ", nav_qr: "QR ਅਤੇ ਸੈੱਟਅੱਪ",
-    nav_pos: "POS ਅਤੇ ਬਿਲਿੰਗ", nav_inventory: "ਸਟਾਕ", nav_expenses: "ਖਰਚੇ",
-    nav_customers: "ਗਾਹਕ", nav_tables: "ਟੇਬਲ", nav_staff: "ਸਟਾਫ",
-    nav_customize: "ਡਿਜ਼ਾਈਨ ਸਟੂਡੀਓ", nav_backups: "ਸੁਰੱਖਿਆ ਅਤੇ ਬੈਕਅੱਪ",
-    pos_title: "ਸਮਾਰਟ POS ਅਤੇ ਬਿਲਿੰਗ", cust_ui_title: "ਐਡਮਿਨ ਡਿਜ਼ਾਈਨ ਸਟੂਡੀਓ",
-    lang_label: "ਭਾਸ਼ਾ", btn_save: "ਸੇਵ ਕਰੋ", btn_reset: "ਰੀਸੈੱਟ",
-    btn_export_csv: "Excel (CSV)", btn_export_pdf: "PDF ਪ੍ਰਿੰਟ", share_app: "ਐਪ ਸ਼ੇਅਰ ਕਰੋ"
+    status_paid: "PAID",
+    status_unpaid: "UNPAID",
+    status_refunded: "REFUNDED",
+    status_cancelled: "CANCELLED",
+    lang_updated: "Language updated!"
   }
 };
 
-export function getLang() {
+// Runtime pack cache: lang -> { exact: {}, lower: {}, words: {}, keys: {}, patterns: {} }
+const packCache = new Map();
+const packLoading = new Map();
+const origTextMap = new WeakMap(); // Text node -> original English text
+const origAttrMap = new WeakMap(); // Element -> { placeholder, title, aria-label, value }
+const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "SVG", "PATH", "CIRCLE", "RECT", "LINE", "POLYLINE", "POLYGON", "CODE", "PRE"]);
+const TRANSLATABLE_ATTRS = ["placeholder", "title", "aria-label"];
+
+let currentLang = readSavedLang();
+let observer = null;
+let isApplying = false;
+let pendingRoots = new Set();
+let flushScheduled = false;
+let origDocTitle = document.title || "DineFlow";
+
+function readSavedLang() {
   try {
     const saved = localStorage.getItem(LANG_STORAGE_KEY);
-    if (saved && DICT[saved]) return saved;
+    if (saved && LANG_MAP[saved]) return saved;
   } catch (_) {}
   return "en";
 }
 
-export function setLang(code) {
-  const safe = DICT[code] ? code : "en";
+function normalizeStr(s) {
+  return String(s || "")
+    .replace(/\u00a0/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function shouldSkipText(str) {
+  if (!str || str.length < 1) return true;
+  if (!/[A-Za-z]/.test(str)) return true; // numbers, symbols, currency, already non-Latin
+  if (/^https?:\/\//i.test(str)) return true;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str)) return true; // email
+  if (/^[a-z0-9._-]+@[a-z0-9.-]+$/i.test(str)) return true; // UPI ID
+  if (/^#[0-9a-f]{3,8}$/i.test(str)) return true; // hex color
+  if (/^(INV|ORD|BILL|TXN|UTR|POS|REF|DF)-[A-Z0-9-]+$/i.test(str)) return true; // IDs
+  if (/^[A-Z0-9]{8,}$/.test(str)) return true; // opaque codes
+  return false;
+}
+
+function shouldSkipElement(el) {
+  if (!el || el.nodeType !== 1) return true;
+  if (SKIP_TAGS.has(el.tagName)) return true;
+  if (el.hasAttribute("data-no-i18n")) return true;
+  if (el.closest("[data-no-i18n], svg, code, pre")) return true;
+  return false;
+}
+
+function ensureIndicFont(code) {
+  const info = LANG_MAP[code];
+  if (!info || !info.font) return;
+  const linkId = `df-font-${code}`;
+  if (document.getElementById(linkId)) return;
+  const link = document.createElement("link");
+  link.id = linkId;
+  link.rel = "stylesheet";
+  link.href = `https://fonts.googleapis.com/css2?family=${info.font}&display=swap`;
+  document.head.appendChild(link);
+}
+
+function compilePack(raw) {
+  const phrases = (raw && raw.phrases) || {};
+  const keys = (raw && raw.keys) || {};
+  const words = (raw && raw.words) || {};
+  const patterns = (raw && raw.patterns) || {};
+  const lower = Object.create(null);
+  const exact = Object.create(null);
+  for (const [k, v] of Object.entries(phrases)) {
+    const nk = normalizeStr(k);
+    if (nk && typeof v === "string" && v.trim()) {
+      exact[nk] = v;
+      lower[nk.toLowerCase()] = v;
+    }
+  }
+  const wordLower = Object.create(null);
+  for (const [k, v] of Object.entries(words)) {
+    const nk = normalizeStr(k).toLowerCase();
+    if (nk && typeof v === "string" && v.trim()) wordLower[nk] = v;
+  }
+  // Build sorted multi-word + single-word keys for controlled fallback replacement
+  const sortedWords = Object.keys(wordLower).sort((a, b) => b.length - a.length);
+  return { exact, lower, keys, words: wordLower, sortedWords, patterns };
+}
+
+function loadCachedPackFromStorage(code) {
+  try {
+    const raw = localStorage.getItem(PACK_CACHE_PREFIX + code);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && parsed.phrases) {
+      return compilePack(parsed);
+    }
+  } catch (_) {}
+  return null;
+}
+
+function savePackToStorage(code, raw) {
+  try {
+    // Keep storage tidy: remove stale version packs
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("dineflow_i18n_pack_v") && !k.startsWith(PACK_CACHE_PREFIX)) {
+        localStorage.removeItem(k);
+      }
+    }
+    localStorage.setItem(PACK_CACHE_PREFIX + code, JSON.stringify(raw));
+  } catch (_) {}
+}
+
+async function fetchPack(code) {
+  if (code === "en") return null;
+  if (packCache.has(code)) return packCache.get(code);
+  if (packLoading.has(code)) return packLoading.get(code);
+
+  const stored = loadCachedPackFromStorage(code);
+  if (stored) {
+    packCache.set(code, stored);
+  }
+
+  const p = fetch(`/i18n/${encodeURIComponent(code)}.json?v=${PACK_VERSION}`, { cache: "default" })
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(raw => {
+      const compiled = compilePack(raw);
+      packCache.set(code, compiled);
+      savePackToStorage(code, raw);
+      packLoading.delete(code);
+      return compiled;
+    })
+    .catch(() => {
+      packLoading.delete(code);
+      return stored || null;
+    });
+
+  packLoading.set(code, p);
+  return stored || p;
+}
+
+function fillTemplate(tpl, vars) {
+  if (!tpl) return "";
+  return String(tpl).replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
+}
+
+function translateByPatterns(norm, pack) {
+  const pt = pack.patterns || {};
+  let m;
+
+  // Version labels
+  if ((m = norm.match(/^Web v(\d+)$/i))) {
+    return fillTemplate(pt.web_version || "v{v}", { v: m[1] });
+  }
+  if ((m = norm.match(/^App v([\d.]+) · Web v(\d+)$/i))) {
+    return fillTemplate(pt.app_web_version || "v{a} · v{w}", { a: m[1], w: m[2] });
+  }
+  // Table / Bill / Order IDs
+  if ((m = norm.match(/^Table\s+([A-Za-z0-9-]+)$/i))) {
+    return fillTemplate(pt.table_n || "{table} {n}", { table: pack.words.table || "Table", n: m[1] });
+  }
+  if ((m = norm.match(/^Bill\s+#?([A-Za-z0-9-]+)$/i))) {
+    return fillTemplate(pt.bill_n || "{bill} #{n}", { bill: pack.words.bill || "Bill", n: m[1] });
+  }
+  if ((m = norm.match(/^Order\s+#?([A-Za-z0-9-]+)$/i))) {
+    return fillTemplate(pt.order_n || "{order} #{n}", { order: pack.words.order || "Order", n: m[1] });
+  }
+  // Counts & pills
+  if ((m = norm.match(/^(\d+)\s+items?$/i))) {
+    return fillTemplate(pt.n_items || "{n}", { n: m[1] });
+  }
+  if ((m = norm.match(/^(\d+)\s+dish(?:es)?$/i))) {
+    return fillTemplate(pt.n_dishes || "{n}", { n: m[1] });
+  }
+  if ((m = norm.match(/^(\d+)\s+orders?$/i))) {
+    return fillTemplate(pt.n_orders || "{n}", { n: m[1] });
+  }
+  if ((m = norm.match(/^(\d+)\s+reviews?$/i))) {
+    return fillTemplate(pt.n_reviews || "{n}", { n: m[1] });
+  }
+  if ((m = norm.match(/^(\d+)m\s+ago$/i))) {
+    return fillTemplate(pt.mins_ago || "{n}", { n: m[1] });
+  }
+  if ((m = norm.match(/^(\d+)h\s+ago$/i))) {
+    return fillTemplate(pt.hours_ago || "{n}", { n: m[1] });
+  }
+  if ((m = norm.match(/^(\d+)d\s+ago$/i))) {
+    return fillTemplate(pt.days_ago || "{n}", { n: m[1] });
+  }
+  if ((m = norm.match(/^(\d+)\s*\/\s*(\d+)\s+active$/i))) {
+    return fillTemplate(pt.n_of_m_active || "{n} / {m}", { n: m[1], m: m[2] });
+  }
+  // Grand Total (X dishes, Y qty)
+  if ((m = norm.match(/^Grand Total \((\d+)\s+dish(?:es)?,\s*(\d+)\s+qty\)$/i))) {
+    return fillTemplate(pt.grand_total_summary || "{total} ({d}, {q})", {
+      total: pack.words.total || "Total",
+      d: m[1],
+      q: m[2]
+    });
+  }
+  // Subtotal / Discount / GST line
+  if (norm.includes("Subtotal:") && (norm.includes("CGST") || norm.includes("Discount") || !norm.includes("\n"))) {
+    const subLabel = pack.words.subtotal || "Subtotal";
+    const discLabel = pack.words.discount || "Discount";
+    const cgstLabel = pack.words.cgst || "CGST";
+    const sgstLabel = pack.words.sgst || "SGST";
+    return norm
+      .replace(/Subtotal:/g, `${subLabel}:`)
+      .replace(/Discount:/g, `${discLabel}:`)
+      .replace(/CGST\s*\(/g, `${cgstLabel} (`)
+      .replace(/SGST\s*\(/g, `${sgstLabel} (`);
+  }
+  // Dual-QR captions
+  if ((m = norm.match(/^Scan to rate the (\d+) dish(?:es)? on this bill \(([^)]+)\)$/i))) {
+    return fillTemplate(pt.scan_rate_bill_dishes || "{n} ({b})", { n: m[1], b: m[2] });
+  }
+  if ((m = norm.match(/^Scan to rate dishes on Bill (.+)$/i))) {
+    return fillTemplate(pt.scan_rate_bill || "{b}", { b: m[1] });
+  }
+  if ((m = norm.match(/^Scan to pay (₹[\d,.]+)\s*·\s*(.+)$/i))) {
+    return fillTemplate(pt.scan_pay_upi || "{a} · {u}", { a: m[1], u: m[2] });
+  }
+  if ((m = norm.match(/^Scan to pay (₹[\d,.]+)$/i))) {
+    return fillTemplate(pt.scan_pay || "{a}", { a: m[1] });
+  }
+  if ((m = norm.match(/^Paid via ([A-Za-z ]+)\s*·\s*(.+)$/i))) {
+    return fillTemplate(pt.paid_via_detail || "{m} · {u}", { m: translateToken(m[1], pack), u: m[2] });
+  }
+  if ((m = norm.match(/^Paid via ([A-Za-z ]+)$/i))) {
+    return fillTemplate(pt.paid_via || "{m}", { m: translateToken(m[1], pack) });
+  }
+  if ((m = norm.match(/^PAID\s*·\s*(.+)$/i))) {
+    return `${pack.keys.status_paid || pack.words.paid || "PAID"} · ${translateToken(m[1], pack)}`;
+  }
+  if ((m = norm.match(/^✓ PAYMENT DONE \(([^)]+)\)$/i))) {
+    return fillTemplate(pt.payment_done_mode || "✓ {m}", { m: translateToken(m[1], pack) });
+  }
+  if ((m = norm.match(/^Pay (₹[\d,.]+) in UPI App.*$/i))) {
+    return fillTemplate(pt.pay_in_upi_app || "{a}", { a: m[1] });
+  }
+  if ((m = norm.match(/^Language switched to (.+)$/i))) {
+    return fillTemplate(pt.lang_switched || "{l}", { l: m[1] });
+  }
+  if ((m = norm.match(/^Signed in as Super Admin:\s*(.+)$/i))) {
+    return fillTemplate(pt.signed_in_admin || "{e}", { e: m[1] });
+  }
+  return null;
+}
+
+function translateToken(tok, pack) {
+  const n = normalizeStr(tok).toLowerCase();
+  if (pack.lower[n]) return pack.lower[n];
+  if (pack.words[n]) return pack.words[n];
+  return tok;
+}
+
+function translateByWords(norm, pack) {
+  // Only replace known standalone English UI words inside short UI strings
+  // (never mangle emails, URLs, or long sentences without exact matches)
+  if (!pack.sortedWords || !pack.sortedWords.length) return null;
+  if (/@|https?:\/\//.test(norm)) return null;
+  if (norm.length > 90) return null;
+
+  let changed = false;
+  let out = norm;
+
+  // Replace longest words/phrases first with word boundaries
+  for (const w of pack.sortedWords) {
+    if (w.length < 2) continue;
+    const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rx = new RegExp(`\\b${escaped}\\b`, "gi");
+    if (rx.test(out)) {
+      out = out.replace(rx, () => {
+        changed = true;
+        return pack.words[w];
+      });
+    }
+  }
+  return changed ? out : null;
+}
+
+export function translateText(rawText, langOverride = "") {
+  const lang = langOverride || currentLang;
+  if (!rawText || lang === "en") return rawText;
+  const norm = normalizeStr(rawText);
+  if (shouldSkipText(norm)) return rawText;
+
+  const pack = packCache.get(lang);
+  if (!pack) return rawText;
+
+  // Preserve leading/trailing whitespace from DOM text nodes
+  const lead = (rawText.match(/^\s*/) || [""])[0];
+  const trail = (rawText.match(/\s*$/) || [""])[0];
+
+  // 1. Exact phrase match
+  if (pack.exact[norm]) return lead + pack.exact[norm] + trail;
+  const low = norm.toLowerCase();
+  if (pack.lower[low]) return lead + pack.lower[low] + trail;
+
+  // 2. Strip trailing punctuation/arrows/symbols and retry exact match
+  const strippedMatch = norm.match(/^([✦★✓×+−→←·•🔒🌐✨♡♥\s]*)(.*?)([\s→←:*….,!?;]+)?$/u);
+  if (strippedMatch && strippedMatch[2] && strippedMatch[2] !== norm) {
+    const core = normalizeStr(strippedMatch[2]);
+    const hit = pack.exact[core] || pack.lower[core.toLowerCase()];
+    if (hit) {
+      return lead + (strippedMatch[1] || "") + hit + (strippedMatch[3] || "") + trail;
+    }
+  }
+
+  // 3. Dynamic regex pattern templates
+  const patHit = translateByPatterns(norm, pack);
+  if (patHit) return lead + patHit + trail;
+
+  // 4. Multi-part separator strings ("Home · Menu · Rate" or "Owner | Customer")
+  if (/(\s[·|]\s)/.test(norm)) {
+    const parts = norm.split(/(\s[·|]\s)/);
+    let anyChanged = false;
+    const translated = parts.map(p => {
+      if (/^\s[·|]\s$/.test(p)) return p;
+      const sub = translateText(p, lang);
+      if (sub !== p) anyChanged = true;
+      return sub;
+    }).join("");
+    if (anyChanged) return lead + translated + trail;
+  }
+
+  // 5. Standalone UI word fallback for short phrases
+  const wordHit = translateByWords(norm, pack);
+  if (wordHit) return lead + wordHit + trail;
+
+  return rawText;
+}
+
+export function getLang() {
+  return currentLang;
+}
+
+export function t(key, fallback = "") {
+  if (currentLang === "en") {
+    return DICT.en[key] || fallback || key;
+  }
+  const pack = packCache.get(currentLang);
+  if (pack && pack.keys && pack.keys[key]) return pack.keys[key];
+  const enVal = DICT.en[key] || fallback || key;
+  return translateText(enVal, currentLang);
+}
+
+function applyElementAttrs(el, lang) {
+  if (shouldSkipElement(el)) return;
+  let saved = origAttrMap.get(el);
+  if (!saved) {
+    saved = {};
+    for (const attr of TRANSLATABLE_ATTRS) {
+      if (el.hasAttribute(attr)) saved[attr] = el.getAttribute(attr);
+    }
+    if (el.tagName === "INPUT" && (el.type === "button" || el.type === "submit")) {
+      saved.value = el.value;
+    }
+    origAttrMap.set(el, saved);
+  }
+  for (const attr of TRANSLATABLE_ATTRS) {
+    if (Object.prototype.hasOwnProperty.call(saved, attr)) {
+      const orig = saved[attr];
+      const next = lang === "en" ? orig : translateText(orig, lang);
+      if (el.getAttribute(attr) !== next) el.setAttribute(attr, next);
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(saved, "value")) {
+    const next = lang === "en" ? saved.value : translateText(saved.value, lang);
+    if (el.value !== next) el.value = next;
+  }
+}
+
+function applyTextNode(node, lang) {
+  const parent = node.parentElement;
+  if (!parent || shouldSkipElement(parent)) return;
+
+  // Handle data-i18n elements directly at element level (skip duplicating here)
+  if (!origTextMap.has(node)) {
+    const val = node.nodeValue;
+    if (!val || !val.trim()) return;
+    // Only record non-empty text nodes when English or not yet translated
+    origTextMap.set(node, val);
+  }
+  const orig = origTextMap.get(node);
+  if (!orig || !orig.trim()) return;
+
+  let next = orig;
+  if (lang !== "en") {
+    const key = parent.childNodes.length === 1 ? parent.getAttribute("data-i18n") : null;
+    if (key) {
+      const pack = packCache.get(lang);
+      next = (pack && pack.keys && pack.keys[key]) || translateText(orig, lang);
+    } else {
+      next = translateText(orig, lang);
+    }
+  } else {
+    const key = parent.childNodes.length === 1 ? parent.getAttribute("data-i18n") : null;
+    if (key && DICT.en[key]) next = DICT.en[key];
+  }
+
+  if (node.nodeValue !== next) {
+    node.nodeValue = next;
+  }
+}
+
+function walkAndTranslate(root, lang) {
+  if (!root) return;
+  if (root.nodeType === 3) {
+    applyTextNode(root, lang);
+    return;
+  }
+  if (root.nodeType !== 1 && root.nodeType !== 11 && root.nodeType !== 9) return;
+
+  if (root.nodeType === 1) {
+    if (shouldSkipElement(root)) return;
+    applyElementAttrs(root, lang);
+  }
+
+  const walker = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    {
+      acceptNode(n) {
+        if (n.nodeType === 1) {
+          if (shouldSkipElement(n)) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+        return n.nodeValue && n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    }
+  );
+  let cur;
+  while ((cur = walker.nextNode())) {
+    if (cur.nodeType === 1) {
+      applyElementAttrs(cur, lang);
+    } else if (cur.nodeType === 3) {
+      applyTextNode(cur, lang);
+    }
+  }
+}
+
+export function applyI18n(root = document.body) {
+  if (!root || isApplying) return;
+  isApplying = true;
+  try {
+    if (observer) observer.disconnect();
+    // Document title
+    document.title = currentLang === "en" ? origDocTitle : translateText(origDocTitle, currentLang);
+    // Data-i18n semantic elements first + full DOM pass
+    walkAndTranslate(root, currentLang);
+    syncLanguageControls();
+  } finally {
+    if (observer && document.body) {
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      });
+    }
+    isApplying = false;
+  }
+}
+
+function scheduleFlush() {
+  if (flushScheduled) return;
+  flushScheduled = true;
+  const run = () => {
+    flushScheduled = false;
+    const roots = Array.from(pendingRoots);
+    pendingRoots.clear();
+    if (!roots.length || currentLang === "en") return;
+    isApplying = true;
+    try {
+      if (observer) observer.disconnect();
+      for (const r of roots) {
+        if (r && (r.isConnected || r === document.body)) {
+          walkAndTranslate(r, currentLang);
+        }
+      }
+    } finally {
+      if (observer && document.body) {
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          characterData: true
+        });
+      }
+      isApplying = false;
+    }
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(run);
+  } else {
+    setTimeout(run, 16);
+  }
+}
+
+function startObserver() {
+  if (observer || typeof MutationObserver === "undefined" || !document.body) return;
+  observer = new MutationObserver(mutations => {
+    if (isApplying) return;
+    for (const m of mutations) {
+      if (m.type === "childList") {
+        m.addedNodes.forEach(n => {
+          if (n.nodeType === 1 || n.nodeType === 3) {
+            if (currentLang === "en") {
+              // Still snapshot original text for newly added English nodes!
+              if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim() && !origTextMap.has(n)) {
+                origTextMap.set(n, n.nodeValue);
+              }
+            } else {
+              pendingRoots.add(n);
+            }
+          }
+        });
+      } else if (m.type === "characterData" && m.target) {
+        const node = m.target;
+        // Dynamically updated text (e.g. counters, button labels, status pills)
+        origTextMap.set(node, node.nodeValue || "");
+        if (currentLang !== "en") pendingRoots.add(node);
+      }
+    }
+    if (pendingRoots.size) scheduleFlush();
+  });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true
+  });
+}
+
+function syncLanguageControls() {
+  const info = LANG_MAP[currentLang] || LANG_MAP.en;
+  const hLabel = document.getElementById("headerLangLabel");
+  if (hLabel) hLabel.textContent = info.short;
+  const wLabel = document.getElementById("welcomeLangLabel");
+  if (wLabel) wLabel.textContent = info.native;
+
+  // Keep all <select> language controls synced with pure native names only
+  ["rmsLangSelect", "stLangSel"].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    if (sel.options.length !== SUPPORTED_LANGUAGES.length || sel.options[1]?.text !== SUPPORTED_LANGUAGES[1].native) {
+      sel.innerHTML = SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}">${l.native}</option>`).join("");
+    }
+    sel.value = currentLang;
+  });
+
+  // Update active state inside Language Picker grid
+  const grid = document.getElementById("langPickerGrid");
+  if (grid) {
+    grid.querySelectorAll(".lang-picker-option").forEach(btn => {
+      const active = btn.getAttribute("data-lang-code") === currentLang;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+      const chk = btn.querySelector(".lang-picker-check");
+      if (chk) chk.textContent = active ? "✓" : "";
+    });
+  }
+}
+
+export function openLangPicker() {
+  const modal = document.getElementById("langPickerModal");
+  const grid = document.getElementById("langPickerGrid");
+  if (!modal || !grid) return;
+  grid.innerHTML = SUPPORTED_LANGUAGES.map(l => {
+    const active = l.code === currentLang;
+    return `<button type="button" class="lang-picker-option${active ? " is-active" : ""}" role="option" aria-selected="${active ? "true" : "false"}" data-lang-code="${l.code}" data-no-i18n>
+      <span>${l.native}</span>
+      <span class="lang-picker-check" aria-hidden="true">${active ? "✓" : ""}</span>
+    </button>`;
+  }).join("");
+  modal.hidden = false;
+  modal.setAttribute("aria-hidden", "false");
+}
+
+export function closeLangPicker() {
+  const modal = document.getElementById("langPickerModal");
+  if (!modal) return;
+  modal.hidden = true;
+  modal.setAttribute("aria-hidden", "true");
+}
+
+export async function setLang(code) {
+  const safe = LANG_MAP[code] ? code : "en";
+  currentLang = safe;
   try {
     localStorage.setItem(LANG_STORAGE_KEY, safe);
   } catch (_) {}
   document.documentElement.setAttribute("lang", safe);
-  applyI18n();
+  ensureIndicFont(safe);
+  syncLanguageControls();
+
+  if (safe !== "en") {
+    const pack = await fetchPack(safe);
+    if (pack && currentLang === safe) {
+      applyI18n(document.body);
+    }
+  } else {
+    applyI18n(document.body);
+  }
+
+  window.dispatchEvent(new CustomEvent("dineflow:langchange", { detail: { lang: safe } }));
   return safe;
 }
 
-export function t(key, fallback = "") {
-  const lang = getLang();
-  return (DICT[lang] && DICT[lang][key]) || DICT.en[key] || fallback || key;
+function wireLangUi() {
+  document.addEventListener("click", e => {
+    const openBtn = e.target.closest("[data-open-lang-picker]");
+    if (openBtn) {
+      e.preventDefault();
+      openLangPicker();
+      return;
+    }
+    const pickBtn = e.target.closest(".lang-picker-option[data-lang-code]");
+    if (pickBtn) {
+      const code = pickBtn.getAttribute("data-lang-code");
+      closeLangPicker();
+      setLang(code).then(() => {
+        if (typeof window.__dineflowToast === "function") {
+          const native = (LANG_MAP[code] && LANG_MAP[code].native) || code;
+          window.__dineflowToast(`${t("lang_updated", "Language updated!")} · ${native}`, "success");
+        }
+      });
+      return;
+    }
+    if (e.target.closest("#closeLangPickerModal") || e.target.id === "langPickerModal") {
+      closeLangPicker();
+    }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") closeLangPicker();
+  });
 }
 
-export function applyI18n(root = document) {
-  if (!root || !root.querySelectorAll) return;
-  const nodes = root.querySelectorAll("[data-i18n]");
-  nodes.forEach(el => {
-    const key = el.getAttribute("data-i18n");
-    if (!key) return;
-    const translated = t(key, el.textContent);
-    if (translated) el.textContent = translated;
-  });
+// Expose global bridge for non-ES / dynamic modules
+window.__dineflowT = (s, lang) => translateText(s, lang);
+window.__dineflowSetLang = code => setLang(code);
+window.__dineflowGetLang = () => getLang();
+window.__dineflowOpenLangPicker = () => openLangPicker();
+window.__dineflowTranslateDom = root => applyI18n(root || document.body);
+
+// Boot immediately on module load
+function initI18n() {
+  if (document.documentElement) {
+    document.documentElement.setAttribute("lang", currentLang);
+  }
+  ensureIndicFont(currentLang);
+  wireLangUi();
+  syncLanguageControls();
+  startObserver();
+  if (currentLang !== "en") {
+    // Immediately apply cached pack synchronously if available, then refresh
+    const cached = loadCachedPackFromStorage(currentLang);
+    if (cached) {
+      packCache.set(currentLang, cached);
+      applyI18n(document.body);
+    }
+    setLang(currentLang);
+  }
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initI18n, { once: true });
+} else {
+  initI18n();
 }
 
 export function getLocalePrefs() {

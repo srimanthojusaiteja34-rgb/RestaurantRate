@@ -1168,9 +1168,12 @@ const server = http.createServer((req, res) => {
   const isAllowedAsset =
     pathname.startsWith("/assets/") &&
     /^\/assets\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|svg)$/i.test(pathname);
+  const isAllowedI18n =
+    pathname.startsWith("/i18n/") &&
+    /^\/i18n\/(en|te|hi|ta|kn|ml|mr|bn|gu|pa)\.json$/i.test(pathname);
   const isApkDownload = pathname === "/download/DineFlow.apk";
 
-  if (!PUBLIC_FILES.has(pathname) && !isAllowedAsset && !isApkDownload) {
+  if (!PUBLIC_FILES.has(pathname) && !isAllowedAsset && !isAllowedI18n && !isApkDownload) {
     send(res, 404, "text/plain; charset=utf-8", "Not Found", { "Cache-Control": "no-store" });
     return;
   }
@@ -1206,8 +1209,8 @@ const server = http.createServer((req, res) => {
       mime = "application/vnd.android.package-archive";
       extraHeaders["Content-Disposition"] = 'attachment; filename="DineFlow.apk"';
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";
-    } else if (isAllowedAsset) {
-      extraHeaders["Cache-Control"] = "public, max-age=86400";
+    } else if (isAllowedAsset || isAllowedI18n) {
+      extraHeaders["Cache-Control"] = rawUrl.includes("?v=") ? "public, max-age=86400" : "no-cache, must-revalidate";
     } else if (pathname === "/style.css" || pathname === "/rms-ui.css" || pathname === "/rms-studio.css" || pathname === "/rms-studio.js" || pathname === "/rms-studio-themes.js" || pathname === "/rms-anim.css" || pathname === "/rms-anim.js" || pathname === "/rms-accounts.css" || pathname === "/rms-accounts.js" || pathname === "/script.js" || pathname === "/rms-app.js" || pathname === "/rms-data.js" || pathname === "/rms-i18n.js" || pathname === "/firebase.js" || pathname === "/maps-shim.js") {
       extraHeaders["Cache-Control"] = rawUrl.includes("?v=") ? "public, max-age=86400" : "no-cache, must-revalidate";
     } else {
