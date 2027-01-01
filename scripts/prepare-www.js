@@ -33,4 +33,16 @@ fs.writeFileSync(path.join(WWW, "offline.html"), offlineHtml, "utf8");
 // Keep it lightweight and immediately aligned with the live Cloud Run origin.
 fs.writeFileSync(path.join(WWW, "index.html"), offlineHtml, "utf8");
 
+// Bundle all 9 language packs into www/i18n/ for offline APK readiness.
+const i18nSrc = path.join(ROOT, "i18n");
+if (fs.existsSync(i18nSrc)) {
+  const i18nDst = path.join(WWW, "i18n");
+  fs.mkdirSync(i18nDst, { recursive: true });
+  for (const f of fs.readdirSync(i18nSrc)) {
+    if (f.endsWith(".json")) {
+      fs.copyFileSync(path.join(i18nSrc, f), path.join(i18nDst, f));
+    }
+  }
+}
+
 console.log(`Prepared Capacitor www/ directory at ${WWW}`);

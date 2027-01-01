@@ -790,6 +790,8 @@ function renderAllRmsViews() {
   renderStaffView();
   renderCustomizerView();
   renderBackupsView();
+  renderOwnerSetupCard();
+  renderMonthlyGstReport();
 }
 
 // ==================== SUBSCRIPTIONS ====================
@@ -1391,6 +1393,288 @@ function wireEvents() {
   });
 }
 
+// ==================== v64: SIMPLE/FULL MODE, 3-STEP SETUP & MONTHLY GST REPORT ====================
+const SUITE_MODE_KEY = "dineflow_owner_suite_mode_v1";
+const SETUP_DISMISS_KEY = "dineflow_setup_card_dismissed_v1";
+
+function getOwnerSuiteMode() {
+  try {
+    return localStorage.getItem(SUITE_MODE_KEY) === "full" ? "full" : "simple";
+  } catch (_) {
+    return "simple";
+  }
+}
+
+function applyOwnerSuiteMode(mode) {
+  const safe = mode === "full" ? "full" : "simple";
+  try { localStorage.setItem(SUITE_MODE_KEY, safe); } catch (_) {}
+  if (document.body) document.body.setAttribute("data-owner-suite", safe);
+  const btn = document.getElementById("ownerSuiteModeBtn");
+  if (btn) {
+    const isFull = safe === "full";
+    btn.classList.toggle("is-full", isFull);
+    btn.setAttribute("aria-pressed", isFull ? "true" : "false");
+    btn.textContent = isFull ? "Full Suite" : "Simple Mode";
+  }
+}
+
+function renderOwnerSetupCard() {
+  const card = document.getElementById("ownerSetupCard");
+  if (!card) return;
+  if (!state.isOwner || !state.restaurantId) {
+    card.hidden = true;
+    return;
+  }
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(`${SETUP_DISMISS_KEY}_${state.restaurantId}`) === "1"; } catch (_) {}
+  const upi = window.__dineflowGetActiveUpi ? window.__dineflowGetActiveUpi(state.restaurantId) : { upiId: "" };
+  const step1Done = Boolean(state.restaurantName && upi && upi.upiId);
+  const step2Done = (state.dishes || []).length > 0;
+  let step3Done = false;
+  try { step3Done = localStorage.getItem(`dineflow_qr_printed_${state.restaurantId}`) === "1"; } catch (_) {}
+  const doneCount = [step1Done, step2Done, step3Done].filter(Boolean).length;
+  if (dismissed || doneCount === 3) {
+    card.hidden = true;
+    return;
+  }
+  const pct = Math.round((doneCount / 3) * 100);
+  card.hidden = false;
+  card.innerHTML = `
+    <div class="owner-setup-head">
+      <div>
+        <strong style="font-size:15px;">Quick Setup Checklist (${doneCount}/3)</strong>
+        <div class="rms-row-sub">Finish these 3 steps to start taking orders &amp; UPI payments.</div>
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost" id="ownerSetupDismissBtn">Hide</button>
+    </div>
+    <div class="owner-setup-progress"><span style="width:${pct}%;"></span></div>
+    <div class="owner-setup-steps">
+      <button type="button" class="owner-setup-step${step1Done ? " is-done" : ""}" data-jump-view="qr">
+        <span><strong>1. Add Restaurant &amp; UPI ID</strong></span>
+        <span>${step1Done ? "✓" : "→"}</span>
+      </button>
+      <button type="button" class="owner-setup-step${step2Done ? " is-done" : ""}" data-jump-view="menu">
+        <span><strong>2. Add Menu Dishes</strong></span>
+        <span>${step2Done ? "✓" : "→"}</span>
+      </button>
+      <button type="button" class="owner-setup-step${step3Done ? " is-done" : ""}" data-jump-view="qr" id="ownerSetupQrStepBtn">
+        <span><strong>3. Print Table QR Code</strong></span>
+        <span>${step3Done ? "✓" : "→"}</span>
+      </button>
+    </div>
+  `;
+}
+
+function getDefaultMonthKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function parseBillDateMs(item) {
+  if (!item) return 0;
+  if (item.createdAtMs) return Number(item.createdAtMs) || 0;
+  if (item.createdAt && typeof item.createdAt.toMillis === "function") return item.createdAt.toMillis();
+  if (item.createdAt && item.createdAt.seconds) return item.createdAt.seconds * 1000;
+  if (item.expenseDate) {
+    const t = Date.parse(item.expenseDate);
+    if (!Number.isNaN(t)) return t;
+  }
+  const t = Date.parse(item.createdAt || "");
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function computeMonthlyGstReport(monthKey) {
+  const mk = /^\d{4}-\d{2}$/.test(monthKey || "") ? monthKey : getDefaultMonthKey();
+  const [yr, mo] = mk.split("-").map(Number);
+  const startMs = new Date(yr, mo - 1, 1).getTime();
+  const endMs = new Date(yr, mo, 1).getTime();
+
+  let billCount = 0;
+  let grossSales = 0;
+  let cgst = 0;
+  let sgst = 0;
+  const paySplit = { upi: 0, cash: 0, card: 0, other: 0 };
+  const rows = [];
+
+  (state.posBills || []).forEach(b => {
+    const ms = parseBillDateMs(b);
+    if (ms < startMs || ms >= endMs) return;
+    if (b.status === "cancelled" || b.status === "refunded") return;
+    const tot = Number(b.grandTotal) || 0;
+    const bc = Number(b.cgst) || 0;
+    const bs = Number(b.sgst) || 0;
+    const pm = String(b.paymentMethod || "upi").toLowerCase();
+    billCount++;
+    grossSales += tot;
+    cgst += bc;
+    sgst += bs;
+    if (pm.includes("upi") || pm.includes("qr")) paySplit.upi += tot;
+    else if (pm.includes("cash")) paySplit.cash += tot;
+    else if (pm.includes("card")) paySplit.card += tot;
+    else paySplit.other += tot;
+    rows.push({
+      date: new Date(ms).toISOString().slice(0, 10),
+      invoice: b.invoiceNumber || b.id || "",
+      type: b.orderType || "dine_in",
+      payment: pm.toUpperCase(),
+      taxable: Math.round((tot - bc - bs) * 100) / 100,
+      cgst: Math.round(bc * 100) / 100,
+      sgst: Math.round(bs * 100) / 100,
+      total: Math.round(tot * 100) / 100
+    });
+  });
+
+  (state.orders || []).forEach(o => {
+    const ms = parseBillDateMs(o);
+    if (ms < startMs || ms >= endMs) return;
+    if (o.paymentStatus !== "paid") return;
+    const tot = Number(o.total) || 0;
+    if (tot <= 0) return;
+    const pm = String(o.paymentMethod || "upi").toLowerCase();
+    billCount++;
+    grossSales += tot;
+    if (pm.includes("upi") || pm.includes("qr")) paySplit.upi += tot;
+    else if (pm.includes("cash")) paySplit.cash += tot;
+    else if (pm.includes("card")) paySplit.card += tot;
+    else paySplit.other += tot;
+    rows.push({
+      date: new Date(ms).toISOString().slice(0, 10),
+      invoice: `ORD-${String(o.id || "").slice(-6).toUpperCase()}`,
+      type: "table_order",
+      payment: pm.toUpperCase(),
+      taxable: Math.round(tot * 100) / 100,
+      cgst: 0,
+      sgst: 0,
+      total: Math.round(tot * 100) / 100
+    });
+  });
+
+  let totalExpenses = 0;
+  (state.expenses || []).forEach(e => {
+    const ms = parseBillDateMs(e);
+    if (ms < startMs || ms >= endMs) return;
+    totalExpenses += Number(e.amount) || 0;
+  });
+
+  const round2 = v => Math.round((Number(v) || 0) * 100) / 100;
+  const totalGst = round2(cgst + sgst);
+  const taxable = round2(grossSales - totalGst);
+  return {
+    monthKey: mk,
+    billCount,
+    grossSales: round2(grossSales),
+    taxable,
+    cgst: round2(cgst),
+    sgst: round2(sgst),
+    totalGst,
+    totalExpenses: round2(totalExpenses),
+    netProfit: round2(grossSales - totalExpenses),
+    paySplit: {
+      upi: round2(paySplit.upi),
+      cash: round2(paySplit.cash),
+      card: round2(paySplit.card),
+      other: round2(paySplit.other)
+    },
+    rows
+  };
+}
+
+function renderMonthlyGstReport() {
+  const body = document.getElementById("rmsGstReportBody");
+  const inp = document.getElementById("rmsGstMonthInput");
+  if (!body || !inp) return;
+  if (!inp.value) inp.value = getDefaultMonthKey();
+  const r = computeMonthlyGstReport(inp.value);
+  body.innerHTML = `
+    <div class="gst-kpi"><span>Total Bills</span><strong>${r.billCount}</strong></div>
+    <div class="gst-kpi"><span>Gross Sales</span><strong style="color:#38C98A;">₹${r.grossSales}</strong></div>
+    <div class="gst-kpi"><span>Taxable Sales</span><strong>₹${r.taxable}</strong></div>
+    <div class="gst-kpi"><span>CGST + SGST</span><strong>₹${r.totalGst}</strong></div>
+    <div class="gst-kpi"><span>Total Expenses</span><strong style="color:#FF5C5C;">₹${r.totalExpenses}</strong></div>
+    <div class="gst-kpi"><span>Net Profit</span><strong style="color:${r.netProfit >= 0 ? "#38C98A" : "#FF5C5C"};">₹${r.netProfit}</strong></div>
+    <div class="gst-kpi"><span>UPI / Cash / Card</span><strong style="font-size:13.5px;">₹${r.paySplit.upi} / ₹${r.paySplit.cash} / ₹${r.paySplit.card}</strong></div>
+  `;
+}
+
+function csvCell(v) {
+  const s = String(v ?? "");
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function downloadMonthlyGstCsv() {
+  const inp = document.getElementById("rmsGstMonthInput");
+  const r = computeMonthlyGstReport(inp?.value || getDefaultMonthKey());
+  const lines = [
+    ["Restaurant", state.restaurantName, "Month", r.monthKey].map(csvCell).join(","),
+    ["Gross Sales", r.grossSales, "Taxable Sales", r.taxable, "CGST", r.cgst, "SGST", r.sgst, "Total GST", r.totalGst, "Total Expenses", r.totalExpenses, "Net Profit", r.netProfit].map(csvCell).join(","),
+    "",
+    ["Date", "Invoice", "Type", "Payment", "Taxable", "CGST", "SGST", "Total"].join(","),
+    ...r.rows.map(row => [row.date, row.invoice, row.type, row.payment, row.taxable, row.cgst, row.sgst, row.total].map(csvCell).join(","))
+  ];
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `DineFlow-GST-Report-${r.monthKey}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 300);
+  toast("CA GST sheet downloaded!", "success");
+}
+
+function printMonthlyGstReport() {
+  const inp = document.getElementById("rmsGstMonthInput");
+  const r = computeMonthlyGstReport(inp?.value || getDefaultMonthKey());
+  const win = window.open("", "_blank", "width=760,height=700");
+  if (!win) {
+    window.print();
+    return;
+  }
+  const rowsHtml = r.rows.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.invoice)}</td><td>${esc(x.payment)}</td><td align="right">₹${x.taxable}</td><td align="right">₹${x.cgst}</td><td align="right">₹${x.sgst}</td><td align="right"><strong>₹${x.total}</strong></td></tr>`).join("");
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>GST Report ${esc(r.monthKey)}</title>
+  <style>body{font-family:system-ui,sans-serif;padding:24px;color:#111}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #ddd;padding:6px 8px;font-size:12px}.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}.box{border:1px solid #ddd;padding:10px;border-radius:8px}</style>
+  </head><body>
+  <h2>${esc(state.restaurantName)} — Monthly GST &amp; Profit Report (${esc(r.monthKey)})</h2>
+  <div class="sum">
+    <div class="box">Gross Sales<br><strong>₹${r.grossSales}</strong></div>
+    <div class="box">Taxable Sales<br><strong>₹${r.taxable}</strong></div>
+    <div class="box">CGST + SGST<br><strong>₹${r.cgst} + ₹${r.sgst} = ₹${r.totalGst}</strong></div>
+    <div class="box">Total Expenses<br><strong>₹${r.totalExpenses}</strong></div>
+    <div class="box">Net Profit<br><strong>₹${r.netProfit}</strong></div>
+    <div class="box">UPI / Cash / Card<br><strong>₹${r.paySplit.upi} / ₹${r.paySplit.cash} / ₹${r.paySplit.card}</strong></div>
+  </div>
+  <table><thead><tr><th>Date</th><th>Invoice</th><th>Payment</th><th align="right">Taxable</th><th align="right">CGST</th><th align="right">SGST</th><th align="right">Total</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="7">No bills in this month.</td></tr>'}</tbody></table>
+  <script>setTimeout(function(){window.print();},200);<\/script></body></html>`);
+  win.document.close();
+}
+
+function wireV64Controls() {
+  applyOwnerSuiteMode(getOwnerSuiteMode());
+  document.addEventListener("click", e => {
+    if (e.target.id === "ownerSuiteModeBtn") {
+      const next = getOwnerSuiteMode() === "full" ? "simple" : "full";
+      applyOwnerSuiteMode(next);
+      toast(next === "full" ? "Full Suite enabled." : "Simple Mode enabled.", "info");
+      return;
+    }
+    if (e.target.id === "ownerSetupDismissBtn") {
+      try { localStorage.setItem(`${SETUP_DISMISS_KEY}_${state.restaurantId}`, "1"); } catch (_) {}
+      renderOwnerSetupCard();
+      return;
+    }
+    if (e.target.closest("#ownerSetupQrStepBtn") && state.restaurantId) {
+      try { localStorage.setItem(`dineflow_qr_printed_${state.restaurantId}`, "1"); } catch (_) {}
+    }
+    if (e.target.id === "rmsGstCsvBtn") {
+      downloadMonthlyGstCsv();
+      return;
+    }
+    if (e.target.id === "rmsGstPrintBtn") {
+      printMonthlyGstReport();
+    }
+  });
+  document.getElementById("rmsGstMonthInput")?.addEventListener("change", renderMonthlyGstReport);
+}
+
 // ==================== INITIALIZATION & BRIDGE ====================
 export function initRmsApp() {
   try {
@@ -1400,6 +1684,7 @@ export function initRmsApp() {
 
   setLang(getLang());
   wireEvents();
+  wireV64Controls();
 
   window.__dineflowRMS = {
     syncContext(ctx) {

@@ -30,7 +30,10 @@ const {
   saveConfidentialContact,
   setAccountStatus,
   verifyBillForRating,
-  markBillReviewed
+  markBillReviewed,
+  createTableRequest,
+  listTableRequests,
+  resolveTableRequest
 } = require("./account-engine");
 
 // Load local .env safely if present (excluded from git & Cloud Run uploads)
@@ -976,6 +979,53 @@ async function handleBillMarkReviewed(req, res) {
   catch (err) { sendJson(res, 500, { error: err.message }); }
 }
 
+async function handleTableRequestCreate(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`treq:${ip}`, 12, 60000)) {
+    sendJson(res, 429, { error: "Please wait a moment before sending another request." });
+    return;
+  }
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    const out = await createTableRequest({
+      restaurantId: body.restaurantId,
+      table: body.table,
+      type: body.type,
+      note: body.note,
+      ip
+    });
+    sendJson(res, out.ok ? 200 : (out.status || 400), out);
+  } catch (err) {
+    sendJson(res, 500, { error: "Could not send table request." });
+  }
+}
+
+async function handleTableRequestsList(req, res, parsedUrl) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  const rid = parsedUrl.searchParams.get("restaurantId") || "";
+  try {
+    const out = await listTableRequests(rid, caller);
+    sendJson(res, out.ok ? 200 : (out.status || 400), out);
+  } catch (err) {
+    sendJson(res, 500, { error: "Could not load table requests." });
+  }
+}
+
+async function handleTableRequestResolve(req, res) {
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  let body;
+  try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    const out = await resolveTableRequest(body.id, caller);
+    sendJson(res, out.ok ? 200 : (out.status || 400), out);
+  } catch (err) {
+    sendJson(res, 500, { error: "Could not resolve request." });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
@@ -1099,6 +1149,9 @@ const server = http.createServer((req, res) => {
   if (pathname === "/api/admin/sessions/revoke" && reqMethod === "POST") { handleAdminSessionRevoke(req, res); return; }
   if (pathname === "/api/bills/verify" && reqMethod === "POST") { handleBillVerify(req, res); return; }
   if (pathname === "/api/bills/mark-reviewed" && reqMethod === "POST") { handleBillMarkReviewed(req, res); return; }
+  if (pathname === "/api/table/request" && reqMethod === "POST") { handleTableRequestCreate(req, res); return; }
+  if (pathname === "/api/table/requests" && reqMethod === "GET") { handleTableRequestsList(req, res, parsedUrl); return; }
+  if (pathname === "/api/table/requests/resolve" && reqMethod === "POST") { handleTableRequestResolve(req, res); return; }
 
   if (pathname.startsWith("/api/")) {
     sendJson(res, 404, { error: "API endpoint not found." });

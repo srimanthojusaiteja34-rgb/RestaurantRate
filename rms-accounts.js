@@ -460,6 +460,21 @@ function renderAdminHub() {
   let tabHtml = "";
   if (state.adminActiveTab === "overview") {
     tabHtml = `
+      <div class="admin-health-card" id="accAdminHealthCard">
+        <div class="admin-health-top">
+          <div>
+            <strong style="font-size:15px;">Platform Health Summary</strong>
+            <div class="rms-row-sub">${c.restaurants} restaurants · ${c.activeSessions} active devices · ${c.owners} owners · Design v${state.globalDesign.version || 1}.0</div>
+          </div>
+          <span class="acc-status-badge is-active">${c.suspendedAccounts > 0 ? `${c.suspendedAccounts} Suspended` : "All Healthy"}</span>
+        </div>
+        <div class="admin-health-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-admin-tab="restaurants">Restaurants (${c.restaurants})</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-admin-tab="accounts">Accounts (${c.activeAccounts})</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-admin-tab="devices">Active Devices (${c.activeSessions})</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-jump-view="customize">Design Studio</button>
+        </div>
+      </div>
       <div class="acc-privacy-pill">🛡 Strict Privacy Enforced — Super Admin manages Global Design, Registrations &amp; Devices only. Private bills, orders, menus, prices, inventory, expenses &amp; customer records are blocked by database rules.</div>
       <div class="acc-kpi-grid">
         <div class="acc-kpi-card"><span class="acc-kpi-label">Registered Restaurants</span><strong class="acc-kpi-val">${c.restaurants}</strong></div>

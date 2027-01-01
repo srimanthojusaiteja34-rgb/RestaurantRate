@@ -1,11 +1,11 @@
 {
-  "webVersion": "63",
+  "webVersion": "64",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "English is now always preserved as 'English' in every language selector (picker modal, drawer dropdown, and Design Studio) even when another language is active.",
+  "releaseNotes": "Added Simple/Full Owner Mode, 3-Step Quick Setup Checklist, 1-tap Call Waiter & Request Bill with Loud Kitchen Bell, 58mm Thermal Receipt Print, Monthly GST-Ready CA Report, and Admin Hub Platform Health Summary.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-31"

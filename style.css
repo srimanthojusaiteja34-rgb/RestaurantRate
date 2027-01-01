@@ -8128,3 +8128,245 @@ html:not([lang="en"]) .df-auth-role-pill {
   line-height: 1.3;
 }
 
+/* ================================================================
+   v64: Simple/Full Mode, Setup Checklist, Waiter Calls, GST Report, 58mm Print
+   ================================================================ */
+body[data-owner-suite="simple"] [data-rms-advanced] {
+  display: none !important;
+}
+
+.owner-suite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px 4px;
+}
+
+.owner-suite-toggle {
+  border: 1px solid rgba(255, 181, 71, 0.42);
+  background: rgba(255, 181, 71, 0.12);
+  color: var(--accent, #FFB547);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.owner-suite-toggle.is-full {
+  background: rgba(56, 201, 138, 0.15);
+  border-color: rgba(56, 201, 138, 0.45);
+  color: #38C98A;
+}
+
+.owner-setup-card {
+  margin-bottom: 16px;
+  padding: 16px;
+  border-color: rgba(255, 181, 71, 0.35);
+  background: linear-gradient(135deg, rgba(255, 181, 71, 0.08), rgba(20, 23, 28, 0.96));
+}
+
+.owner-setup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.owner-setup-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.owner-setup-progress > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #FFB547, #38C98A);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.owner-setup-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .owner-setup-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+.owner-setup-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.12));
+  background: rgba(11, 13, 16, 0.55);
+  text-align: left;
+  color: var(--text, #F5F5F5);
+  cursor: pointer;
+}
+
+.owner-setup-step.is-done {
+  border-color: rgba(56, 201, 138, 0.45);
+  background: rgba(56, 201, 138, 0.10);
+}
+
+.table-req-banner {
+  margin-bottom: 14px;
+  padding: 14px;
+  border-color: rgba(255, 181, 71, 0.55);
+  background: rgba(255, 181, 71, 0.09);
+}
+
+.table-req-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.table-req-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(11, 13, 16, 0.72);
+  border: 1px solid rgba(255, 181, 71, 0.30);
+}
+
+.gst-report-card {
+  margin-bottom: 16px;
+}
+
+.gst-report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gst-report-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gst-report-controls input[type="month"] {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.gst-report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.gst-kpi {
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gst-kpi span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.gst-kpi strong {
+  font-size: 17px;
+  color: var(--text);
+}
+
+.admin-health-card {
+  margin-bottom: 14px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(196, 162, 101, 0.42);
+  background: linear-gradient(135deg, rgba(196, 162, 101, 0.14), rgba(15, 18, 24, 0.96));
+}
+
+.admin-health-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.admin-health-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* 58mm Bluetooth / USB Thermal Receipt Printing Mode */
+@media print {
+  body.print-58mm {
+    width: 58mm !important;
+    margin: 0 auto !important;
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 10px !important;
+    line-height: 1.3 !important;
+  }
+  body.print-58mm .bill-sheet {
+    max-width: 54mm !important;
+    width: 54mm !important;
+    margin: 0 auto !important;
+    padding: 2mm !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  body.print-58mm .bill-qr-grid {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+    text-align: center !important;
+  }
+  body.print-58mm .bill-qr-box canvas,
+  body.print-58mm .bill-qr-box img {
+    width: 96px !important;
+    height: 96px !important;
+    margin: 0 auto !important;
+  }
+  body.print-58mm .bill-table th,
+  body.print-58mm .bill-table td {
+    padding: 2px 1px !important;
+    font-size: 9.5px !important;
+    color: #000 !important;
+  }
+}
+
+

@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=62" as="style">
-  <link rel="stylesheet" href="/style.css?v=62">
+  <link rel="preload" href="/style.css?v=64" as="style">
+  <link rel="stylesheet" href="/style.css?v=64">
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=51">
   <link rel="stylesheet" href="/rms-anim.css?v=62">
@@ -255,6 +255,8 @@
             <button type="button" class="btn btn-secondary" id="openMyOrdersBtn">My Orders <span class="inline-count-pill" id="myOrdersBadge" hidden>0</span></button>
             <button type="button" class="btn btn-secondary" id="saveActiveRestFavBtn" data-explore-disabled hidden aria-pressed="false" title="Save restaurant to Favorites">♡ Save</button>
             <button type="button" class="btn btn-secondary" id="openPayModalBtn" hidden>Pay Bill (UPI QR)</button>
+            <button type="button" class="btn btn-secondary" id="callWaiterBtn" data-customer-only hidden>Call Waiter</button>
+            <button type="button" class="btn btn-secondary" id="requestBillBtn" data-customer-only hidden>Request Bill</button>
             <button type="button" class="btn btn-secondary" data-jump-view="qr" data-customer-only>Scan Another QR</button>
             <button type="button" class="btn btn-secondary" data-jump-view="insights" data-owner-only hidden>View Owner Insights →</button>
           </div>
@@ -353,6 +355,7 @@
 
     <!-- ======================= VIEW 2: OWNER INSIGHTS ======================= -->
     <section id="view-insights" class="view" aria-labelledby="insightsHeading">
+      <div id="ownerSetupCard" class="owner-setup-card panel" hidden></div>
       <div class="page-head">
         <div>
           <p class="page-eyebrow">Improvement Intelligence · <span id="insightsRestaurantName">DineFlow</span></p>
@@ -539,6 +542,7 @@
 
     <!-- ======================= VIEW 2B: TABLE ORDERS (OWNER) ======================= -->
     <section id="view-orders" class="view" aria-labelledby="ordersHeading">
+      <div id="ownerTableRequestsBanner" class="table-req-banner panel" hidden></div>
       <div class="page-head">
         <div>
           <p class="page-eyebrow">Live Kitchen Feed · <span id="ordersRestaurantName">DineFlow</span></p>
@@ -1518,6 +1522,21 @@
         </div>
       </div>
 
+      <section class="panel gst-report-card" id="rmsGstReportCard">
+        <div class="panel-head gst-report-head">
+          <div>
+            <h3>Monthly GST &amp; Profit Report</h3>
+            <p class="panel-caption" style="margin:2px 0 0;">Ready to share with your accountant (CA).</p>
+          </div>
+          <div class="gst-report-controls">
+            <input type="month" id="rmsGstMonthInput" aria-label="Select month">
+            <button type="button" class="btn btn-sm btn-secondary" id="rmsGstCsvBtn">Download CA Sheet</button>
+            <button type="button" class="btn btn-sm btn-primary" id="rmsGstPrintBtn">Print / Save PDF</button>
+          </div>
+        </div>
+        <div id="rmsGstReportBody" class="gst-report-grid"></div>
+      </section>
+
       <div class="rms-grid-2">
         <form id="rmsExpenseForm" class="panel stack-form">
           <h3 data-i18n="exp_add">Record Expense</h3>
@@ -1815,7 +1834,10 @@
 
       <div class="nav-drawer-scroll">
         <div class="nav-drawer-group" id="rmsOwnerNavGroup" data-owner-only hidden>
-          <span class="nav-drawer-label">Owner Suite</span>
+          <div class="owner-suite-head">
+            <span class="nav-drawer-label" style="padding:0;">Owner Suite</span>
+            <button type="button" class="owner-suite-toggle" id="ownerSuiteModeBtn" aria-pressed="false">Simple Mode</button>
+          </div>
           <button type="button" class="nav-drawer-item" data-view="rate">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
             <span>Home · Menu &amp; Rate</span>
@@ -1836,10 +1858,10 @@
           </button>
           <button type="button" class="nav-drawer-item" data-view="pos"><span data-i18n="nav_pos">Billing</span></button>
           <button type="button" class="nav-drawer-item" data-view="tables"><span data-i18n="nav_tables">Tables &amp; Bookings</span></button>
-          <button type="button" class="nav-drawer-item" data-view="inventory"><span data-i18n="nav_inventory">Stock &amp; Items</span></button>
-          <button type="button" class="nav-drawer-item" data-view="expenses"><span data-i18n="nav_expenses">Expenses &amp; Profit</span></button>
-          <button type="button" class="nav-drawer-item" data-view="customers"><span data-i18n="nav_customers">Customers</span></button>
-          <button type="button" class="nav-drawer-item" data-view="staff"><span data-i18n="nav_staff">Staff &amp; Access</span></button>
+          <button type="button" class="nav-drawer-item" data-view="inventory" data-rms-advanced><span data-i18n="nav_inventory">Stock &amp; Items</span></button>
+          <button type="button" class="nav-drawer-item" data-view="expenses" data-rms-advanced><span data-i18n="nav_expenses">Expenses &amp; Profit</span></button>
+          <button type="button" class="nav-drawer-item" data-view="customers" data-rms-advanced><span data-i18n="nav_customers">Customers</span></button>
+          <button type="button" class="nav-drawer-item" data-view="staff" data-rms-advanced><span data-i18n="nav_staff">Staff &amp; Access</span></button>
           <button type="button" class="nav-drawer-item" data-view="customize"><span data-i18n="nav_customize">Design Studio</span></button>
           <button type="button" class="nav-drawer-item" data-view="backups"><span data-i18n="nav_backups">Backup &amp; Safety</span></button>
         </div>
@@ -1890,7 +1912,7 @@
             <select id="rmsLangSelect" data-no-i18n></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v63</span>
+            <span id="drawerVersionLabel">Web v64</span>
           </div>
         </div>
       </div>
@@ -2449,6 +2471,7 @@
 
         <div class="btn-row bill-actions bill-no-print">
           <button type="button" class="btn btn-primary" id="printBillBtn">Print / Save PDF</button>
+          <button type="button" class="btn btn-secondary" id="printBill58Btn">58mm Receipt</button>
           <button type="button" class="btn btn-secondary" id="shareBillBtn">Share Bill</button>
         </div>
       </div>
@@ -2678,6 +2701,7 @@
           <div class="notif-toggle-row">
             <button type="button" class="notif-chip-toggle is-on" id="notifSoundToggle" aria-pressed="true">Sound: On</button>
             <button type="button" class="notif-chip-toggle is-on" id="notifVibrateToggle" aria-pressed="true">Vibrate: On</button>
+            <button type="button" class="notif-chip-toggle" id="notifLoudToggle" aria-pressed="false">Loud Bell: Off</button>
             <button type="button" class="btn btn-sm btn-secondary" id="testNotifBtn">Send Test Alert</button>
           </div>
           <p class="notif-note">Get instant alerts with sound, vibration, and Android status-bar notifications for new dish ratings/reviews, table food orders, and owner access requests while DineFlow is open or in the background. Alerts when the app is completely force-closed require Firebase Cloud Messaging on a billed plan.</p>
@@ -2762,10 +2786,10 @@
   </footer>
 
   <script type="module" src="/rms-i18n.js"></script>
-  <script type="module" src="/script.js?v=63"></script>
-  <script type="module" src="/rms-app.js?v=63"></script>
+  <script type="module" src="/script.js?v=64"></script>
+  <script type="module" src="/rms-app.js?v=64"></script>
   <script type="module" src="/rms-studio.js?v=63"></script>
   <script type="module" src="/rms-anim.js?v=62"></script>
-  <script type="module" src="/rms-accounts.js?v=60"></script>
+  <script type="module" src="/rms-accounts.js?v=64"></script>
 </body>
 </html>

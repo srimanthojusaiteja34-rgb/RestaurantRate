@@ -694,5 +694,96 @@ module.exports = {
   saveConfidentialContact,
   setAccountStatus,
   verifyBillForRating,
-  markBillReviewed
+  markBillReviewed,
+  createTableRequest,
+  listTableRequests,
+  resolveTableRequest
 };
+
+// ==================== TABLE SERVICE REQUESTS (CALL WAITER / REQUEST BILL) ====================
+const tableReqCooldown = new Map(); // key -> timestampMs
+
+function cleanRestSlug(v) {
+  return String(v || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+}
+
+async function createTableRequest({ restaurantId, table = "", type = "waiter", note = "", ip = "" }) {
+  const rid = cleanRestSlug(restaurantId);
+  if (!rid) return { ok: false, status: 400, error: "Restaurant ID is required." };
+  const reqType = type === "bill" ? "bill" : "waiter";
+  const cleanTable = String(table || "Walk-in").trim().slice(0, 24) || "Walk-in";
+  const cleanNote = String(note || "").trim().slice(0, 120);
+
+  const cdKey = `${rid}|${cleanTable.toLowerCase()}|${reqType}`;
+  const now = Date.now();
+  const prev = tableReqCooldown.get(cdKey) || 0;
+  if (now - prev < 30000) {
+    return { ok: false, status: 429, error: "Request already sent. Staff is on the way!" };
+  }
+
+  const rest = await fsGet("restaurants", rid);
+  if (!rest) return { ok: false, status: 404, error: "Restaurant not found." };
+
+  const id = `tr_${now}_${crypto.randomBytes(3).toString("hex")}`;
+  await fsPatch("tableRequests", id, {
+    id,
+    restaurantId: rid,
+    table: cleanTable,
+    type: reqType,
+    note: cleanNote,
+    status: "pending",
+    createdAt: new Date(now).toISOString(),
+    createdAtMs: now,
+    ipHash: crypto.createHash("sha256").update(String(ip || "")).digest("hex").slice(0, 12)
+  });
+
+  if (tableReqCooldown.size > 500) {
+    for (const [k, ts] of tableReqCooldown.entries()) {
+      if (now - ts > 60000) tableReqCooldown.delete(k);
+    }
+  }
+  tableReqCooldown.set(cdKey, now);
+  return { ok: true, id, restaurantId: rid, table: cleanTable, type: reqType, createdAtMs: now };
+}
+
+async function listTableRequests(restaurantId, caller) {
+  const rid = cleanRestSlug(restaurantId);
+  if (!rid || !caller?.uid) return { ok: false, status: 400, error: "Invalid request." };
+  const rest = await fsGet("restaurants", rid);
+  if (!rest) return { ok: false, status: 404, error: "Restaurant not found." };
+  if (rest.ownerUid !== caller.uid) {
+    return { ok: false, status: 403, error: "Only this restaurant owner can view table requests." };
+  }
+  const all = await fsList("tableRequests", 150);
+  const items = all
+    .filter(d => d && d.restaurantId === rid && d.status === "pending")
+    .sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0))
+    .slice(0, 40)
+    .map(d => ({
+      id: d.id,
+      restaurantId: d.restaurantId,
+      table: d.table || "Walk-in",
+      type: d.type === "bill" ? "bill" : "waiter",
+      note: d.note || "",
+      createdAtMs: Number(d.createdAtMs) || 0
+    }));
+  return { ok: true, requests: items };
+}
+
+async function resolveTableRequest(requestId, caller) {
+  const id = String(requestId || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+  if (!id || !caller?.uid) return { ok: false, status: 400, error: "Invalid request ID." };
+  const doc = await fsGet("tableRequests", id);
+  if (!doc) return { ok: false, status: 404, error: "Request not found." };
+  const rest = await fsGet("restaurants", doc.restaurantId);
+  if (!rest || rest.ownerUid !== caller.uid) {
+    return { ok: false, status: 403, error: "Only this restaurant owner can resolve table requests." };
+  }
+  await fsPatch("tableRequests", id, {
+    status: "resolved",
+    resolvedAt: new Date().toISOString(),
+    resolvedBy: caller.uid
+  });
+  return { ok: true, id };
+}
+

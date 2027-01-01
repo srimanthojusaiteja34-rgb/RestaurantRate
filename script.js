@@ -3211,11 +3211,12 @@ import {
         const parsed = JSON.parse(raw);
         notifPrefs = {
           sound: parsed.sound !== false,
-          vibrate: parsed.vibrate !== false
+          vibrate: parsed.vibrate !== false,
+          loud: Boolean(parsed.loud)
         };
       }
     } catch (_) {
-      notifPrefs = { sound: true, vibrate: true };
+      notifPrefs = { sound: true, vibrate: true, loud: false };
     }
   }
 
@@ -3336,28 +3337,32 @@ import {
     badge.textContent = unread > 99 ? "99+" : String(unread);
   }
 
-  function playNotifChime() {
-    if (!notifPrefs.sound) return;
+  function playNotifChime(forceLoud = false) {
+    if (!notifPrefs.sound && !forceLoud) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       const now = ctx.currentTime;
-      const notes = [659.25, 880]; // Pleasant E5 -> A5 chime
+      const isLoud = Boolean(forceLoud || notifPrefs.loud);
+      const notes = isLoud ? [783.99, 987.77, 1174.66, 783.99, 987.77, 1174.66] : [659.25, 880];
+      const peak = isLoud ? 0.28 : 0.16;
+      const gap = isLoud ? 0.16 : 0.14;
       notes.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now + i * 0.14);
-        gain.gain.setValueAtTime(0.0001, now + i * 0.14);
-        gain.gain.exponentialRampToValueAtTime(0.16, now + i * 0.14 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 0.28);
+        osc.type = isLoud ? "triangle" : "sine";
+        const t = now + i * gap + (isLoud && i >= 3 ? 0.12 : 0);
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(peak, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.30);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now + i * 0.14);
-        osc.stop(now + i * 0.14 + 0.3);
+        osc.start(t);
+        osc.stop(t + 0.32);
       });
-      setTimeout(() => { ctx.close().catch(() => {}); }, 700);
+      setTimeout(() => { ctx.close().catch(() => {}); }, isLoud ? 1550 : 700);
     } catch (_) {
       // Autoplay policies may block audio before first gesture
     }
@@ -3457,6 +3462,12 @@ import {
       vibrateBtn.classList.toggle("is-on", notifPrefs.vibrate);
       vibrateBtn.setAttribute("aria-pressed", String(notifPrefs.vibrate));
       vibrateBtn.textContent = notifPrefs.vibrate ? "Vibrate: On" : "Vibrate: Off";
+    }
+    const loudBtn = document.getElementById("notifLoudToggle");
+    if (loudBtn) {
+      loudBtn.classList.toggle("is-on", Boolean(notifPrefs.loud));
+      loudBtn.setAttribute("aria-pressed", String(Boolean(notifPrefs.loud)));
+      loudBtn.textContent = notifPrefs.loud ? "Loud Bell: On" : "Loud Bell: Off";
     }
   }
 
@@ -4618,11 +4629,14 @@ import {
     popModalHistoryIfTop("billModal", opts);
   }
 
-  function printCurrentBill() {
+  function printCurrentBill(use58mm = false) {
     if (!activeBillOrder && !activePosBill) return;
     document.body.classList.add("printing-bill");
+    if (use58mm === true) document.body.classList.add("print-58mm");
     window.print();
-    setTimeout(() => document.body.classList.remove("printing-bill"), 400);
+    setTimeout(() => {
+      document.body.classList.remove("printing-bill", "print-58mm");
+    }, 500);
   }
 
   async function shareCurrentBill() {
@@ -6192,7 +6206,8 @@ import {
     document.getElementById("billModal").addEventListener("click", e => {
       if (e.target.id === "billModal") closeBillModal();
     });
-    document.getElementById("printBillBtn").addEventListener("click", printCurrentBill);
+    document.getElementById("printBillBtn").addEventListener("click", () => printCurrentBill(false));
+    document.getElementById("printBill58Btn")?.addEventListener("click", () => printCurrentBill(true));
     document.getElementById("shareBillBtn").addEventListener("click", shareCurrentBill);
     const handleBillPaymentAction = async (btn, status, method = null) => {
       if (!activeBillOrder) return;
@@ -6361,6 +6376,13 @@ import {
       saveNotifPrefs();
       renderNotifSettings();
       if (notifPrefs.vibrate) vibratePhone();
+    });
+    document.getElementById("notifLoudToggle")?.addEventListener("click", () => {
+      notifPrefs.loud = !notifPrefs.loud;
+      if (notifPrefs.loud) notifPrefs.sound = true;
+      saveNotifPrefs();
+      renderNotifSettings();
+      if (notifPrefs.loud) playNotifChime(true);
     });
     document.getElementById("testNotifBtn").addEventListener("click", () => {
       pushNotification({
@@ -10482,7 +10504,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "63";
+  const CURRENT_WEB_VERSION = "64";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
@@ -10940,6 +10962,130 @@ import {
     }
   };
 
+  function initTableServiceFlow() {
+    const seenTableReqIds = new Set();
+
+    const syncCustomerButtons = () => {
+      const hasRest = Boolean(state.activeRestaurantId);
+      const isCust = document.body?.getAttribute("data-app-mode") === "qr-customer";
+      const waiterBtn = document.getElementById("callWaiterBtn");
+      const billBtn = document.getElementById("requestBillBtn");
+      if (waiterBtn) waiterBtn.hidden = !(hasRest && isCust);
+      if (billBtn) billBtn.hidden = !(hasRest && isCust);
+    };
+
+    const sendServiceRequest = async (type, btn) => {
+      if (!state.activeRestaurantId) return;
+      const params = new URLSearchParams(window.location.search);
+      const table = (params.get("table") || localStorage.getItem("dineflow_last_table") || "Walk-in").trim().slice(0, 24);
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch("/api/table/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ restaurantId: state.activeRestaurantId, table, type })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          showToast(type === "bill" ? "Bill requested! Staff will bring your bill shortly." : "Waiter called! Someone is coming to your table.", "success");
+        } else {
+          showToast(data.error || "Please wait a moment before trying again.", "info");
+        }
+      } catch (_) {
+        showToast("Could not send request right now.", "error");
+      } finally {
+        if (btn) setTimeout(() => { btn.disabled = false; }, 4000);
+      }
+    };
+
+    document.getElementById("callWaiterBtn")?.addEventListener("click", e => sendServiceRequest("waiter", e.currentTarget));
+    document.getElementById("requestBillBtn")?.addEventListener("click", e => sendServiceRequest("bill", e.currentTarget));
+
+    const renderOwnerRequestsBanner = requests => {
+      const box = document.getElementById("ownerTableRequestsBanner");
+      if (!box) return;
+      if (!requests.length) {
+        box.hidden = true;
+        box.innerHTML = "";
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = `
+        <strong style="color:#FFB547;">Live Table Requests (${requests.length})</strong>
+        <div class="table-req-list">
+          ${requests.map(r => `
+            <div class="table-req-row">
+              <div>
+                <strong>${escapeHtml(r.type === "bill" ? "Bill Requested" : "Waiter Called")} · ${escapeHtml(r.table)}</strong>
+                <div class="rms-row-sub">${r.createdAtMs ? `${Math.max(0, Math.floor((Date.now() - r.createdAtMs) / 60000))}m ago` : ""}</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" data-resolve-treq="${escapeHtml(r.id)}">Done</button>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    };
+
+    let polling = false;
+    const pollOwnerRequests = async () => {
+      if (polling || document.hidden || !state.activeRestaurantId || !isCurrentUserOwner(state.activeRestaurantId)) return;
+      polling = true;
+      try {
+        const token = await getCurrentUserIdToken();
+        if (!token) return;
+        const res = await fetch(`/api/table/requests?restaurantId=${encodeURIComponent(state.activeRestaurantId)}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data.requests) ? data.requests : [];
+        let hasNew = false;
+        list.forEach(r => {
+          if (r.id && !seenTableReqIds.has(r.id)) {
+            seenTableReqIds.add(r.id);
+            hasNew = true;
+          }
+        });
+        renderOwnerRequestsBanner(list);
+        if (hasNew && seenTableReqIds.size >= list.length) {
+          const newest = list[0];
+          playNotifChime();
+          vibratePhone();
+          showToast(newest.type === "bill" ? `Bill requested at Table ${newest.table}` : `Waiter called at Table ${newest.table}`, "info");
+        }
+      } catch (_) {}
+      finally { polling = false; }
+    };
+
+    document.addEventListener("click", async e => {
+      const btn = e.target.closest("[data-resolve-treq]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-resolve-treq");
+      btn.disabled = true;
+      try {
+        const token = await getCurrentUserIdToken();
+        if (!token) return;
+        const res = await fetch("/api/table/requests/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ id })
+        });
+        if (res.ok) {
+          showToast("Table request marked done.", "success");
+          pollOwnerRequests();
+        }
+      } catch (_) {}
+      finally { btn.disabled = false; }
+    });
+
+    setInterval(() => {
+      syncCustomerButtons();
+      pollOwnerRequests();
+    }, 12000);
+    setTimeout(() => { syncCustomerButtons(); pollOwnerRequests(); }, 1800);
+  }
+
   initZoomLock();
   init();
+  initTableServiceFlow();
 })();
