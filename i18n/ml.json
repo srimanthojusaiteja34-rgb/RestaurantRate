@@ -1693,6 +1693,26 @@
     "Your Name *": "നിങ്ങളുടെ പേര് *",
     "Note (Optional)": "കുറിപ്പ് (ഐച്ഛികം)",
     "Send Request": "അഭ്യർത്ഥന അയയ്ക്കുക",
-    "Please enter your name.": "ദയവായി നിങ്ങളുടെ പേര് നൽകുക."
+    "Please enter your name.": "ദയവായി നിങ്ങളുടെ പേര് നൽകുക.",
+    "Vibration Strength": "വൈബ്രേഷൻ തീവ്രത",
+    "Light": "കുറഞ്ഞത്",
+    "Strong": "ശക്തമായ",
+    "Alarm": "അലാറം",
+    "Repeat: On": "ആവർത്തനം: ഓൺ",
+    "Repeat: Off": "ആവർത്തനം: ഓഫ്",
+    "Alert Style (Per Event)": "അലേർട്ട് രീതി (ഓരോന്നിനും)",
+    "Full-Screen": "ഫുൾ സ്ക്രീൻ",
+    "Center Pop-up": "സെന്റർ പോപ്പ്-അപ്പ്",
+    "Top Banner": "മുകളിലെ ബാനർ",
+    "Silent": "നിശബ്ദം",
+    "New Food Orders": "പുതിയ ഭക്ഷണ ഓർഡറുകൾ",
+    "Call Waiter & Bill": "വെയിറ്ററും ബില്ലും",
+    "Payment / UTR": "പേയ്‌മെന്റ് / UTR",
+    "Ratings & Reviews": "റേറ്റിംഗുകളും അവലോകനങ്ങളും",
+    "Owner Requests": "ഉടമ അഭ്യർത്ഥനകൾ",
+    "Test Alert": "ടെസ്റ്റ് അലേർട്ട്",
+    "Open Now": "ഇപ്പോൾ തുറക്കുക",
+    "Alert style saved!": "അലേർട്ട് രീതി സംരക്ഷിച്ചു!",
+    "Vibration turned off.": "വൈബ്രേഷൻ ഓഫ് ചെയ്തു."
   }
 }

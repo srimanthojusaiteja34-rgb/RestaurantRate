@@ -1730,6 +1730,26 @@
     "Your Name *": "আপনার নাম *",
     "Note (Optional)": "নোট (ঐচ্ছিক)",
     "Send Request": "অনুরোধ পাঠান",
-    "Please enter your name.": "অনুগ্রহ করে আপনার নাম লিখুন।"
+    "Please enter your name.": "অনুগ্রহ করে আপনার নাম লিখুন।",
+    "Vibration Strength": "ভাইব্রেশন মাত্রা",
+    "Light": "হালকা",
+    "Strong": "জোরালো",
+    "Alarm": "অ্যালার্ম",
+    "Repeat: On": "পুনরাবৃত্তি: চালু",
+    "Repeat: Off": "পুনরাবৃত্তি: বন্ধ",
+    "Alert Style (Per Event)": "অ্যালার্ট স্টাইল (প্রতিটি ইভেন্ট)",
+    "Full-Screen": "ফুল-স্ক্রিন",
+    "Center Pop-up": "মাঝখানে পপ-আপ",
+    "Top Banner": "টপ ব্যানার",
+    "Silent": "নীরব",
+    "New Food Orders": "নতুন খাবার অর্ডার",
+    "Call Waiter & Bill": "ওয়েটার ও বিল",
+    "Payment / UTR": "পেমেন্ট / UTR",
+    "Ratings & Reviews": "রেটিং ও রিভিউ",
+    "Owner Requests": "মালিকের অনুরোধ",
+    "Test Alert": "টেস্ট অ্যালার্ট",
+    "Open Now": "এখন খুলুন",
+    "Alert style saved!": "অ্যালার্ট স্টাইল সংরক্ষিত হয়েছে!",
+    "Vibration turned off.": "ভাইব্রেশন বন্ধ করা হয়েছে।"
   }
 }

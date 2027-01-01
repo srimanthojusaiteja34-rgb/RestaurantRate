@@ -1,11 +1,11 @@
 {
-  "webVersion": "72",
+  "webVersion": "73",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Replaced Log Out labels with Sign Out across the menu drawer, confirmation dialog, Admin Hub, and Account Switcher. Upgraded Call Waiter & Request Bill so customers confirm their Table Number and Name (pre-filled when saved), and Owners immediately see both the table number and customer name in the live banner and alert toast.",
+  "releaseNotes": "Owner-customizable Notifications: choose Vibration Strength (Off / Light / Strong / Alarm), Repeat Until Dismissed, Loud Bell, and per-event Alert Style (Full-Screen Takeover, Center Pop-up, Top Banner, or Silent) for New Food Orders, Call Waiter & Bill, Payment / UTR, Ratings & Reviews, and Owner Requests, plus deep-link notification tapping.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2027-01-01"

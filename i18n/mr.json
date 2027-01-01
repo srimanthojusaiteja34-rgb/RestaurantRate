@@ -1754,6 +1754,26 @@
     "Your Name *": "तुमचे नाव *",
     "Note (Optional)": "टीप (पर्यायी)",
     "Send Request": "विनंती पाठवा",
-    "Please enter your name.": "कृपया तुमचे नाव टाका."
+    "Please enter your name.": "कृपया तुमचे नाव टाका.",
+    "Vibration Strength": "व्हायब्रेशन तीव्रता",
+    "Light": "हल्के",
+    "Strong": "तीव्र",
+    "Alarm": "अलार्म",
+    "Repeat: On": "पुन्हा: चालू",
+    "Repeat: Off": "पुन्हा: बंद",
+    "Alert Style (Per Event)": "अलर्ट प्रकार (प्रत्येक इव्हेंट)",
+    "Full-Screen": "पूर्ण स्क्रीन",
+    "Center Pop-up": "मध्यभागी पॉप-अप",
+    "Top Banner": "वरचा बॅनर",
+    "Silent": "शांत",
+    "New Food Orders": "नवीन फूड ऑर्डर्स",
+    "Call Waiter & Bill": "वेटर आणि बिल",
+    "Payment / UTR": "पेमेंट / UTR",
+    "Ratings & Reviews": "रेटिंग्ज आणि पुनरावलोकने",
+    "Owner Requests": "मालक विनंत्या",
+    "Test Alert": "टेस्ट अलर्ट",
+    "Open Now": "आता उघडा",
+    "Alert style saved!": "अलर्ट प्रकार जतन झाला!",
+    "Vibration turned off.": "व्हायब्रेशन बंद केले."
   }
 }

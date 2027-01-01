@@ -1,9 +1,9 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v72)
+   DineFlow — Progressive Web App Service Worker (v73)
    Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v72";
+const CACHE_NAME = "dineflow-pwa-v73";
 const OFFLINE_URL = "/offline.html";
 
 // Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
@@ -11,12 +11,12 @@ const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
-  "/style.css?v=70",
+  "/style.css?v=73",
   "/rms-ui.css?v=48",
   "/rms-studio.css?v=67",
   "/rms-anim.css?v=62",
   "/rms-accounts.css?v=57",
-  "/script.js?v=72",
+  "/script.js?v=73",
   "/rms-app.js?v=71",
   "/rms-studio.js?v=68",
   "/rms-anim.js?v=62",
@@ -207,6 +207,29 @@ self.addEventListener("fetch", event => {
         })
         .catch(() => cached || new Response("", { status: 504 }));
       return cached || fetchPromise;
+    })
+  );
+});
+
+// Open the exact DineFlow view when tapping a mobile notification alert
+self.addEventListener("notificationclick", event => {
+  const notif = event.notification;
+  const action = event.action || "";
+  const targetView = (notif && notif.data && notif.data.view) ? String(notif.data.view) : "orders";
+  if (notif) notif.close();
+  if (action === "dismiss") return;
+
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(clientList => {
+      for (const client of clientList) {
+        if ("focus" in client) {
+          client.postMessage({ type: "DINEFLOW_OPEN_VIEW", view: targetView });
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(`/?view=${encodeURIComponent(targetView)}`);
+      }
     })
   );
 });

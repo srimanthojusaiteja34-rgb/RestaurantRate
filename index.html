@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=70" as="style">
-  <link rel="stylesheet" href="/style.css?v=70">
+  <link rel="preload" href="/style.css?v=73" as="style">
+  <link rel="stylesheet" href="/style.css?v=73">
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=67">
   <link rel="stylesheet" href="/rms-anim.css?v=62">
@@ -1961,7 +1961,7 @@
             <select id="rmsLangSelect" data-no-i18n></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v72</span>
+            <span id="drawerVersionLabel">Web v73</span>
           </div>
           <p class="drawer-creator-credit"><span>Developed by</span> <strong data-no-i18n>Srimanthoju Sai Teja</strong></p>
         </div>
@@ -2820,11 +2820,70 @@
           </div>
           <div class="notif-toggle-row">
             <button type="button" class="notif-chip-toggle is-on" id="notifSoundToggle" aria-pressed="true">Sound: On</button>
-            <button type="button" class="notif-chip-toggle is-on" id="notifVibrateToggle" aria-pressed="true">Vibrate: On</button>
             <button type="button" class="notif-chip-toggle" id="notifLoudToggle" aria-pressed="false">Loud Bell: Off</button>
-            <button type="button" class="btn btn-sm btn-secondary" id="testNotifBtn">Send Test Alert</button>
+            <button type="button" class="notif-chip-toggle" id="notifRepeatToggle" aria-pressed="false">Repeat: Off</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="testNotifBtn">Test Alert</button>
           </div>
-          <p class="notif-note">Get instant alerts with sound, vibration, and Android status-bar notifications for new dish ratings/reviews, table food orders, and owner access requests while DineFlow is open or in the background. Alerts when the app is completely force-closed require Firebase Cloud Messaging on a billed plan.</p>
+          <div class="notif-sub-section">
+            <span class="notif-sub-label">Vibration Strength</span>
+            <div class="notif-vibrate-pills" id="notifVibratePills" role="group" aria-label="Vibration Strength">
+              <button type="button" class="notif-chip-toggle" data-vib-level="off">Off</button>
+              <button type="button" class="notif-chip-toggle" data-vib-level="light">Light</button>
+              <button type="button" class="notif-chip-toggle is-on" data-vib-level="strong">Strong</button>
+              <button type="button" class="notif-chip-toggle" data-vib-level="alarm">Alarm</button>
+            </div>
+          </div>
+          <div class="notif-sub-section">
+            <span class="notif-sub-label">Alert Style (Per Event)</span>
+            <div class="notif-style-grid">
+              <label class="notif-style-row">
+                <span>New Food Orders</span>
+                <select id="notifStyleOrder" data-notif-style="order">
+                  <option value="fullscreen">Full-Screen</option>
+                  <option value="popup">Center Pop-up</option>
+                  <option value="banner">Top Banner</option>
+                  <option value="off">Silent</option>
+                </select>
+              </label>
+              <label class="notif-style-row">
+                <span>Call Waiter &amp; Bill</span>
+                <select id="notifStyleTable" data-notif-style="table">
+                  <option value="fullscreen">Full-Screen</option>
+                  <option value="popup">Center Pop-up</option>
+                  <option value="banner">Top Banner</option>
+                  <option value="off">Silent</option>
+                </select>
+              </label>
+              <label class="notif-style-row">
+                <span>Payment / UTR</span>
+                <select id="notifStylePayment" data-notif-style="payment">
+                  <option value="fullscreen">Full-Screen</option>
+                  <option value="popup">Center Pop-up</option>
+                  <option value="banner">Top Banner</option>
+                  <option value="off">Silent</option>
+                </select>
+              </label>
+              <label class="notif-style-row">
+                <span>Ratings &amp; Reviews</span>
+                <select id="notifStyleReview" data-notif-style="review">
+                  <option value="fullscreen">Full-Screen</option>
+                  <option value="popup">Center Pop-up</option>
+                  <option value="banner">Top Banner</option>
+                  <option value="off">Silent</option>
+                </select>
+              </label>
+              <label class="notif-style-row">
+                <span>Owner Requests</span>
+                <select id="notifStyleAccess" data-notif-style="access">
+                  <option value="fullscreen">Full-Screen</option>
+                  <option value="popup">Center Pop-up</option>
+                  <option value="banner">Top Banner</option>
+                  <option value="off">Silent</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <p class="notif-note">Saves automatically on this device. Full-Screen, Center Pop-up, Top Banner, strong vibration, and Android status-bar alerts work when DineFlow is open or minimized in the background. True wake-up alerts when an app is completely force-closed on Android require native Firebase Cloud Messaging (FCM) on a billed plan.</p>
         </div>
 
         <div class="notif-toolbar">
@@ -2835,6 +2894,31 @@
           </div>
         </div>
         <div id="notifList" class="notif-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= TOP HEADS-UP ALERT BANNER ======================= -->
+  <div id="alertBannerToast" class="alert-banner-toast" role="alert" aria-live="assertive" hidden>
+    <div class="alert-banner-icon" id="alertBannerIcon" aria-hidden="true">!</div>
+    <div class="alert-banner-copy">
+      <strong id="alertBannerTitle">DineFlow Alert</strong>
+      <span id="alertBannerBody"></span>
+    </div>
+    <button type="button" class="btn btn-sm btn-primary" id="alertBannerOpenBtn">Open</button>
+    <button type="button" class="icon-close alert-banner-close" id="alertBannerCloseBtn" aria-label="Dismiss">&times;</button>
+  </div>
+
+  <!-- ======================= POP-UP / FULL-SCREEN ALERT OVERLAY ======================= -->
+  <div class="modal-backdrop alert-overlay-backdrop" id="alertOverlayModal" hidden aria-hidden="true">
+    <div class="alert-overlay-card" id="alertOverlayCard" role="alertdialog" aria-modal="true" aria-labelledby="alertOverlayTitle" aria-describedby="alertOverlayBody">
+      <div class="alert-overlay-pulse" id="alertOverlayIcon" aria-hidden="true">!</div>
+      <p class="alert-overlay-kicker" id="alertOverlayKicker">Live Alert</p>
+      <h2 id="alertOverlayTitle">New Alert</h2>
+      <p class="alert-overlay-body" id="alertOverlayBody"></p>
+      <div class="alert-overlay-actions">
+        <button type="button" class="btn btn-primary alert-overlay-open-btn" id="alertOverlayOpenBtn">Open Now</button>
+        <button type="button" class="btn btn-secondary alert-overlay-dismiss-btn" id="alertOverlayDismissBtn">Dismiss</button>
       </div>
     </div>
   </div>
@@ -2907,7 +2991,7 @@
   </footer>
 
   <script type="module" src="/rms-i18n.js"></script>
-  <script type="module" src="/script.js?v=72"></script>
+  <script type="module" src="/script.js?v=73"></script>
   <script type="module" src="/rms-app.js?v=71"></script>
   <script type="module" src="/rms-studio.js?v=68"></script>
   <script type="module" src="/rms-anim.js?v=62"></script>

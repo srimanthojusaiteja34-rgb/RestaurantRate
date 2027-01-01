@@ -1691,6 +1691,26 @@
     "Your Name *": "ನಿಮ್ಮ ಹೆಸರು *",
     "Note (Optional)": "ಟಿಪ್ಪಣಿ (ಐಚ್ಛಿಕ)",
     "Send Request": "ವಿನಂತಿ ಕಳುಹಿಸಿ",
-    "Please enter your name.": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಹೆಸರನ್ನು ನಮೂದಿಸಿ."
+    "Please enter your name.": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.",
+    "Vibration Strength": "ಕಂಪನ ಶಕ್ತಿ",
+    "Light": "ಹಗುರ",
+    "Strong": "ಬಲವಾದ",
+    "Alarm": "ಅಲಾರಂ",
+    "Repeat: On": "ಪುನರಾವರ್ತನೆ: ಆನ್",
+    "Repeat: Off": "ಪುನರಾವರ್ತನೆ: ಆಫ್",
+    "Alert Style (Per Event)": "ಎಚ್ಚರಿಕೆ ಶೈಲಿ (ಪ್ರತಿ ಈವೆಂಟ್)",
+    "Full-Screen": "ಪೂರ್ಣ ಪರದೆ",
+    "Center Pop-up": "ಮಧ್ಯದ ಪಾಪ್-ಅಪ್",
+    "Top Banner": "ಮೇಲಿನ ಬ್ಯಾನರ್",
+    "Silent": "ಮೌನ",
+    "New Food Orders": "ಹೊಸ ಆಹಾರ ಆರ್ಡರ್‌ಗಳು",
+    "Call Waiter & Bill": "ವೇಟರ್ ಮತ್ತು ಬಿಲ್",
+    "Payment / UTR": "ಪಾವತಿ / UTR",
+    "Ratings & Reviews": "ರೇಟಿಂಗ್ ಮತ್ತು ವಿಮರ್ಶೆಗಳು",
+    "Owner Requests": "ಮಾಲೀಕರ ವಿನಂತಿಗಳು",
+    "Test Alert": "ಟೆಸ್ಟ್ ಅಲರ್ಟ್",
+    "Open Now": "ಈಗ ತೆರೆಯಿರಿ",
+    "Alert style saved!": "ಎಚ್ಚರಿಕೆ ಶೈಲಿ ಉಳಿಸಲಾಗಿದೆ!",
+    "Vibration turned off.": "ಕಂಪನ ಆಫ್ ಮಾಡಲಾಗಿದೆ."
   }
 }

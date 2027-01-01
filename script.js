@@ -1314,7 +1314,8 @@ import {
     "appUpdateModal",
     "logoutConfirmModal",
     "accessRevokedModal",
-    "tableServiceModal"
+    "tableServiceModal",
+    "alertOverlayModal"
   ];
   let openModalStack = [];
   let navSuppressPush = false;
@@ -1405,6 +1406,10 @@ import {
       case "tableServiceModal": {
         const m = document.getElementById("tableServiceModal");
         if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
+        break;
+      }
+      case "alertOverlayModal": {
+        dismissAlertOverlay();
         break;
       }
       default: break;
@@ -3303,24 +3308,51 @@ import {
     return currentUser ? `foodRate_notifs_${currentUser.uid}` : "";
   }
 
+  const DEFAULT_ALERT_STYLES = {
+    order: "fullscreen",
+    table: "fullscreen",
+    payment: "popup",
+    review: "banner",
+    access: "popup"
+  };
+  const VALID_VIBRATE_LEVELS = new Set(["off", "light", "strong", "alarm"]);
+  const VALID_ALERT_STYLES = new Set(["fullscreen", "popup", "banner", "off"]);
+
+  function getNotifPrefsStorageKey() {
+    return currentUser ? `foodRate_notifPrefs_${currentUser.uid}` : NOTIF_PREFS_KEY;
+  }
+
+  function normalizeNotifPrefs(parsed) {
+    const rawVib = String(parsed?.vibrateLevel || (parsed?.vibrate === false ? "off" : "strong"));
+    const vibrateLevel = VALID_VIBRATE_LEVELS.has(rawVib) ? rawVib : "strong";
+    const styles = {};
+    for (const [k, def] of Object.entries(DEFAULT_ALERT_STYLES)) {
+      const sv = String(parsed?.styles?.[k] || def);
+      styles[k] = VALID_ALERT_STYLES.has(sv) ? sv : def;
+    }
+    return {
+      sound: parsed?.sound !== false,
+      vibrate: vibrateLevel !== "off",
+      vibrateLevel,
+      loud: Boolean(parsed?.loud),
+      repeatAlert: Boolean(parsed?.repeatAlert),
+      styles
+    };
+  }
+
   function loadNotifPrefs() {
     try {
-      const raw = localStorage.getItem(NOTIF_PREFS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        notifPrefs = {
-          sound: parsed.sound !== false,
-          vibrate: parsed.vibrate !== false,
-          loud: Boolean(parsed.loud)
-        };
-      }
+      const raw = localStorage.getItem(getNotifPrefsStorageKey()) || localStorage.getItem(NOTIF_PREFS_KEY);
+      notifPrefs = raw ? normalizeNotifPrefs(JSON.parse(raw)) : normalizeNotifPrefs(null);
     } catch (_) {
-      notifPrefs = { sound: true, vibrate: true, loud: false };
+      notifPrefs = normalizeNotifPrefs(null);
     }
   }
 
   function saveNotifPrefs() {
     try {
+      notifPrefs = normalizeNotifPrefs(notifPrefs);
+      localStorage.setItem(getNotifPrefsStorageKey(), JSON.stringify(notifPrefs));
       localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(notifPrefs));
     } catch (_) {}
   }
@@ -3467,22 +3499,138 @@ import {
     }
   }
 
-  function vibratePhone() {
-    if (!notifPrefs.vibrate) return;
+  function getVibratePattern(levelOverride = null) {
+    const level = levelOverride || notifPrefs.vibrateLevel || (notifPrefs.vibrate ? "strong" : "off");
+    if (level === "off") return [];
+    if (level === "light") return [120, 60, 120];
+    if (level === "alarm") return [500, 120, 500, 120, 500, 150, 700];
+    return [300, 100, 300, 100, 300]; // strong (default)
+  }
+
+  function vibratePhone(levelOverride = null) {
+    const pattern = getVibratePattern(levelOverride);
+    if (!pattern.length) return;
     try {
-      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      if (navigator.vibrate) navigator.vibrate(pattern);
     } catch (_) {}
   }
 
-  async function triggerSystemNotification({ title, body, view, tag }) {
+  function getAlertStyleForType(type) {
+    const k = ["order", "table", "payment", "review", "access"].includes(type) ? type : "review";
+    const s = notifPrefs.styles?.[k] || DEFAULT_ALERT_STYLES[k];
+    return VALID_ALERT_STYLES.has(s) ? s : DEFAULT_ALERT_STYLES[k];
+  }
+
+  const ALERT_META = {
+    order: { icon: "🍽", kicker: "New Food Order", openLabel: "View Orders" },
+    table: { icon: "🔔", kicker: "Table Service", openLabel: "View Table Request" },
+    payment: { icon: "₹", kicker: "Payment Alert", openLabel: "Verify Payment" },
+    review: { icon: "★", kicker: "New Rating", openLabel: "View Insights" },
+    access: { icon: "🔑", kicker: "Owner Access", openLabel: "Review Request" }
+  };
+
+  let alertBannerTimer = null;
+  let alertRepeatTimer = null;
+  let alertRepeatCount = 0;
+  let activeAlertView = "";
+
+  function stopAlertRepeatLoop() {
+    if (alertRepeatTimer) {
+      clearInterval(alertRepeatTimer);
+      alertRepeatTimer = null;
+    }
+    alertRepeatCount = 0;
+  }
+
+  function dismissAlertBanner() {
+    if (alertBannerTimer) { clearTimeout(alertBannerTimer); alertBannerTimer = null; }
+    const el = document.getElementById("alertBannerToast");
+    if (el) el.hidden = true;
+  }
+
+  function dismissAlertOverlay() {
+    stopAlertRepeatLoop();
+    const modal = document.getElementById("alertOverlayModal");
+    if (modal) {
+      modal.hidden = true;
+      modal.setAttribute("aria-hidden", "true");
+      modal.classList.remove("is-fullscreen");
+    }
+    try { if (navigator.vibrate) navigator.vibrate(0); } catch (_) {}
+    syncBodyModalLock();
+  }
+
+  function showAlertBanner({ type, title, body, view }) {
+    const el = document.getElementById("alertBannerToast");
+    if (!el) return;
+    const meta = ALERT_META[type] || ALERT_META.order;
+    const iconEl = document.getElementById("alertBannerIcon");
+    const titleEl = document.getElementById("alertBannerTitle");
+    const bodyEl = document.getElementById("alertBannerBody");
+    const openBtn = document.getElementById("alertBannerOpenBtn");
+    if (iconEl) iconEl.textContent = meta.icon;
+    if (titleEl) titleEl.textContent = String(title || "DineFlow Alert");
+    if (bodyEl) bodyEl.textContent = String(body || "");
+    if (openBtn) openBtn.textContent = "Open";
+    activeAlertView = view || "orders";
+    el.hidden = false;
+    if (alertBannerTimer) clearTimeout(alertBannerTimer);
+    alertBannerTimer = setTimeout(dismissAlertBanner, 6500);
+  }
+
+  function showAlertOverlay({ type, title, body, view, isFullscreen = false }) {
+    const modal = document.getElementById("alertOverlayModal");
+    if (!modal) return;
+    const meta = ALERT_META[type] || ALERT_META.order;
+    const iconEl = document.getElementById("alertOverlayIcon");
+    const kickerEl = document.getElementById("alertOverlayKicker");
+    const titleEl = document.getElementById("alertOverlayTitle");
+    const bodyEl = document.getElementById("alertOverlayBody");
+    const openBtn = document.getElementById("alertOverlayOpenBtn");
+    if (iconEl) iconEl.textContent = meta.icon;
+    if (kickerEl) kickerEl.textContent = meta.kicker;
+    if (titleEl) titleEl.textContent = String(title || "New Alert");
+    if (bodyEl) bodyEl.textContent = String(body || "");
+    if (openBtn) openBtn.textContent = meta.openLabel;
+    activeAlertView = view || "orders";
+
+    modal.classList.toggle("is-fullscreen", Boolean(isFullscreen));
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    syncBodyModalLock();
+    pushModalHistory("alertOverlayModal");
+
+    stopAlertRepeatLoop();
+    if (notifPrefs.repeatAlert) {
+      alertRepeatTimer = setInterval(() => {
+        alertRepeatCount += 1;
+        if (alertRepeatCount > 5 || modal.hidden) {
+          stopAlertRepeatLoop();
+          return;
+        }
+        playNotifChime();
+        vibratePhone();
+      }, 4000);
+    }
+  }
+
+  async function triggerSystemNotification({ type, title, body, view, tag }) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const style = getAlertStyleForType(type);
+    if (style === "off") return;
+    const pattern = getVibratePattern();
     const options = {
       body: String(body || "").slice(0, 180),
       icon: "/assets/dineflow-cloche-192.png",
       badge: "/assets/dineflow-cloche-192.png",
       tag: tag || `foodrate-${view || "alert"}-${Date.now()}`,
-      renotify: false,
-      vibrate: notifPrefs.vibrate ? [120, 60, 120] : undefined,
+      renotify: true,
+      requireInteraction: style === "fullscreen" || style === "popup",
+      vibrate: pattern.length ? pattern : undefined,
+      actions: [
+        { action: "open", title: "Open" },
+        { action: "dismiss", title: "Dismiss" }
+      ],
       data: { view: view || "rate" }
     };
     try {
@@ -3503,7 +3651,7 @@ import {
     if (tag && (hasSeenNotifKey("tags", tag) || notifications.some(n => n.tag && n.tag === tag))) {
       return false;
     }
-    const safeType = type === "order" || type === "access" ? type : "review";
+    const safeType = ["order", "table", "payment", "access", "review"].includes(type) ? type : "review";
     const safeView = ["insights", "orders", "owner-auth", "rate"].includes(view) ? view : "rate";
     const entry = {
       id: `${safeType}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -3520,9 +3668,20 @@ import {
     if (tag) markSeenNotifKeys("tags", [tag]);
     saveNotifications();
     updateNotifBell();
-    playNotifChime();
-    vibratePhone();
-    triggerSystemNotification({ title: entry.title, body: entry.body, view: safeView, tag });
+
+    const style = getAlertStyleForType(safeType);
+    if (style !== "off") {
+      playNotifChime();
+      vibratePhone();
+      triggerSystemNotification({ type: safeType, title: entry.title, body: entry.body, view: safeView, tag });
+      if (style === "fullscreen") {
+        showAlertOverlay({ type: safeType, title: entry.title, body: entry.body, view: safeView, isFullscreen: true });
+      } else if (style === "popup") {
+        showAlertOverlay({ type: safeType, title: entry.title, body: entry.body, view: safeView, isFullscreen: false });
+      } else if (style === "banner") {
+        showAlertBanner({ type: safeType, title: entry.title, body: entry.body, view: safeView });
+      }
+    }
     if (!document.getElementById("notifModal").hidden) renderNotifList();
     return true;
   }
@@ -3531,7 +3690,8 @@ import {
     const pill = document.getElementById("notifStatusPill");
     const enableBtn = document.getElementById("enableNotifBtn");
     const soundBtn = document.getElementById("notifSoundToggle");
-    const vibrateBtn = document.getElementById("notifVibrateToggle");
+    const loudBtn = document.getElementById("notifLoudToggle");
+    const repeatBtn = document.getElementById("notifRepeatToggle");
     if (!pill || !enableBtn) return;
 
     if (!("Notification" in window)) {
@@ -3557,27 +3717,36 @@ import {
       soundBtn.setAttribute("aria-pressed", String(notifPrefs.sound));
       soundBtn.textContent = notifPrefs.sound ? "Sound: On" : "Sound: Off";
     }
-    if (vibrateBtn) {
-      vibrateBtn.classList.toggle("is-on", notifPrefs.vibrate);
-      vibrateBtn.setAttribute("aria-pressed", String(notifPrefs.vibrate));
-      vibrateBtn.textContent = notifPrefs.vibrate ? "Vibrate: On" : "Vibrate: Off";
-    }
-    const loudBtn = document.getElementById("notifLoudToggle");
     if (loudBtn) {
       loudBtn.classList.toggle("is-on", Boolean(notifPrefs.loud));
       loudBtn.setAttribute("aria-pressed", String(Boolean(notifPrefs.loud)));
       loudBtn.textContent = notifPrefs.loud ? "Loud Bell: On" : "Loud Bell: Off";
     }
+    if (repeatBtn) {
+      repeatBtn.classList.toggle("is-on", Boolean(notifPrefs.repeatAlert));
+      repeatBtn.setAttribute("aria-pressed", String(Boolean(notifPrefs.repeatAlert)));
+      repeatBtn.textContent = notifPrefs.repeatAlert ? "Repeat: On" : "Repeat: Off";
+    }
+    document.querySelectorAll("[data-vib-level]").forEach(btn => {
+      const lv = btn.getAttribute("data-vib-level");
+      const active = (notifPrefs.vibrateLevel || "strong") === lv;
+      btn.classList.toggle("is-on", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    document.querySelectorAll("[data-notif-style]").forEach(sel => {
+      const k = sel.getAttribute("data-notif-style");
+      if (k && notifPrefs.styles?.[k]) sel.value = notifPrefs.styles[k];
+    });
   }
 
   function renderNotifList() {
     const listEl = document.getElementById("notifList");
     if (!listEl) return;
     if (!notifications.length) {
-      listEl.innerHTML = `<div class="notif-empty">No alerts yet. New dish ratings/reviews, table food orders, and owner access requests will appear here live.</div>`;
+      listEl.innerHTML = `<div class="notif-empty">No alerts yet. New dish ratings/reviews, table food orders, waiter/bill calls, payments, and owner access requests will appear here live.</div>`;
       return;
     }
-    const iconFor = type => type === "order" ? "🍽" : type === "access" ? "🔑" : "★";
+    const iconFor = type => (ALERT_META[type]?.icon || "★");
     listEl.innerHTML = notifications.map(n => `
       <button type="button" class="notif-item is-${escapeHtml(n.type)} ${n.read ? "" : "is-unread"}" data-notif-id="${escapeHtml(n.id)}">
         <span class="notif-item-icon" aria-hidden="true">${iconFor(n.type)}</span>
@@ -6487,12 +6656,6 @@ import {
       renderNotifSettings();
       if (notifPrefs.sound) playNotifChime();
     });
-    document.getElementById("notifVibrateToggle").addEventListener("click", () => {
-      notifPrefs.vibrate = !notifPrefs.vibrate;
-      saveNotifPrefs();
-      renderNotifSettings();
-      if (notifPrefs.vibrate) vibratePhone();
-    });
     document.getElementById("notifLoudToggle")?.addEventListener("click", () => {
       notifPrefs.loud = !notifPrefs.loud;
       if (notifPrefs.loud) notifPrefs.sound = true;
@@ -6500,18 +6663,71 @@ import {
       renderNotifSettings();
       if (notifPrefs.loud) playNotifChime(true);
     });
+    document.getElementById("notifRepeatToggle")?.addEventListener("click", () => {
+      notifPrefs.repeatAlert = !notifPrefs.repeatAlert;
+      saveNotifPrefs();
+      renderNotifSettings();
+    });
+    document.querySelectorAll("[data-vib-level]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const lv = btn.getAttribute("data-vib-level") || "strong";
+        notifPrefs.vibrateLevel = VALID_VIBRATE_LEVELS.has(lv) ? lv : "strong";
+        notifPrefs.vibrate = notifPrefs.vibrateLevel !== "off";
+        saveNotifPrefs();
+        renderNotifSettings();
+        if (notifPrefs.vibrateLevel !== "off") vibratePhone(notifPrefs.vibrateLevel);
+        else showToast("Vibration turned off.", "info");
+      });
+    });
+    document.querySelectorAll("[data-notif-style]").forEach(sel => {
+      sel.addEventListener("change", () => {
+        const k = sel.getAttribute("data-notif-style");
+        if (!k || !VALID_ALERT_STYLES.has(sel.value)) return;
+        notifPrefs.styles = notifPrefs.styles || { ...DEFAULT_ALERT_STYLES };
+        notifPrefs.styles[k] = sel.value;
+        saveNotifPrefs();
+        showToast("Alert style saved!", "success");
+      });
+    });
+    document.getElementById("alertBannerCloseBtn")?.addEventListener("click", dismissAlertBanner);
+    document.getElementById("alertBannerOpenBtn")?.addEventListener("click", () => {
+      const v = activeAlertView;
+      dismissAlertBanner();
+      handleNotifViewJump(v);
+    });
+    document.getElementById("alertOverlayDismissBtn")?.addEventListener("click", () => {
+      dismissAlertOverlay();
+      popModalHistoryIfTop("alertOverlayModal", { skipHistoryPop: true });
+    });
+    document.getElementById("alertOverlayOpenBtn")?.addEventListener("click", () => {
+      const v = activeAlertView;
+      dismissAlertOverlay();
+      popModalHistoryIfTop("alertOverlayModal", { skipHistoryPop: true });
+      handleNotifViewJump(v);
+    });
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", ev => {
+        if (ev.data?.type === "DINEFLOW_OPEN_VIEW" && ev.data?.view) {
+          handleNotifViewJump(String(ev.data.view));
+        }
+      });
+    }
     document.getElementById("testNotifBtn").addEventListener("click", () => {
+      const testType = isCurrentUserOwner() ? "order" : "access";
+      const style = getAlertStyleForType(testType);
+      if (style === "off") {
+        showToast("Selected alert style is Silent — pick Banner, Pop-up, or Full-Screen to preview.", "info");
+        return;
+      }
       pushNotification({
-        type: isCurrentUserOwner() ? "order" : "access",
-        title: "Test Alert — DineFlow",
-        body: "Live sound, vibration & Android status-bar notifications are working!",
+        type: testType,
+        title: "Test Alert · Table 5",
+        body: `Vibration: ${notifPrefs.vibrateLevel.toUpperCase()} · Style: ${style.toUpperCase()} — Alerts are working!`,
         view: isCurrentUserOwner() ? "orders" : "owner-auth",
         tag: `foodrate-test-alert-${Date.now()}`
       });
       if ("Notification" in window && Notification.permission !== "granted") {
         showToast("Tap 'Enable Alerts' above for Android status-bar popups.", "info");
-      } else {
-        showToast("Test alert sent!", "success");
       }
     });
     document.getElementById("markAllNotifReadBtn").addEventListener("click", () => {
@@ -7992,7 +8208,7 @@ import {
               const refText = claimedOrder.upiRef ? formatUtrDisplay(claimedOrder.upiRef) : "No UTR";
               const totalAmt = computeOrderDisplayTotal(claimedOrder);
               const pushed = pushNotification({
-                type: "order",
+                type: "payment",
                 title: `UPI Payment Claimed · Table ${claimedOrder.table}`,
                 body: `UTR ${refText} · ₹${totalAmt} — verify & confirm Paid in 1 tap`,
                 view: "orders",
@@ -8183,6 +8399,7 @@ import {
       knownReviewIds = new Set();
       adminReqNotifInitialized = false;
       knownPendingReqKeys = new Set();
+      loadNotifPrefs();
       loadNotifications();
 
       renderAuthButton();
@@ -10743,7 +10960,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "72";
+  const CURRENT_WEB_VERSION = "73";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
@@ -11383,14 +11600,22 @@ import {
           const newest = list[0];
           const tLabel = formatTableLabel(newest.table);
           const cName = String(newest.customerName || "Guest").trim() || "Guest";
-          playNotifChime();
-          vibratePhone();
-          showToast(
-            newest.type === "bill"
-              ? `Bill requested at ${tLabel} — ${cName}`
-              : `Waiter called at ${tLabel} — ${cName}`,
-            "info"
-          );
+          const isBill = newest.type === "bill";
+          const pushed = pushNotification({
+            type: "table",
+            title: isBill ? `Bill Requested · ${tLabel}` : `Waiter Called · ${tLabel}`,
+            body: `Customer: ${cName}${newest.note ? ` · ${newest.note}` : ""}`,
+            view: "orders",
+            tag: `foodrate-table-${newest.id}`
+          });
+          if (pushed) {
+            showToast(
+              isBill
+                ? `Bill requested at ${tLabel} — ${cName}`
+                : `Waiter called at ${tLabel} — ${cName}`,
+              "info"
+            );
+          }
         }
       } catch (_) {}
       finally { polling = false; }
