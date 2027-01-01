@@ -711,7 +711,8 @@ module.exports = {
   getAdminTeamInfo,
   manageAdminTeam,
   getCallerModeInfo,
-  createServerOrder
+  createServerOrder,
+  getBrandLogoConfig
 };
 
 // ==================== MULTI-ADMIN EMAIL TEAM (PRIMARY ADMIN ONLY) ====================
@@ -1053,3 +1054,73 @@ async function createServerOrder({ restaurantId, table, customerName = "", note 
     }
   };
 }
+
+// ==================== DYNAMIC BRAND MANIFEST & ICON CONFIG (PUBLIC-SAFE ONLY) ====================
+const brandLogoCache = new Map(); // key -> { data, expiresAt }
+
+async function getBrandLogoConfig(restaurantId = "") {
+  const rid = cleanRestSlug(restaurantId);
+  const cacheKey = rid || "__global__";
+  const now = Date.now();
+  const hit = brandLogoCache.get(cacheKey);
+  if (hit && hit.expiresAt > now) return hit.data;
+
+  const fallback = {
+    brandName: "DineFlow",
+    logoId: "cloche_gold",
+    customLogoUrl: "",
+    restaurantId: rid,
+    versionHash: "cloche_gold"
+  };
+
+  try {
+    let picked = null;
+    let displayName = "DineFlow";
+
+    if (rid) {
+      const rest = await fsGet("restaurants", rid).catch(() => null);
+      if (rest) {
+        if (rest.isPublic === true && rest.name) displayName = String(rest.name).slice(0, 40);
+        const studioRaw = rest?.uiConfig?.studioJson;
+        if (rest.isPublic === true && typeof studioRaw === "string" && studioRaw.length > 2) {
+          try {
+            const parsed = JSON.parse(studioRaw);
+            if (parsed && (parsed.logoId || parsed.customLogoUrl)) {
+              picked = parsed;
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
+    if (!picked) {
+      const gd = await fsGet("appSettings", "globalDesign").catch(() => null);
+      if (gd?.config && typeof gd.config === "object") {
+        picked = gd.config;
+        if (!rid && gd.config.brandName) displayName = String(gd.config.brandName).slice(0, 40);
+      }
+    }
+
+    const logoId = String(picked?.logoId || "cloche_gold").slice(0, 48);
+    const rawCustom = String(picked?.customLogoUrl || "");
+    const safeCustom = (logoId === "custom" && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(rawCustom) && rawCustom.length <= 95000)
+      ? rawCustom
+      : "";
+    const hashInput = `${displayName}|${logoId}|${safeCustom.slice(0, 128)}|${safeCustom.length}`;
+    const versionHash = crypto.createHash("sha256").update(hashInput).digest("hex").slice(0, 10);
+
+    const out = {
+      brandName: displayName || "DineFlow",
+      logoId: logoId === "custom" && !safeCustom ? "cloche_gold" : logoId,
+      customLogoUrl: safeCustom,
+      restaurantId: rid,
+      versionHash
+    };
+    if (brandLogoCache.size > 300) brandLogoCache.clear();
+    brandLogoCache.set(cacheKey, { data: out, expiresAt: now + 20000 });
+    return out;
+  } catch (_) {
+    return fallback;
+  }
+}
+

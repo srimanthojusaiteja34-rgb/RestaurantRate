@@ -318,6 +318,21 @@ export function applyStudioConfig(cfg) {
     if (lnk.getAttribute("href") !== activeLogoUrl) lnk.setAttribute("href", activeLogoUrl);
   });
 
+  // Dynamic PWA manifest link so Chrome/Add-to-Home-Screen picks up the active logo & restaurant name
+  try {
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    if (manifestLink) {
+      const urlParams = new URLSearchParams(window.location.search);
+      const qrSlug = (urlParams.get("restaurant") || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+      const mParams = new URLSearchParams({
+        v: `${c.logoId || DEFAULT_LOGO_ID}_${(c.customLogoUrl || "").length}`
+      });
+      if (qrSlug) mParams.set("restaurant", qrSlug);
+      const nextHref = `/manifest.json?${mParams.toString()}`;
+      if (manifestLink.getAttribute("href") !== nextHref) manifestLink.setAttribute("href", nextHref);
+    }
+  } catch (_) {}
+
   // Update splash & welcome logo stages (keep animated cloche SVG for default Gold Cloche)
   document.querySelectorAll("#welcomeLogoBtn, #dfSplash .df-cloche-stage").forEach(stage => {
     const svg = stage.querySelector("svg.df-cloche-svg");
@@ -965,20 +980,52 @@ function wireStudioEvents() {
       renderStudio();
       return;
     }
+    const autoSaveLogoSelection = async label => {
+      try {
+        if (studioState.isOwner && studioState.restaurantId) {
+          const compact = {
+            accent: isValidHex(studioState.config.tokens.accent) ? studioState.config.tokens.accent : "#FFB547",
+            themePreset: String(studioState.config.themeId || "obsidian_dark").slice(0, 60),
+            mode: studioState.config.mode === "light" ? "light" : "dark",
+            fontFamily: String(studioState.config.fontFamily || "Plus Jakarta Sans").slice(0, 60),
+            widgetsOrder: studioState.config.widgetsOrder.slice(0, 14),
+            hiddenWidgets: studioState.config.hiddenWidgets.slice(0, 14),
+            studioJson: JSON.stringify(studioState.config).slice(0, 28000)
+          };
+          await saveRestaurantUiConfig(studioState.restaurantId, compact);
+          studioState.savedSnapshot = structuredClone(studioState.config);
+          studioState.unsaved = false;
+          toast(`${label} — customers scanning your QR now see it!`, "success");
+          return;
+        }
+        const curMode = window.__dineflowGetMode ? window.__dineflowGetMode() : "";
+        if (curMode === "admin" && window.__dineflowAccounts?.publishGlobalDesignNow) {
+          await window.__dineflowAccounts.publishGlobalDesignNow();
+          studioState.savedSnapshot = structuredClone(studioState.config);
+          studioState.unsaved = false;
+          toast(`${label} — published globally to all apps!`, "success");
+          return;
+        }
+      } catch (err) {
+        console.warn("Logo auto-save skipped:", err?.message || err);
+      }
+      toast(`${label} (saved on this device).`, "info");
+    };
+
     const logoTile = e.target.closest("[data-st-logo-id]");
     if (logoTile) {
       const nextId = logoTile.dataset.stLogoId;
       pushUndo("App Logo", "brand");
       applyStudioConfig({ ...studioState.config, logoId: nextId, customLogoUrl: "" });
       renderStudio();
-      toast("App logo updated!", "success");
+      await autoSaveLogoSelection("Logo updated");
       return;
     }
     if (e.target.id === "stRemoveCustomLogoBtn") {
       pushUndo("Reset Logo", "brand");
       applyStudioConfig({ ...studioState.config, logoId: DEFAULT_LOGO_ID, customLogoUrl: "" });
       renderStudio();
-      toast("Switched back to preset logo.", "info");
+      await autoSaveLogoSelection("Switched back to preset logo");
       return;
     }
     const jump = e.target.closest("[data-st-jump]");
@@ -1341,7 +1388,7 @@ function wireStudioEvents() {
             const img = new Image();
             img.onerror = () => reject(new Error("Invalid image file."));
             img.onload = () => {
-              const size = 192;
+              const size = 160;
               const canvas = document.createElement("canvas");
               canvas.width = size;
               canvas.height = size;
@@ -1350,9 +1397,14 @@ function wireStudioEvents() {
               const w = img.width * scale;
               const h = img.height * scale;
               ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
-              let out = canvas.toDataURL("image/webp", 0.82);
-              if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/png");
-              if (out.length > 90000) out = canvas.toDataURL("image/jpeg", 0.72);
+              let out = canvas.toDataURL("image/webp", 0.78);
+              if (!out.startsWith("data:image/webp") || out.length > 20000) {
+                for (const q of [0.72, 0.58, 0.45, 0.34]) {
+                  const cand = canvas.toDataURL("image/jpeg", q);
+                  out = cand;
+                  if (cand.length <= 18500) break;
+                }
+              }
               resolve(out);
             };
             img.src = reader.result;
@@ -1362,7 +1414,26 @@ function wireStudioEvents() {
         pushUndo("Custom Logo", "brand");
         applyStudioConfig({ ...studioState.config, logoId: "custom", customLogoUrl: dataUrl });
         renderStudio();
-        toast("Custom logo uploaded & applied!", "success");
+        if (studioState.isOwner && studioState.restaurantId) {
+          const compact = {
+            accent: isValidHex(studioState.config.tokens.accent) ? studioState.config.tokens.accent : "#FFB547",
+            themePreset: String(studioState.config.themeId || "obsidian_dark").slice(0, 60),
+            mode: studioState.config.mode === "light" ? "light" : "dark",
+            fontFamily: String(studioState.config.fontFamily || "Plus Jakarta Sans").slice(0, 60),
+            widgetsOrder: studioState.config.widgetsOrder.slice(0, 14),
+            hiddenWidgets: studioState.config.hiddenWidgets.slice(0, 14),
+            studioJson: JSON.stringify(studioState.config).slice(0, 28000)
+          };
+          await saveRestaurantUiConfig(studioState.restaurantId, compact).catch(() => {});
+          studioState.savedSnapshot = structuredClone(studioState.config);
+          studioState.unsaved = false;
+          toast("Custom logo saved — customers scanning your QR now see it!", "success");
+        } else if ((window.__dineflowGetMode ? window.__dineflowGetMode() : "") === "admin" && window.__dineflowAccounts?.publishGlobalDesignNow) {
+          await window.__dineflowAccounts.publishGlobalDesignNow().catch(() => {});
+          toast("Custom logo published globally to all apps!", "success");
+        } else {
+          toast("Custom logo uploaded & applied!", "success");
+        }
       } catch (err) { toast(err?.message || "Could not load logo.", "error"); }
       return;
     }
@@ -1449,9 +1520,14 @@ export function initDesignStudio() {
         logoId: globalCfg.logoId || cur.logoId || DEFAULT_LOGO_ID,
         customLogoUrl: globalCfg.logoId === "custom" ? (globalCfg.customLogoUrl || "") : ""
       };
-      // When Super Admin publishes a Global Design, apply immediately across all accounts.
+      // When Super Admin publishes a Global Design, apply immediately across all accounts,
+      // but preserve a scanned restaurant's own custom logo if the customer opened that restaurant's QR.
       studioState.globalConfig = merged;
       studioState.mandatoryLocks = Array.isArray(mandatoryLocks) ? mandatoryLocks : [];
+      if (studioState.hasRestaurantLogo) {
+        merged.logoId = studioState.config.logoId;
+        merged.customLogoUrl = studioState.config.customLogoUrl || "";
+      }
       try { localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
       applyStudioConfig(merged);
       renderStudio();
@@ -1459,11 +1535,19 @@ export function initDesignStudio() {
     syncRestaurant(restId, isOwner, uiConfig) {
       studioState.restaurantId = restId || "";
       studioState.isOwner = Boolean(isOwner);
-      if (!uiConfig || !uiConfig.studioJson) return;
+      const g = studioState.globalConfig;
+      const defaultLogoId = g?.logoId || DEFAULT_LOGO_ID;
+      const defaultCustomLogo = defaultLogoId === "custom" ? (g?.customLogoUrl || "") : "";
+      if (!uiConfig || !uiConfig.studioJson) {
+        studioState.hasRestaurantLogo = false;
+        const resetLogoCfg = { ...studioState.config, logoId: defaultLogoId, customLogoUrl: defaultCustomLogo };
+        applyStudioConfig(resetLogoCfg);
+        renderStudio();
+        return;
+      }
       try {
         const parsed = JSON.parse(uiConfig.studioJson);
         const locks = new Set(Array.isArray(studioState.mandatoryLocks) ? studioState.mandatoryLocks : []);
-        const g = studioState.globalConfig;
         const merged = { ...parsed };
         if (g && locks.size) {
           if (locks.has("theme")) {
@@ -1474,6 +1558,17 @@ export function initDesignStudio() {
           if (locks.has("typography")) { merged.fontFamily = g.fontFamily; merged.headingFont = g.headingFont; merged.fontSizePx = g.fontSizePx; }
           if (locks.has("components")) { merged.cardStyle = g.cardStyle; merged.buttonStyle = g.buttonStyle; merged.inputStyle = g.inputStyle; merged.borderRadiusPx = g.borderRadiusPx; }
           if (locks.has("layout")) { merged.layoutPreset = g.layoutPreset; }
+        }
+        // Strict per-QR logo isolation: ALWAYS use the scanned restaurant's own logo if set;
+        // otherwise cleanly fall back to global/default (never bleed another restaurant's cached logo).
+        if (parsed.logoId || parsed.customLogoUrl) {
+          studioState.hasRestaurantLogo = true;
+          merged.logoId = parsed.logoId || DEFAULT_LOGO_ID;
+          merged.customLogoUrl = merged.logoId === "custom" ? (parsed.customLogoUrl || "") : "";
+        } else {
+          studioState.hasRestaurantLogo = false;
+          merged.logoId = defaultLogoId;
+          merged.customLogoUrl = defaultCustomLogo;
         }
         studioState.savedSnapshot = merged;
         applyStudioConfig(merged);

@@ -1660,6 +1660,10 @@
     "Neon": "ನಿಯಾನ್",
     "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "ಈ ರೆಸ್ಟೋರೆಂಟ್ ಪ್ರಸ್ತುತ ಖಾಸಗಿಯಾಗಿದೆ. ಸಾರ್ವಜನಿಕ ರೆಸ್ಟೋರೆಂಟ್‌ಗಳಿಗೆ ಮಾತ್ರ ವಿಮರ್ಶೆಗಳನ್ನು ಅನುಮತಿಸಲಾಗಿದೆ.",
     "This dish is currently hidden from customer reviews.": "ಈ ಭಕ್ಷ್ಯ ಪ್ರಸ್ತುತ ಗ್ರಾಹಕರ ವಿಮರ್ಶೆಗಳಿಂದ ಮರೆಮಾಡಲಾಗಿದೆ.",
-    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "ಈಗ ನಿಮ್ಮ ರೇಟಿಂಗ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು 2 ಸೆಕೆಂಡ್ ಕಾದು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "ಈಗ ನಿಮ್ಮ ರೇಟಿಂಗ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು 2 ಸೆಕೆಂಡ್ ಕಾದು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    "Logo updated — customers scanning your QR now see it!": "ಲೋಗೋ ನವೀಕರಿಸಲಾಗಿದೆ — ನಿಮ್ಮ ಕ್ಯೂಆರ್ ಸ್ಕ್ಯಾನ್ ಮಾಡುವ ಗ್ರಾಹಕರು ಈಗ ಇದನ್ನು ನೋಡುತ್ತಾರೆ!",
+    "Logo updated — published globally to all apps!": "ಲೋಗೋ ನವೀಕರಿಸಲಾಗಿದೆ — ಎಲ್ಲಾ ಆ್ಯಪ್‌ಗಳಿಗೆ ಜಾಗತಿಕವಾಗಿ ಪ್ರಕಟಿಸಲಾಗಿದೆ!",
+    "Custom logo saved — customers scanning your QR now see it!": "ಕಸ್ಟಮ್ ಲೋಗೋ ಉಳಿಸಲಾಗಿದೆ — ನಿಮ್ಮ ಕ್ಯೂಆರ್ ಸ್ಕ್ಯಾನ್ ಮಾಡುವ ಗ್ರಾಹಕರು ಈಗ ಇದನ್ನು ನೋಡುತ್ತಾರೆ!",
+    "Custom logo published globally to all apps!": "ಕಸ್ಟಮ್ ಲೋಗೋ ಎಲ್ಲಾ ಆ್ಯಪ್‌ಗಳಿಗೆ ಜಾಗತಿಕವಾಗಿ ಪ್ರಕಟಿಸಲಾಗಿದೆ!"
   }
 }

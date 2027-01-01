@@ -37,7 +37,8 @@ const {
   getAdminTeamInfo,
   manageAdminTeam,
   getCallerModeInfo,
-  createServerOrder
+  createServerOrder,
+  getBrandLogoConfig
 } = require("./account-engine");
 
 // Load local .env safely if present (excluded from git & Cloud Run uploads)
@@ -1102,6 +1103,90 @@ async function handleOrderCreate(req, res) {
   }
 }
 
+let cachedLogosModule = null;
+async function getLogosModule() {
+  if (!cachedLogosModule) cachedLogosModule = await import("./rms-logos.js");
+  return cachedLogosModule;
+}
+
+async function handleBrandIcon(req, res, parsedUrl) {
+  try {
+    const rid = String(parsedUrl.searchParams.get("restaurant") || "").trim();
+    const cfg = await getBrandLogoConfig(rid);
+    if (cfg.logoId === "custom" && cfg.customLogoUrl) {
+      const m = cfg.customLogoUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (m) {
+        const buf = Buffer.from(m[2], "base64");
+        send(res, 200, m[1], buf, { "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" });
+        return;
+      }
+    }
+    const logosMod = await getLogosModule();
+    const found = (logosMod.STUDIO_LOGOS || []).find(l => l.id === cfg.logoId) || logosMod.STUDIO_LOGOS[0];
+    if (found?.url?.startsWith("data:image/svg+xml;utf8,")) {
+      const svgStr = decodeURIComponent(found.url.slice("data:image/svg+xml;utf8,".length));
+      send(res, 200, "image/svg+xml; charset=utf-8", svgStr, { "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" });
+      return;
+    }
+    const assetRel = found?.url?.startsWith("/assets/") ? found.url.slice(1) : "assets/dineflow-cloche-192.png";
+    const safeAsset = path.resolve(ROOT, assetRel);
+    if (safeAsset.startsWith(path.join(ROOT, "assets") + path.sep) && fs.existsSync(safeAsset)) {
+      const buf = fs.readFileSync(safeAsset);
+      send(res, 200, "image/png", buf, { "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" });
+      return;
+    }
+  } catch (_) {}
+  try {
+    const fallbackBuf = fs.readFileSync(path.join(ROOT, "assets", "dineflow-cloche-192.png"));
+    send(res, 200, "image/png", fallbackBuf, { "Cache-Control": "public, max-age=300" });
+  } catch (_) {
+    send(res, 404, "text/plain; charset=utf-8", "Icon not found", { "Cache-Control": "no-store" });
+  }
+}
+
+async function handleDynamicManifest(req, res, parsedUrl) {
+  try {
+    const rid = String(parsedUrl.searchParams.get("restaurant") || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
+    const baseRaw = fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8");
+    const manifest = JSON.parse(baseRaw);
+    const cfg = await getBrandLogoConfig(rid);
+    const q = new URLSearchParams({ v: cfg.versionHash || "1" });
+    if (rid) q.set("restaurant", rid);
+    const iconUrl = `/api/brand/icon?${q.toString()}`;
+    const isCustomBinary = cfg.logoId === "custom" && cfg.customLogoUrl;
+    const isClassicPng = ["cloche_gold", "dineflow_classic", "food_rate_badge"].includes(cfg.logoId);
+    const iconType = isCustomBinary
+      ? (cfg.customLogoUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,/)?.[1] || "image/png")
+      : (isClassicPng ? "image/png" : "image/svg+xml");
+
+    manifest.name = cfg.brandName || "DineFlow";
+    manifest.short_name = String(cfg.brandName || "DineFlow").slice(0, 20);
+    manifest.id = rid ? `/?restaurant=${rid}` : "/";
+    manifest.start_url = rid ? `/?restaurant=${rid}` : "/";
+    manifest.icons = iconType === "image/svg+xml"
+      ? [
+          { src: iconUrl, sizes: "any", type: "image/svg+xml", purpose: "any" },
+          { src: iconUrl, sizes: "192x192 512x512", type: "image/svg+xml", purpose: "maskable" }
+        ]
+      : [
+          { src: iconUrl, sizes: "192x192", type: iconType, purpose: "any" },
+          { src: iconUrl, sizes: "512x512", type: iconType, purpose: "any" },
+          { src: iconUrl, sizes: "192x192", type: iconType, purpose: "maskable" }
+        ];
+    if (Array.isArray(manifest.shortcuts)) {
+      manifest.shortcuts = manifest.shortcuts.map(sc => ({ ...sc, icons: [{ src: iconUrl, sizes: isClassicPng ? "192x192" : "any" }] }));
+    }
+    send(res, 200, "application/manifest+json; charset=utf-8", JSON.stringify(manifest), { "Cache-Control": "no-cache, must-revalidate" });
+  } catch (_) {
+    try {
+      const baseRaw = fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8");
+      send(res, 200, "application/manifest+json; charset=utf-8", baseRaw, { "Cache-Control": "no-cache, must-revalidate" });
+    } catch (__) {
+      send(res, 500, "text/plain; charset=utf-8", "Manifest unavailable", { "Cache-Control": "no-store" });
+    }
+  }
+}
+
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
@@ -1232,6 +1317,8 @@ const server = http.createServer((req, res) => {
   if (pathname === "/api/admin/team" && reqMethod === "GET") { handleAdminTeamGet(req, res); return; }
   if (pathname === "/api/admin/team" && reqMethod === "POST") { handleAdminTeamPost(req, res); return; }
   if (pathname === "/api/orders/create" && reqMethod === "POST") { handleOrderCreate(req, res); return; }
+  if (pathname === "/api/brand/icon" && (reqMethod === "GET" || reqMethod === "HEAD")) { handleBrandIcon(req, res, parsedUrl); return; }
+  if (pathname === "/manifest.json" && (reqMethod === "GET" || reqMethod === "HEAD")) { handleDynamicManifest(req, res, parsedUrl); return; }
 
   if (pathname.startsWith("/api/")) {
     sendJson(res, 404, { error: "API endpoint not found." });

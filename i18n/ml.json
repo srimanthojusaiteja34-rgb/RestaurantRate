@@ -1662,6 +1662,10 @@
     "Neon": "നിയോൺ",
     "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "ഈ റെസ്റ്റോറന്റ് നിലവിൽ സ്വകാര്യമാണ്. പൊതു റെസ്റ്റോറന്റുകൾക്ക് മാത്രമേ അവലോകനങ്ങൾ അനുവദിക്കൂ.",
     "This dish is currently hidden from customer reviews.": "ഈ വിഭവം നിലവിൽ ഉപഭോക്തൃ അവലോകനങ്ങളിൽ നിന്ന് മറച്ചിരിക്കുകയാണ്.",
-    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "നിങ്ങളുടെ റേറ്റിംഗ് ഇപ്പോൾ സേവ് ചെയ്യാനായില്ല. 2 സെക്കൻഡ് കാത്തിരുന്ന് വീണ്ടും ശ്രമിക്കുക."
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "നിങ്ങളുടെ റേറ്റിംഗ് ഇപ്പോൾ സേവ് ചെയ്യാനായില്ല. 2 സെക്കൻഡ് കാത്തിരുന്ന് വീണ്ടും ശ്രമിക്കുക.",
+    "Logo updated — customers scanning your QR now see it!": "ലോഗോ പുതുക്കി — നിങ്ങളുടെ ക്യുആർ സ്കാൻ ചെയ്യുന്ന ഉപഭോക്താക്കൾ ഇനി ഇത് കാണും!",
+    "Logo updated — published globally to all apps!": "ലോഗോ പുതുക്കി — എല്ലാ ആപ്പുകളിലേക്കും ആഗോളമായി പ്രസിദ്ധീകരിച്ചു!",
+    "Custom logo saved — customers scanning your QR now see it!": "കസ്റ്റം ലോഗോ സേവ് ചെയ്തു — നിങ്ങളുടെ ക്യുആർ സ്കാൻ ചെയ്യുന്ന ഉപഭോക്താക്കൾ ഇനി ഇത് കാണും!",
+    "Custom logo published globally to all apps!": "കസ്റ്റം ലോഗോ എല്ലാ ആപ്പുകളിലേക്കും ആഗോളമായി പ്രസിദ്ധീകരിച്ചു!"
   }
 }

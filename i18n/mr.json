@@ -1723,6 +1723,10 @@
     "Neon": "निऑन",
     "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "हे रेस्टॉरंट सध्या खाजगी आहे. ग्राहक पुनरावलोकने फक्त सार्वजनिक रेस्टॉरंटसाठी उपलब्ध आहेत.",
     "This dish is currently hidden from customer reviews.": "हा पदार्थ सध्या ग्राहक पुनरावलोकनांपासून लपविला आहे.",
-    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "सध्या तुमचे रेटिंग सेव्ह झाले नाही. कृपया 2 सेकंद थांबून पुन्हा प्रयत्न करा."
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "सध्या तुमचे रेटिंग सेव्ह झाले नाही. कृपया 2 सेकंद थांबून पुन्हा प्रयत्न करा.",
+    "Logo updated — customers scanning your QR now see it!": "लोगो अपडेट झाला — तुमचा क्यूआर स्कॅन करणारे ग्राहक आता तो पाहतील!",
+    "Logo updated — published globally to all apps!": "लोगो अपडेट झाला — सर्व अ‍ॅप्सवर ग्लोबली प्रकाशित झाला!",
+    "Custom logo saved — customers scanning your QR now see it!": "कस्टम लोगो सेव्ह झाला — तुमचा क्यूआर स्कॅन करणारे ग्राहक आता तो पाहतील!",
+    "Custom logo published globally to all apps!": "कस्टम लोगो सर्व अ‍ॅप्सवर ग्लोबली प्रकाशित झाला!"
   }
 }

@@ -1,9 +1,9 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v67)
+   DineFlow — Progressive Web App Service Worker (v68)
    Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v67";
+const CACHE_NAME = "dineflow-pwa-v68";
 const OFFLINE_URL = "/offline.html";
 
 // Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
@@ -16,9 +16,9 @@ const PRECACHE_URLS = [
   "/rms-studio.css?v=67",
   "/rms-anim.css?v=62",
   "/rms-accounts.css?v=57",
-  "/script.js?v=67",
+  "/script.js?v=68",
   "/rms-app.js?v=67",
-  "/rms-studio.js?v=67",
+  "/rms-studio.js?v=68",
   "/rms-anim.js?v=62",
   "/rms-accounts.js?v=67",
   "/rms-studio-themes.js",
@@ -27,7 +27,6 @@ const PRECACHE_URLS = [
   "/rms-i18n.js",
   "/maps-shim.js",
   "/firebase.js",
-  "/manifest.json?v=4",
   "/offline.html",
   "/assets/dineflow-cloche-192.png",
   "/assets/dineflow-cloche-512.png",
@@ -37,11 +36,12 @@ const PRECACHE_URLS = [
   "/assets/dineflow-cloche-full.png"
 ];
 
-// Never cache Firebase Auth, Firestore live sync, API proxies, vendor bundles, APK downloads, assetlinks, or external API calls
+// Never cache Firebase Auth, Firestore live sync, API proxies, dynamic manifest, vendor bundles, APK downloads, assetlinks, or external API calls
 function shouldBypassCache(url) {
   const host = url.hostname;
   if (url.origin !== self.location.origin) return true;
   if (
+    url.pathname === "/manifest.json" ||
     url.pathname.startsWith("/download/") ||
     url.pathname.startsWith("/.well-known/") ||
     url.pathname.startsWith("/api/") ||

@@ -1699,6 +1699,10 @@
     "Neon": "নিয়ন",
     "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "এই রেস্টুরেন্টটি বর্তমানে ব্যক্তিগত। শুধুমাত্র পাবলিক রেস্টুরেন্টে গ্রাহক রিভিউ চালু আছে।",
     "This dish is currently hidden from customer reviews.": "এই খাবারটি বর্তমানে গ্রাহক রিভিউ থেকে লুকানো আছে।",
-    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "এই মুহূর্তে আপনার রেটিং সংরক্ষণ করা যায়নি। অনুগ্রহ করে ২ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।"
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "এই মুহূর্তে আপনার রেটিং সংরক্ষণ করা যায়নি। অনুগ্রহ করে ২ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।",
+    "Logo updated — customers scanning your QR now see it!": "লোগো আপডেট হয়েছে — আপনার কিউআর স্ক্যান করা গ্রাহকরা এখন এটি দেখবেন!",
+    "Logo updated — published globally to all apps!": "লোগো আপডেট হয়েছে — সব অ্যাপে গ্লোবালি প্রকাশিত হয়েছে!",
+    "Custom logo saved — customers scanning your QR now see it!": "কাস্টম লোগো সংরক্ষিত হয়েছে — আপনার কিউআর স্ক্যান করা গ্রাহকরা এখন এটি দেখবেন!",
+    "Custom logo published globally to all apps!": "কাস্টম লোগো সব অ্যাপে গ্লোবালি প্রকাশিত হয়েছে!"
   }
 }
