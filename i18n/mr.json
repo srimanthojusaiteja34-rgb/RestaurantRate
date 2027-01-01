@@ -881,7 +881,7 @@
     "Log out ALL devices": "सर्व डिव्हाइसेसवरून लॉग आउट करा",
     "Logged out from all devices.": "सर्व डिव्हाइसेसवरून लॉग आउट झाले.",
     "Login Welcome Text": "लॉगिन स्वागत मजकूर",
-    "Logout": "लॉगआउट",
+    "Logout": "लॉग आउट",
     "Logout All": "सर्व लॉगआउट करा",
     "Logout All Devices": "सर्व डिव्हाइसेस लॉगआउट करा",
     "Longitude": "रेखांश",
@@ -1728,6 +1728,17 @@
     "Logo updated — published globally to all apps!": "लोगो अपडेट झाला — सर्व अ‍ॅप्सवर ग्लोबली प्रकाशित झाला!",
     "Custom logo saved — customers scanning your QR now see it!": "कस्टम लोगो सेव्ह झाला — तुमचा क्यूआर स्कॅन करणारे ग्राहक आता तो पाहतील!",
     "Custom logo published globally to all apps!": "कस्टम लोगो सर्व अ‍ॅप्सवर ग्लोबली प्रकाशित झाला!",
-    "Developed by": "निर्माते:"
+    "Developed by": "निर्माते:",
+    "Access Suspended": "प्रवेश निलंबित केला आहे",
+    "Access Revoked": "प्रवेश रद्द केला आहे",
+    "Session Ended": "सत्र समाप्त झाले",
+    "Your access has been suspended by Admin.": "तुमचा प्रवेश अ‍ॅडमिनने निलंबित केला आहे.",
+    "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.": "तुमचा प्रवेश अ‍ॅडमिनने निलंबित केला आहे. अ‍ॅडमिन तुमचे खाते पुन्हा सक्रिय करेपर्यंत तुमचे रेस्टॉरंट आणि मेनू सुरक्षित राहतील.",
+    "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access.": "तुमचा मालक प्रवेश अ‍ॅडमिनने रद्द केला आहे. प्रवेश पुन्हा मिळवण्यासाठी कृपया प्लॅटफॉर्म अ‍ॅडमिनशी संपर्क साधा.",
+    "Your access has been revoked by Admin. Please contact the platform Admin to restore access.": "तुमचा प्रवेश अ‍ॅडमिनने रद्द केला आहे. प्रवेश पुन्हा मिळवण्यासाठी कृपया प्लॅटफॉर्म अ‍ॅडमिनशी संपर्क साधा.",
+    "You were logged out remotely from all devices by Admin. Please sign in again.": "अ‍ॅडमिनने तुम्हाला सर्व डिव्हाइसेसवरून रिमोटली लॉग आउट केले आहे. कृपया पुन्हा साइन इन करा.",
+    "OK": "ठीक आहे",
+    "Revoke": "रद्द करा",
+    "Reactivate": "पुन्हा सक्रिय करा"
   }
 }

@@ -857,7 +857,7 @@
     "Log out ALL devices": "সব ডিভাইস লগআউট করুন",
     "Logged out from all devices.": "সব ডিভাইস থেকে লগআউট করা হয়েছে।",
     "Login Welcome Text": "লগইন স্বাগত লেখা",
-    "Logout": "লগআউট",
+    "Logout": "লগ আউট",
     "Logout All": "সব লগআউট",
     "Logout All Devices": "সব ডিভাইস লগআউট করুন",
     "Longitude": "দ্রাঘিমাংশ",
@@ -1704,6 +1704,17 @@
     "Logo updated — published globally to all apps!": "লোগো আপডেট হয়েছে — সব অ্যাপে গ্লোবালি প্রকাশিত হয়েছে!",
     "Custom logo saved — customers scanning your QR now see it!": "কাস্টম লোগো সংরক্ষিত হয়েছে — আপনার কিউআর স্ক্যান করা গ্রাহকরা এখন এটি দেখবেন!",
     "Custom logo published globally to all apps!": "কাস্টম লোগো সব অ্যাপে গ্লোবালি প্রকাশিত হয়েছে!",
-    "Developed by": "তৈরি করেছেন"
+    "Developed by": "তৈরি করেছেন",
+    "Access Suspended": "অ্যাক্সেস স্থগিত করা হয়েছে",
+    "Access Revoked": "অ্যাক্সেস বাতিল করা হয়েছে",
+    "Session Ended": "সেশন শেষ হয়েছে",
+    "Your access has been suspended by Admin.": "আপনার অ্যাক্সেস অ্যাডমিন কর্তৃক স্থগিত করা হয়েছে।",
+    "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.": "আপনার অ্যাক্সেস অ্যাডমিন কর্তৃক স্থগিত করা হয়েছে। অ্যাডমিন পুনরায় সক্রিয় না করা পর্যন্ত আপনার রেস্টুরেন্ট ও মেনু নিরাপদে সংরক্ষিত থাকবে।",
+    "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access.": "আপনার মালিক অ্যাক্সেস অ্যাডমিন কর্তৃক বাতিল করা হয়েছে। অ্যাক্সেস পুনরুদ্ধার করতে দয়া করে প্ল্যাটফর্ম অ্যাডমিনের সাথে যোগাযোগ করুন।",
+    "Your access has been revoked by Admin. Please contact the platform Admin to restore access.": "আপনার অ্যাক্সেস অ্যাডমিন কর্তৃক বাতিল করা হয়েছে। অ্যাক্সেস পুনরুদ্ধার করতে দয়া করে প্ল্যাটফর্ম অ্যাডমিনের সাথে যোগাযোগ করুন।",
+    "You were logged out remotely from all devices by Admin. Please sign in again.": "অ্যাডমিন আপনাকে সব ডিভাইস থেকে দূরবর্তীভাবে লগ আউট করেছেন। অনুগ্রহ করে আবার সাইন ইন করুন।",
+    "OK": "ঠিক আছে",
+    "Revoke": "বাতিল করুন",
+    "Reactivate": "পুনরায় সক্রিয় করুন"
   }
 }

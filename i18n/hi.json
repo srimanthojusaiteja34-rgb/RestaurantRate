@@ -819,7 +819,7 @@
     "Log out ALL devices": "सभी डिवाइस से लॉग आउट करें",
     "Logged out from all devices.": "सभी डिवाइस से लॉग आउट हो गया।",
     "Login Welcome Text": "लॉगिन स्वागत संदेश",
-    "Logout": "लॉगआउट",
+    "Logout": "लॉग आउट",
     "Logout All": "सभी लॉगआउट करें",
     "Logout All Devices": "सभी डिवाइस लॉगआउट करें",
     "Longitude": "देशांतर",
@@ -1666,6 +1666,17 @@
     "Logo updated — published globally to all apps!": "लोगो अपडेट हो गया — सभी ऐप पर ग्लोबली प्रकाशित हो गया!",
     "Custom logo saved — customers scanning your QR now see it!": "कस्टम लोगो सहेजा गया — आपका क्यूआर स्कैन करने वाले ग्राहक अब इसे देखेंगे!",
     "Custom logo published globally to all apps!": "कस्टम लोगो सभी ऐप पर ग्लोबली प्रकाशित हो गया!",
-    "Developed by": "डेवलपर:"
+    "Developed by": "डेवलपर:",
+    "Access Suspended": "एक्सेस निलंबित कर दिया गया",
+    "Access Revoked": "एक्सेस रद्द कर दिया गया",
+    "Session Ended": "सत्र समाप्त हो गया",
+    "Your access has been suspended by Admin.": "आपका एक्सेस एडमिन द्वारा निलंबित कर दिया गया है।",
+    "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.": "आपका एक्सेस एडमिन द्वारा निलंबित कर दिया गया है। जब तक एडमिन आपका खाता फिर से सक्रिय नहीं करते, आपका रेस्टोरेंट और मेन्यू सुरक्षित रहेगा।",
+    "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access.": "आपका मालिक एक्सेस एडमिन द्वारा रद्द कर दिया गया है। एक्सेस बहाल करने के लिए कृपया प्लेटफ़ॉर्म एडमिन से संपर्क करें।",
+    "Your access has been revoked by Admin. Please contact the platform Admin to restore access.": "आपका एक्सेस एडमिन द्वारा रद्द कर दिया गया है। एक्सेस बहाल करने के लिए कृपया प्लेटफ़ॉर्म एडमिन से संपर्क करें।",
+    "You were logged out remotely from all devices by Admin. Please sign in again.": "एडमिन ने आपको सभी डिवाइस से रिमोटली लॉग आउट कर दिया है। कृपया फिर से साइन इन करें।",
+    "OK": "ठीक है",
+    "Revoke": "रद्द करें",
+    "Reactivate": "पुनः सक्रिय करें"
   }
 }

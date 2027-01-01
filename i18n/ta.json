@@ -1387,7 +1387,7 @@
     "Supplier saved.": "வழங்குநர் சேமிக்கப்பட்டார்.",
     "Suppliers": "வழங்குநர்கள்",
     "Suspected fake review": "போலி மதிப்பீடாகச் சந்தேகம்",
-    "Suspend": "இடைநீக்கம் செய்",
+    "Suspend": "இடைநிறுத்து",
     "Suspended": "இடைநீக்கம் செய்யப்பட்டது",
     "Switch Account": "கணக்கை மாற்று",
     "Switch light or dark theme": "வெளிர் அல்லது கருமைத் தீமுக்கு மாற்று",
@@ -1710,6 +1710,17 @@
     "Logo updated — published globally to all apps!": "லோகோ புதுப்பிக்கப்பட்டது — அனைத்து செயலிகளுக்கும் வெளியிடப்பட்டது!",
     "Custom logo saved — customers scanning your QR now see it!": "தனிப்பயன் லோகோ சேமிக்கப்பட்டது — உங்கள் க்யூஆர் ஸ்கேன் செய்யும் வாடிக்கையாளர்கள் இதை இப்போது பார்ப்பார்கள்!",
     "Custom logo published globally to all apps!": "தனிப்பயன் லோகோ அனைத்து செயலிகளுக்கும் வெளியிடப்பட்டது!",
-    "Developed by": "உருவாக்கியவர்"
+    "Developed by": "உருவாக்கியவர்",
+    "Access Suspended": "அணுகல் இடைநிறுத்தப்பட்டது",
+    "Access Revoked": "அணுகல் ரத்து செய்யப்பட்டது",
+    "Session Ended": "அமர்வு முடிந்தது",
+    "Your access has been suspended by Admin.": "உங்கள் அணுகல் நிர்வாகியால் இடைநிறுத்தப்பட்டுள்ளது.",
+    "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.": "உங்கள் அணுகல் நிர்வாகியால் இடைநிறுத்தப்பட்டுள்ளது. நிர்வாகி மீண்டும் செயல்படுத்தும் வரை உங்கள் உணவகமும் மெனுவும் பாதுகாப்பாகச் சேமிக்கப்படும்.",
+    "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access.": "உங்கள் உரிமையாளர் அணுகல் நிர்வாகியால் ரத்து செய்யப்பட்டது. அணுகலை மீட்டெடுக்க தள நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
+    "Your access has been revoked by Admin. Please contact the platform Admin to restore access.": "உங்கள் அணுகல் நிர்வாகியால் ரத்து செய்யப்பட்டது. அணுகலை மீட்டெடுக்க தள நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
+    "You were logged out remotely from all devices by Admin. Please sign in again.": "நிர்வாகி உங்களை அனைத்துச் சாதனங்களிலிருந்தும் தொலைவிலிருந்து வெளியேற்றியுள்ளார். மீண்டும் உள்நுழையவும்.",
+    "OK": "சரி",
+    "Revoke": "ரத்து செய்",
+    "Reactivate": "மீண்டும் செயல்படுத்து"
   }
 }

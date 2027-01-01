@@ -1,11 +1,11 @@
 {
-  "webVersion": "69",
+  "webVersion": "70",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Added creator credit ('Developed by Srimanthoju Sai Teja') in the app footer across all pages and in the slide-out menu drawer right near Check for Updates (locked from Design Studio overrides, name kept private without email/phone).",
+  "releaseNotes": "Instant real-time auto-signout across all devices when Admin suspends, revokes, or logs out any Owner or Customer account (with a clear popup notice and redirect to the 3-mode welcome screen), plus quick Suspend / Revoke / Reactivate / Logout buttons in Admin Hub Restaurants & Accounts tabs. Restaurants and menus stay saved safely.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2027-01-01"

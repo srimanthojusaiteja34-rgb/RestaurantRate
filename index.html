@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=69" as="style">
-  <link rel="stylesheet" href="/style.css?v=69">
+  <link rel="preload" href="/style.css?v=70" as="style">
+  <link rel="stylesheet" href="/style.css?v=70">
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=67">
   <link rel="stylesheet" href="/rms-anim.css?v=62">
@@ -1961,7 +1961,7 @@
             <select id="rmsLangSelect" data-no-i18n></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v69</span>
+            <span id="drawerVersionLabel">Web v70</span>
           </div>
           <p class="drawer-creator-credit"><span>Developed by</span> <strong data-no-i18n>Srimanthoju Sai Teja</strong></p>
         </div>
@@ -1985,6 +1985,21 @@
         <div class="logout-confirm-actions">
           <button type="button" class="btn btn-secondary" id="logoutCancelBtn">Cancel</button>
           <button type="button" class="btn logout-confirm-primary" id="logoutConfirmBtn">Log Out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= ACCESS SUSPENDED / REVOKED MODAL ======================= -->
+  <div class="modal-backdrop" id="accessRevokedModal" hidden aria-hidden="true">
+    <div class="modal-sheet logout-confirm-sheet access-revoked-sheet" role="alertdialog" aria-modal="true" aria-labelledby="accessRevokedTitle" aria-describedby="accessRevokedMessage">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="logout-confirm-body">
+        <div class="access-revoked-icon" aria-hidden="true">!</div>
+        <h3 id="accessRevokedTitle">Access Suspended</h3>
+        <p id="accessRevokedMessage">Your access has been suspended by Admin.</p>
+        <div class="access-revoked-actions">
+          <button type="button" class="btn logout-confirm-primary" id="accessRevokedOkBtn">OK</button>
         </div>
       </div>
     </div>
@@ -2859,10 +2874,10 @@
   </footer>
 
   <script type="module" src="/rms-i18n.js"></script>
-  <script type="module" src="/script.js?v=69"></script>
+  <script type="module" src="/script.js?v=70"></script>
   <script type="module" src="/rms-app.js?v=67"></script>
   <script type="module" src="/rms-studio.js?v=68"></script>
   <script type="module" src="/rms-anim.js?v=62"></script>
-  <script type="module" src="/rms-accounts.js?v=67"></script>
+  <script type="module" src="/rms-accounts.js?v=70"></script>
 </body>
 </html>

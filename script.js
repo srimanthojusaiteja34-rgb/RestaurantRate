@@ -97,6 +97,8 @@ import {
   let unsubUserFavorites = null;
   let unsubAdminReports = null;
   let myOwnerAccess = { isAdmin: false, isApproved: false, isSuspended: false, request: null, loaded: false };
+  let hadActiveOwnerAccess = false;
+  let initialOwnerForceLogoutAt = null;
   let appPublicSettings = { allowOwnerRequests: true };
   let adminSettings = { maxApprovedOwners: 25 };
   let adminSecurityLogs = [];
@@ -1309,7 +1311,8 @@ import {
     "nutritionModal",
     "nutritionEditModal",
     "appUpdateModal",
-    "logoutConfirmModal"
+    "logoutConfirmModal",
+    "accessRevokedModal"
   ];
   let openModalStack = [];
   let navSuppressPush = false;
@@ -1389,6 +1392,11 @@ import {
       case "appUpdateModal": closeAppUpdateModal(closeOpts); break;
       case "logoutConfirmModal": {
         const m = document.getElementById("logoutConfirmModal");
+        if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
+        break;
+      }
+      case "accessRevokedModal": {
+        const m = document.getElementById("accessRevokedModal");
         if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
         break;
       }
@@ -7069,7 +7077,53 @@ import {
         if (confirmBtn) confirmBtn.disabled = false;
       }
     };
+    const closeAccessRevokedModal = () => {
+      const m = document.getElementById("accessRevokedModal");
+      if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
+      syncBodyModalLock();
+    };
+    let forceSignOutInFlight = false;
+    const forceSignOutWithNotice = async (title = "Access Suspended", message = "Your access has been suspended by Admin.") => {
+      if (forceSignOutInFlight) return;
+      forceSignOutInFlight = true;
+      try {
+        if (typeof closeNavDrawer === "function") closeNavDrawer();
+        ALL_MODAL_IDS.forEach(id => {
+          if (id !== "accessRevokedModal" && isModalVisible(id)) closeModalById(id, { skipHistoryPop: true });
+        });
+        await window.__dineflowAccounts?.revokeCurrentSession?.().catch(() => {});
+        previewFromMode = "";
+        qrCustomerLocked = false;
+        await signOutUser().catch(() => {});
+        cloudRestaurants = {};
+        myOwnerAccess = { isAdmin: false, isApproved: false, isSuspended: false, request: null, loaded: false };
+        adminRequests = [];
+        adminApproved = [];
+        ownerOrders = [];
+        customerOrders = [];
+        cart.clear();
+        state = createInitialState();
+        saveState();
+        window.__dineflowAccounts?.selectLoginMode?.("customer");
+        applyAppModeUi();
+        renderHeaderAndBadges();
+        renderMenu();
+        renderQrView();
+        renderAuthPages();
+        switchView("owner-auth", { replace: true });
+        const titleEl = document.getElementById("accessRevokedTitle");
+        const msgEl = document.getElementById("accessRevokedMessage");
+        const m = document.getElementById("accessRevokedModal");
+        if (titleEl) titleEl.textContent = title;
+        if (msgEl) msgEl.textContent = message;
+        if (m) { m.hidden = false; m.setAttribute("aria-hidden", "false"); }
+        syncBodyModalLock();
+      } finally {
+        setTimeout(() => { forceSignOutInFlight = false; }, 1200);
+      }
+    };
     window.__dineflowRequestLogout = openLogoutModal;
+    window.__dineflowForceSignOut = forceSignOutWithNotice;
     document.getElementById("ownerSignOutBtn").addEventListener("click", openLogoutModal);
     document.getElementById("customerSignOutBtn").addEventListener("click", openLogoutModal);
     document.getElementById("drawerLogoutBtn")?.addEventListener("click", openLogoutModal);
@@ -7077,6 +7131,10 @@ import {
     document.getElementById("logoutConfirmBtn")?.addEventListener("click", performSignOut);
     document.getElementById("logoutConfirmModal")?.addEventListener("click", e => {
       if (e.target.id === "logoutConfirmModal") closeLogoutModal();
+    });
+    document.getElementById("accessRevokedOkBtn")?.addEventListener("click", closeAccessRevokedModal);
+    document.getElementById("accessRevokedModal")?.addEventListener("click", e => {
+      if (e.target.id === "accessRevokedModal") closeAccessRevokedModal();
     });
 
     document.getElementById("ownerRequestForm").addEventListener("submit", async e => {
@@ -8084,6 +8142,8 @@ import {
       stopPublicMenuListener();
       cloudRestaurants = {};
       myOwnerAccess = { isAdmin: false, isApproved: false, isSuspended: false, request: null, loaded: false };
+      hadActiveOwnerAccess = false;
+      initialOwnerForceLogoutAt = null;
       appPublicSettings = { allowOwnerRequests: true };
       adminSettings = { maxApprovedOwners: 25 };
       adminSecurityLogs = [];
@@ -8163,11 +8223,47 @@ import {
         }
       );
 
-      // Subscribe to this user's own owner-permission status
+      // Subscribe to this user's own owner-permission status (live <1s auto-signout on Admin suspend/revoke/remote logout)
       unsubMyAccess = subscribeMyOwnerAccess(
         currentUser,
         accessState => {
           myOwnerAccess = accessState;
+          if (!isEffectiveAdmin() && accessState.loaded) {
+            if (accessState.isSuspended) {
+              const isRev = Boolean(accessState.revokedByAdmin);
+              window.__dineflowForceSignOut?.(
+                isRev ? "Access Revoked" : "Access Suspended",
+                isRev
+                  ? "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access."
+                  : "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account."
+              );
+              return;
+            }
+            if (hadActiveOwnerAccess && !accessState.isApproved) {
+              window.__dineflowForceSignOut?.(
+                "Access Revoked",
+                "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access."
+              );
+              return;
+            }
+            if (
+              initialOwnerForceLogoutAt !== null &&
+              accessState.forceLogoutAt &&
+              accessState.forceLogoutAt !== initialOwnerForceLogoutAt
+            ) {
+              window.__dineflowForceSignOut?.(
+                "Session Ended",
+                "You were logged out remotely from all devices by Admin. Please sign in again."
+              );
+              return;
+            }
+            if (initialOwnerForceLogoutAt === null) {
+              initialOwnerForceLogoutAt = accessState.forceLogoutAt || "";
+            }
+            if (accessState.isApproved && !accessState.isSuspended) {
+              hadActiveOwnerAccess = true;
+            }
+          }
           renderAuthPages();
           if (activeView === "qr") renderQrView();
         },
@@ -10623,7 +10719,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "69";
+  const CURRENT_WEB_VERSION = "70";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

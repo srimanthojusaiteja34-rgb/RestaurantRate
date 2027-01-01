@@ -800,7 +800,7 @@
     "Log out ALL devices": "అన్ని పరికరాలను లాగ్అవుట్ చేయి",
     "Logged out from all devices.": "అన్ని పరికరాల నుండి లాగ్అవుట్ చేయబడింది.",
     "Login Welcome Text": "లాగిన్ స్వాగత వచనం",
-    "Logout": "లాగ్అవుట్",
+    "Logout": "లాగ్ అవుట్",
     "Logout All": "అన్నీ లాగ్అవుట్",
     "Logout All Devices": "అన్ని పరికరాలను లాగ్అవుట్ చేయి",
     "Longitude": "రేఖాంశం",
@@ -1324,7 +1324,7 @@
     "Supplier saved.": "సరఫరాదారు సేవ్ చేయబడ్డారు.",
     "Suppliers": "సరఫరాదారులు",
     "Suspected fake review": "నకిలీ సమీక్షగా అనుమానం",
-    "Suspend": "సస్పెండ్ చేయి",
+    "Suspend": "నిలిపివేయి",
     "Suspended": "సస్పెండ్ చేయబడింది",
     "Switch Account": "ఖాతా మార్చండి",
     "Switch light or dark theme": "లైట్ లేదా డార్క్ థీమ్ మార్చండి",
@@ -1647,6 +1647,17 @@
     "Logo updated — published globally to all apps!": "లోగో నవీకరించబడింది — అన్ని యాప్‌లకు గ్లోబల్‌గా ప్రచురించబడింది!",
     "Custom logo saved — customers scanning your QR now see it!": "కస్టమ్ లోగో సేవ్ అయింది — మీ క్యూఆర్ స్కాన్ చేసే కస్టమర్లు ఇప్పుడు దీనిని చూస్తారు!",
     "Custom logo published globally to all apps!": "కస్టమ్ లోగో అన్ని యాప్‌లకు గ్లోబల్‌గా ప్రచురించబడింది!",
-    "Developed by": "రూపొందించినవారు"
+    "Developed by": "రూపొందించినవారు",
+    "Access Suspended": "యాక్సెస్ నిలిపివేయబడింది",
+    "Access Revoked": "యాక్సెస్ రద్దు చేయబడింది",
+    "Session Ended": "సెషన్ ముగిసింది",
+    "Your access has been suspended by Admin.": "మీ యాక్సెస్ అడ్మిన్ ద్వారా నిలిపివేయబడింది.",
+    "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.": "మీ యాక్సెస్ అడ్మిన్ ద్వారా నిలిపివేయబడింది. అడ్మిన్ మీ ఖాతాను మళ్లీ సక్రియం చేసే వరకు మీ రెస్టారెంట్ మరియు మెనూ సురక్షితంగా సేవ్ చేయబడి ఉంటాయి.",
+    "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access.": "మీ యజమాని యాక్సెస్ అడ్మిన్ ద్వారా రద్దు చేయబడింది. యాక్సెస్‌ను పునరుద్ధరించడానికి దయచేసి ప్లాట్‌ఫారమ్ అడ్మిన్‌ను సంప్రదించండి.",
+    "Your access has been revoked by Admin. Please contact the platform Admin to restore access.": "మీ యాక్సెస్ అడ్మిన్ ద్వారా రద్దు చేయబడింది. యాక్సెస్‌ను పునరుద్ధరించడానికి దయచేసి ప్లాట్‌ఫారమ్ అడ్మిన్‌ను సంప్రదించండి.",
+    "You were logged out remotely from all devices by Admin. Please sign in again.": "అడ్మిన్ మిమ్మల్ని అన్ని పరికరాల నుండి రిమోట్‌గా లాగ్ అవుట్ చేశారు. దయచేసి మళ్లీ సైన్ ఇన్ చేయండి.",
+    "OK": "సరే",
+    "Revoke": "రద్దు చేయి",
+    "Reactivate": "మళ్లీ సక్రియం చేయి"
   }
 }

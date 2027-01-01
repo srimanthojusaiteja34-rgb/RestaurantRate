@@ -819,7 +819,7 @@
     "Log out ALL devices": "ਸਾਰੀਆਂ ਡਿਵਾਈਸਾਂ ਤੋਂ ਲੌਗਆਊਟ ਕਰੋ",
     "Logged out from all devices.": "ਸਾਰੀਆਂ ਡਿਵਾਈਸਾਂ ਤੋਂ ਲੌਗਆਊਟ ਹੋ ਗਿਆ।",
     "Login Welcome Text": "ਲੌਗਇਨ ਸਵਾਗਤ ਲਿਖਤ",
-    "Logout": "ਲੌਗਆਊਟ",
+    "Logout": "ਲਾਗ ਆਊਟ",
     "Logout All": "ਸਭ ਤੋਂ ਲੌਗਆਊਟ",
     "Logout All Devices": "ਸਾਰੀਆਂ ਡਿਵਾਈਸਾਂ ਤੋਂ ਲੌਗਆਊਟ",
     "Longitude": "ਦੇਸ਼ਾਂਤਰ",
@@ -1666,6 +1666,17 @@
     "Logo updated — published globally to all apps!": "ਲੋਗੋ ਅੱਪਡੇਟ ਹੋ ਗਿਆ — ਸਾਰੀਆਂ ਐਪਾਂ 'ਤੇ ਗਲੋਬਲੀ ਪ੍ਰਕਾਸ਼ਿਤ ਹੋ ਗਿਆ!",
     "Custom logo saved — customers scanning your QR now see it!": "ਕਸਟਮ ਲੋਗੋ ਸੰਭਾਲਿਆ ਗਿਆ — ਤੁਹਾਡਾ ਕਿਊਆਰ ਸਕੈਨ ਕਰਨ ਵਾਲੇ ਗਾਹਕ ਹੁਣ ਇਸਨੂੰ ਦੇਖਣਗੇ!",
     "Custom logo published globally to all apps!": "ਕਸਟਮ ਲੋਗੋ ਸਾਰੀਆਂ ਐਪਾਂ 'ਤੇ ਗਲੋਬਲੀ ਪ੍ਰਕਾਸ਼ਿਤ ਹੋ ਗਿਆ!",
-    "Developed by": "ਤਿਆਰਕਰਤਾ:"
+    "Developed by": "ਤਿਆਰਕਰਤਾ:",
+    "Access Suspended": "ਪਹੁੰਚ ਮੁਅੱਤਲ ਕਰ ਦਿੱਤੀ ਗਈ ਹੈ",
+    "Access Revoked": "ਪਹੁੰਚ ਰੱਦ ਕਰ ਦਿੱਤੀ ਗਈ ਹੈ",
+    "Session Ended": "ਸੈਸ਼ਨ ਸਮਾਪਤ ਹੋ ਗਿਆ",
+    "Your access has been suspended by Admin.": "ਤੁਹਾਡੀ ਪਹੁੰਚ ਐਡਮਿਨ ਵੱਲੋਂ ਮੁਅੱਤਲ ਕਰ ਦਿੱਤੀ ਗਈ ਹੈ।",
+    "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.": "ਤੁਹਾਡੀ ਪਹੁੰਚ ਐਡਮਿਨ ਵੱਲੋਂ ਮੁਅੱਤਲ ਕਰ ਦਿੱਤੀ ਗਈ ਹੈ। ਜਦੋਂ ਤੱਕ ਐਡਮਿਨ ਤੁਹਾਡਾ ਖਾਤਾ ਮੁੜ ਚਾਲੂ ਨਹੀਂ ਕਰਦਾ, ਤੁਹਾਡਾ ਰੈਸਟੋਰੈਂਟ ਅਤੇ ਮੀਨੂ ਸੁਰੱਖਿਅਤ ਰਹਿਣਗੇ।",
+    "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access.": "ਤੁਹਾਡੀ ਮਾਲਕ ਪਹੁੰਚ ਐਡਮਿਨ ਵੱਲੋਂ ਰੱਦ ਕਰ ਦਿੱਤੀ ਗਈ ਹੈ। ਪਹੁੰਚ ਬਹਾਲ ਕਰਨ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਪਲੇਟਫਾਰਮ ਐਡਮਿਨ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।",
+    "Your access has been revoked by Admin. Please contact the platform Admin to restore access.": "ਤੁਹਾਡੀ ਪਹੁੰਚ ਐਡਮਿਨ ਵੱਲੋਂ ਰੱਦ ਕਰ ਦਿੱਤੀ ਗਈ ਹੈ। ਪਹੁੰਚ ਬਹਾਲ ਕਰਨ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਪਲੇਟਫਾਰਮ ਐਡਮਿਨ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।",
+    "You were logged out remotely from all devices by Admin. Please sign in again.": "ਐਡਮਿਨ ਨੇ ਤੁਹਾਨੂੰ ਸਾਰੇ ਡਿਵਾਈਸਾਂ ਤੋਂ ਰਿਮੋਟਲੀ ਲਾਗ ਆਊਟ ਕਰ ਦਿੱਤਾ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।",
+    "OK": "ਠੀਕ ਹੈ",
+    "Revoke": "ਰੱਦ ਕਰੋ",
+    "Reactivate": "ਮੁੜ ਚਾਲੂ ਕਰੋ"
   }
 }

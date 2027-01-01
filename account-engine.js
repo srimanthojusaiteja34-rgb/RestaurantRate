@@ -328,10 +328,27 @@ async function registerOrTouchSession(caller, { sessionId = "", userAgent = "", 
   const existingAcc = await fsGet("accountDirectory", caller.uid).catch(() => null);
   if (existingAcc && (existingAcc.status === "suspended" || existingAcc.status === "deactivated")) {
     await logAuthEvent({ uid: caller.uid, email: caller.email, role: existingAcc.role, event: "blocked_login_suspended", ip });
-    const err = new Error(`Your account is ${existingAcc.status}. Contact Super Admin.`);
+    const isRevoked = existingAcc.status === "deactivated";
+    const err = new Error(
+      isRevoked
+        ? "Your access has been revoked by Admin. Please contact the platform Admin to restore access."
+        : "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account."
+    );
     err.statusCode = 403;
-    err.code = "ACCOUNT_SUSPENDED";
+    err.code = isRevoked ? "ACCOUNT_REVOKED" : "ACCOUNT_SUSPENDED";
     throw err;
+  }
+
+  // Cross-check approvedOwners so direct Owner Portal suspensions block login immediately
+  if (!caller.isSuperAdmin) {
+    const approvedDoc = await fsGet("approvedOwners", caller.uid).catch(() => null);
+    if (approvedDoc && approvedDoc.status === "suspended") {
+      await logAuthEvent({ uid: caller.uid, email: caller.email, role: "owner", event: "blocked_login_suspended", ip });
+      const err = new Error("Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.");
+      err.statusCode = 403;
+      err.code = "ACCOUNT_SUSPENDED";
+      throw err;
+    }
   }
 
   const role = await resolveUserRole(caller);
@@ -436,6 +453,17 @@ async function revokeAllSessionsForUser(targetUid, actorCaller, reason = "Logout
       revokeReason: String(reason).slice(0, 120)
     });
   }
+  if (actorCaller.isSuperAdmin && targetUid !== actorCaller.uid) {
+    try {
+      const approvedDoc = await fsGet("approvedOwners", targetUid);
+      if (approvedDoc) {
+        await fsPatch("approvedOwners", targetUid, {
+          forceLogoutAt: nowIso,
+          forceLogoutReason: String(reason || "Logged out remotely by Admin.").slice(0, 140)
+        });
+      }
+    } catch (_) {}
+  }
   await logAuthEvent({
     uid: targetUid,
     email: active[0]?.email || "",
@@ -513,25 +541,31 @@ async function saveConfidentialContact(caller, { phone = "" }) {
 // Includes confidential owner email/phone (visible ONLY to Super Admin).
 // Intentionally excludes UPI/bank details, bills, orders, menus, prices, inventory, expenses, and customer PII.
 async function listAdminRestaurants({ q = "", visibility = "", sort = "newest" } = {}) {
-  const [restaurants, accounts] = await Promise.all([
+  const [restaurants, accounts, approvedList] = await Promise.all([
     fsList("restaurants", 300).catch(() => []),
-    fsList("accountDirectory", 300).catch(() => [])
+    fsList("accountDirectory", 300).catch(() => []),
+    fsList("approvedOwners", 300).catch(() => [])
   ]);
   const ownerMap = new Map(accounts.map(a => [a.uid || a.id, a]));
+  const approvedMap = new Map(approvedList.map(a => [a.userId || a.id, a]));
   const needle = String(q || "").trim().toLowerCase();
 
   let list = restaurants.map(r => {
     const owner = ownerMap.get(r.ownerId) || null;
+    const approved = approvedMap.get(r.ownerId) || null;
+    const effectiveStatus = owner?.status === "deactivated" || owner?.status === "suspended"
+      ? owner.status
+      : (approved?.status === "suspended" ? "suspended" : (owner?.status || "active"));
     const loc = r.city || (r.address ? String(r.address).slice(0, 80) : "");
     return {
       id: r.id,
       name: String(r.name || "Untitled Restaurant").slice(0, 80),
       ownerId: String(r.ownerId || ""),
       ownerUniqueId: owner?.uniqueId || (r.ownerId ? `DF-OWN-${String(r.ownerId).slice(0, 6).toUpperCase()}` : "—"),
-      ownerDisplayName: owner?.displayName || "",
-      ownerEmail: owner?.email || "",
+      ownerDisplayName: owner?.displayName || approved?.displayName || "",
+      ownerEmail: owner?.email || approved?.email || "",
       ownerPhone: owner?.phone || "",
-      ownerStatus: owner?.status || "active",
+      ownerStatus: effectiveStatus,
       logo: String(r.logo || r.coverImage || ""),
       city: String(r.city || "").slice(0, 60),
       locationLabel: String(loc || "").slice(0, 80),
@@ -586,25 +620,87 @@ async function setAccountStatus({ targetUid, newStatus, adminCaller, reason = ""
     err.statusCode = 400;
     throw err;
   }
-  const existing = await fsGet("accountDirectory", targetUid);
-  if (!existing) {
+  const nowIso = new Date().toISOString();
+  let existing = await fsGet("accountDirectory", targetUid).catch(() => null);
+  const existingApproved = await fsGet("approvedOwners", targetUid).catch(() => null);
+
+  if (!existing && !existingApproved) {
     const err = new Error("Account not found.");
     err.statusCode = 404;
     throw err;
   }
-  await fsPatch("accountDirectory", targetUid, {
-    status: newStatus,
-    updatedAt: new Date().toISOString()
-  });
+
+  const accRole = existing?.role || (existingApproved ? "owner" : "customer");
+  const accEmail = existing?.email || existingApproved?.email || "";
+  const accName = existing?.displayName || existingApproved?.displayName || "User";
+
+  if (existing) {
+    await fsPatch("accountDirectory", targetUid, {
+      status: newStatus,
+      updatedAt: nowIso
+    });
+  } else {
+    existing = {
+      uid: targetUid,
+      uniqueId: accRole === "owner" ? `DF-OWN-${String(targetUid).slice(0, 6).toUpperCase()}` : `DF-CUS-${String(targetUid).slice(0, 6).toUpperCase()}`,
+      email: accEmail,
+      displayName: accName,
+      role: accRole,
+      status: newStatus,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    await fsPatch("accountDirectory", targetUid, existing);
+  }
+
+  // Sync approvedOwners so owner devices sign out in <1s via live onSnapshot while keeping restaurants/menus intact
+  if (newStatus === "suspended" || newStatus === "deactivated") {
+    if (existingApproved) {
+      const actionMsg = reason || (newStatus === "deactivated"
+        ? "Your owner access has been revoked by Admin."
+        : "Your access has been suspended by Admin.");
+      await fsPatch("approvedOwners", targetUid, {
+        status: "suspended",
+        suspendedReason: String(actionMsg).slice(0, 160),
+        suspendedAt: nowIso,
+        revokedByAdmin: newStatus === "deactivated"
+      }).catch(() => {});
+    }
+  } else if (newStatus === "active") {
+    if (existingApproved) {
+      await fsPatch("approvedOwners", targetUid, {
+        status: "active",
+        suspendedReason: "",
+        revokedByAdmin: false,
+        reactivatedAt: nowIso
+      }).catch(() => {});
+    } else if (accRole === "owner") {
+      await fsPatch("approvedOwners", targetUid, {
+        userId: targetUid,
+        displayName: String(accName).slice(0, 60) || "Owner",
+        email: String(accEmail).slice(0, 120),
+        restaurantName: "",
+        status: "active",
+        approvedBy: adminCaller.uid,
+        approvedAt: new Date(),
+        revokedByAdmin: false
+      }).catch(() => {});
+    }
+  }
+
   let revokedCount = 0;
   if (newStatus !== "active") {
-    const res = await revokeAllSessionsForUser(targetUid, adminCaller, reason || `Account ${newStatus}`);
+    const res = await revokeAllSessionsForUser(
+      targetUid,
+      adminCaller,
+      reason || (newStatus === "deactivated" ? "Access revoked by Admin" : "Access suspended by Admin")
+    );
     revokedCount = res.revokedCount;
   }
   await logAuthEvent({
     uid: targetUid,
-    email: existing.email,
-    role: existing.role,
+    email: accEmail,
+    role: accRole,
     event: `account_${newStatus}`,
     details: `Force-logged out ${revokedCount} device(s). ${reason}`,
     actorUid: adminCaller.uid

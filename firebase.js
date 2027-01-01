@@ -1338,6 +1338,10 @@ export function subscribeMyOwnerAccess(user, onUpdate, onError) {
   let currentRequest = null;
   let isApproved = isAdminUser;
   let isSuspended = false;
+  let revokedByAdmin = false;
+  let suspendedReason = "";
+  let forceLogoutAt = "";
+  let forceLogoutReason = "";
   let reqLoaded = false;
   let appLoaded = isAdminUser;
 
@@ -1346,6 +1350,10 @@ export function subscribeMyOwnerAccess(user, onUpdate, onError) {
       isAdmin: isAdminUser,
       isApproved,
       isSuspended,
+      revokedByAdmin,
+      suspendedReason,
+      forceLogoutAt,
+      forceLogoutReason,
       request: currentRequest,
       loaded: reqLoaded && appLoaded
     });
@@ -1379,11 +1387,20 @@ export function subscribeMyOwnerAccess(user, onUpdate, onError) {
       snap => {
         appLoaded = true;
         if (snap.exists()) {
-          const status = snap.data().status || "active";
+          const d = snap.data() || {};
+          const status = d.status || "active";
           isSuspended = status === "suspended";
+          revokedByAdmin = Boolean(d.revokedByAdmin);
+          suspendedReason = String(d.suspendedReason || "");
+          forceLogoutAt = String(d.forceLogoutAt || "");
+          forceLogoutReason = String(d.forceLogoutReason || "");
           isApproved = !isSuspended;
         } else {
           isSuspended = false;
+          revokedByAdmin = false;
+          suspendedReason = "";
+          forceLogoutAt = "";
+          forceLogoutReason = "";
           isApproved = false;
         }
         emit();
@@ -1486,6 +1503,21 @@ export function subscribeAdminOwnerRequests(user, onUpdate, onError) {
   };
 }
 
+async function syncAdminAccountStatus(targetUid, status, reason = "") {
+  try {
+    const token = await getCurrentUserIdToken();
+    if (!token) return;
+    await fetch("/api/admin/accounts/status", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ targetUid, status, reason })
+    }).catch(() => {});
+  } catch (_) {}
+}
+
 export async function approveOwnerRequest(reqDoc, { activeCount = 0, maxAllowed = 25 } = {}) {
   const user = auth.currentUser;
   if (!isPrimaryAdminUser(user)) throw new Error("Only the verified platform admin can approve owners.");
@@ -1523,6 +1555,7 @@ export async function approveOwnerRequest(reqDoc, { activeCount = 0, maxAllowed 
     });
     addSecurityLogToBatch(batch, user, "approve_owner", reqDoc.userId, `Approved ${safeDisplay}${safeRest ? ` (${safeRest})` : ""}`);
     await batch.commit();
+    syncAdminAccountStatus(reqDoc.userId, "active", "Approved by Admin").catch(() => {});
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `approvedOwners/${reqDoc.userId}`);
   }
@@ -1543,6 +1576,13 @@ export async function setApprovedOwnerStatus(userId, newStatus, displayName = ""
       `${newStatus === "suspended" ? "Suspended" : "Restored"} owner ${displayName || userId}`
     );
     await batch.commit();
+    await syncAdminAccountStatus(
+      userId,
+      newStatus,
+      newStatus === "suspended"
+        ? "Your access has been suspended by Admin."
+        : "Your access has been reactivated by Admin."
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `approvedOwners/${userId}`);
   }
@@ -1578,6 +1618,7 @@ export async function revokeApprovedOwner(userId, hasRequestDoc = false, display
     }
     addSecurityLogToBatch(batch, user, "revoke_owner", userId, `Revoked owner access for ${displayName || userId}`);
     await batch.commit();
+    await syncAdminAccountStatus(userId, "deactivated", "Your owner access has been revoked by Admin.");
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `approvedOwners/${userId}`);
   }

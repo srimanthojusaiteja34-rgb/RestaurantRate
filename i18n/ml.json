@@ -1667,6 +1667,17 @@
     "Logo updated — published globally to all apps!": "ലോഗോ പുതുക്കി — എല്ലാ ആപ്പുകളിലേക്കും ആഗോളമായി പ്രസിദ്ധീകരിച്ചു!",
     "Custom logo saved — customers scanning your QR now see it!": "കസ്റ്റം ലോഗോ സേവ് ചെയ്തു — നിങ്ങളുടെ ക്യുആർ സ്കാൻ ചെയ്യുന്ന ഉപഭോക്താക്കൾ ഇനി ഇത് കാണും!",
     "Custom logo published globally to all apps!": "കസ്റ്റം ലോഗോ എല്ലാ ആപ്പുകളിലേക്കും ആഗോളമായി പ്രസിദ്ധീകരിച്ചു!",
-    "Developed by": "വികസിപ്പിച്ചത്"
+    "Developed by": "വികസിപ്പിച്ചത്",
+    "Access Suspended": "ആക്സസ് താൽക്കാലികമായി നിർത്തി",
+    "Access Revoked": "ആക്സസ് റദ്ദാക്കി",
+    "Session Ended": "സെഷൻ അവസാനിച്ചു",
+    "Your access has been suspended by Admin.": "നിങ്ങളുടെ ആക്സസ് അഡ്മിൻ താൽക്കാലികമായി നിർത്തിവച്ചിരിക്കുന്നു.",
+    "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.": "നിങ്ങളുടെ ആക്സസ് അഡ്മിൻ താൽക്കാലികമായി നിർത്തിവച്ചിരിക്കുന്നു. അഡ്മിൻ വീണ്ടും സജീവമാക്കുന്നത് വരെ നിങ്ങളുടെ റെസ്റ്റോറന്റും മെനുവും സുരക്ഷിതമായി തുടരും.",
+    "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access.": "നിങ്ങളുടെ ഉടമ ആക്സസ് അഡ്മിൻ റദ്ദാക്കിയിരിക്കുന്നു. ആക്സസ് പുനഃസ്ഥാപിക്കാൻ ദയവായി പ്ലാറ്റ്‌ഫോം അഡ്മിനെ ബന്ധപ്പെടുക.",
+    "Your access has been revoked by Admin. Please contact the platform Admin to restore access.": "നിങ്ങളുടെ ആക്സസ് അഡ്മിൻ റദ്ദാക്കിയിരിക്കുന്നു. ആക്സസ് പുനഃസ്ഥാപിക്കാൻ ദയവായി പ്ലാറ്റ്‌ഫോം അഡ്മിനെ ബന്ധപ്പെടുക.",
+    "You were logged out remotely from all devices by Admin. Please sign in again.": "അഡ്മിൻ നിങ്ങളെ എല്ലാ ഉപകരണങ്ങളിൽ നിന്നും റിമോട്ടായി ലോഗ് ഔട്ട് ചെയ്തിരിക്കുന്നു. ദയവായി വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.",
+    "OK": "ശരി",
+    "Revoke": "റദ്ദാക്കുക",
+    "Reactivate": "വീണ്ടും സജീവമാക്കുക"
   }
 }

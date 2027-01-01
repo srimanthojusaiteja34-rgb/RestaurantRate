@@ -8727,4 +8727,52 @@ body[data-owner-suite="simple"] [data-rms-advanced] {
   font-weight: 700;
 }
 
+/* ==================== WEB v70: ACCESS SUSPENDED / REVOKED MODAL ==================== */
+.access-revoked-sheet {
+  border-color: rgba(255, 92, 92, 0.42) !important;
+}
+
+.access-revoked-icon {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 2px;
+  border-radius: 999px;
+  background: rgba(255, 92, 92, 0.14);
+  border: 1.5px solid rgba(255, 92, 92, 0.55);
+  color: #FF5C5C;
+  font-size: 22px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.access-revoked-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.access-revoked-actions .btn {
+  min-width: 140px;
+}
+
+.acc-rest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.btn-danger-outline {
+  color: #FF5C5C !important;
+  border-color: rgba(255, 92, 92, 0.42) !important;
+  background: rgba(255, 92, 92, 0.08) !important;
+}
+
+.btn-danger-outline:hover {
+  background: rgba(255, 92, 92, 0.18) !important;
+}
+
 

@@ -235,13 +235,31 @@ async function registerThisDeviceSession() {
   if (!ok) {
     if (status === 401 && data.code === "SESSION_REVOKED") {
       clearSessionId();
-      toast("You were logged out remotely from this device.", "error");
-      try { await signOutUser(); } catch (_) {}
+      if (typeof window.__dineflowForceSignOut === "function") {
+        window.__dineflowForceSignOut(
+          "Session Ended",
+          "You were logged out remotely from all devices by Admin. Please sign in again."
+        );
+      } else {
+        toast("You were logged out remotely from this device.", "error");
+        try { await signOutUser(); } catch (_) {}
+      }
       return;
     }
-    if (status === 403 && data.code === "ACCOUNT_SUSPENDED") {
-      toast(data.error || "Account suspended by Super Admin.", "error");
-      try { await signOutUser(); } catch (_) {}
+    if (status === 403 && (data.code === "ACCOUNT_SUSPENDED" || data.code === "ACCOUNT_REVOKED")) {
+      const isRev = data.code === "ACCOUNT_REVOKED";
+      clearSessionId();
+      if (typeof window.__dineflowForceSignOut === "function") {
+        window.__dineflowForceSignOut(
+          isRev ? "Access Revoked" : "Access Suspended",
+          data.error || (isRev
+            ? "Your access has been revoked by Admin. Please contact the platform Admin to restore access."
+            : "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.")
+        );
+      } else {
+        toast(data.error || "Account suspended by Super Admin.", "error");
+        try { await signOutUser(); } catch (_) {}
+      }
       return;
     }
     return;
@@ -287,11 +305,17 @@ async function loadMySessions() {
 
 function startHeartbeat() {
   if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
-  state.heartbeatTimer = setInterval(() => {
+  const checkNow = () => {
     if (auth.currentUser && document.visibilityState === "visible") {
       registerThisDeviceSession();
     }
-  }, 60000);
+  };
+  state.heartbeatTimer = setInterval(checkNow, 15000);
+  if (!state._visibilityBound) {
+    state._visibilityBound = true;
+    document.addEventListener("visibilitychange", checkNow);
+    window.addEventListener("focus", checkNow);
+  }
 }
 
 // ==================== CAPTCHA WIDGET ====================
@@ -704,7 +728,18 @@ function renderAdminHub() {
                   <div class="rms-row-sub">${r.locationLabel ? `${esc(r.locationLabel)} · ` : ""}Registered: ${fmtDate(r.createdAt)}</div>
                 </div>
               </div>
-              <span class="rms-row-sub" style="font-size:11px;">Registration Info Only</span>
+              ${r.ownerId && r.ownerId !== "5xKyzjD1z5X5FXBpirKxnaYebNu1" ? `
+                <div class="acc-rest-actions">
+                  ${r.ownerStatus === "active"
+                    ? `
+                      <button type="button" class="btn btn-sm btn-ghost" data-admin-acc-status="${esc(r.ownerId)}:suspended">Suspend</button>
+                      <button type="button" class="btn btn-sm btn-danger-outline" data-admin-acc-status="${esc(r.ownerId)}:deactivated">Revoke</button>
+                      <button type="button" class="btn btn-sm btn-secondary" data-admin-revoke-user="${esc(r.ownerId)}">Logout</button>
+                    `
+                    : `<button type="button" class="btn btn-sm btn-primary" data-admin-acc-status="${esc(r.ownerId)}:active">Reactivate</button>`
+                  }
+                </div>
+              ` : `<span class="rms-row-sub" style="font-size:11px;">Primary Admin</span>`}
             </div>
           `).join("") || `<div class="empty-state">No registered restaurants match this filter.</div>`}
         </div>
@@ -732,10 +767,13 @@ function renderAdminHub() {
                 <div class="rms-row-sub">Last Login: ${fmtDate(a.lastLoginAt)}</div>
               </div>
               <div class="rms-actions">
-                ${a.role !== "super_admin" ? (
+                ${a.role !== "super_admin" && a.uid !== "5xKyzjD1z5X5FXBpirKxnaYebNu1" ? (
                   (a.status || "active") === "active"
-                    ? `<button type="button" class="btn btn-sm btn-ghost" data-admin-acc-status="${esc(a.uid)}:suspended">Suspend</button>`
-                    : `<button type="button" class="btn btn-sm btn-primary" data-admin-acc-status="${esc(a.uid)}:active">Activate</button>`
+                    ? `
+                      <button type="button" class="btn btn-sm btn-ghost" data-admin-acc-status="${esc(a.uid)}:suspended">Suspend</button>
+                      <button type="button" class="btn btn-sm btn-danger-outline" data-admin-acc-status="${esc(a.uid)}:deactivated">Revoke</button>
+                    `
+                    : `<button type="button" class="btn btn-sm btn-primary" data-admin-acc-status="${esc(a.uid)}:active">Reactivate</button>`
                 ) : ""}
                 <button type="button" class="btn btn-sm btn-secondary" data-admin-revoke-user="${esc(a.uid)}">Logout All Devices</button>
               </div>
@@ -1092,16 +1130,33 @@ function wireEvents() {
     const accStat = e.target.closest("[data-admin-acc-status]");
     if (accStat) {
       const [uid, nextSt] = accStat.dataset.adminAccStatus.split(":");
-      const { ok, data } = await apiFetch("/api/admin/accounts/status", { method: "POST", body: JSON.stringify({ targetUid: uid, status: nextSt }) });
-      if (ok) { toast(`Account set to ${nextSt}. Revoked ${data.revokedCount || 0} device(s).`, "success"); await loadAdminData(); }
-      else toast(data.error || "Failed.", "error");
+      if (nextSt === "suspended" && !confirm("Suspend this account? They will be signed out immediately across all devices. Their restaurant and menu stay saved safely.")) return;
+      if (nextSt === "deactivated" && !confirm("Revoke access for this account? They will be signed out immediately across all devices and blocked until reactivated. Their restaurant and menu stay saved safely.")) return;
+      const reason = nextSt === "deactivated"
+        ? "Your owner access has been revoked by Admin."
+        : nextSt === "suspended"
+          ? "Your access has been suspended by Admin."
+          : "Access reactivated by Admin.";
+      const { ok, data } = await apiFetch("/api/admin/accounts/status", {
+        method: "POST",
+        body: JSON.stringify({ targetUid: uid, status: nextSt, reason })
+      });
+      if (ok) {
+        const label = nextSt === "deactivated" ? "Revoked" : nextSt === "suspended" ? "Suspended" : "Reactivated";
+        toast(`${label}! Signed out ${data.revokedCount || 0} device(s).`, "success");
+        await loadAdminData();
+      } else toast(data.error || "Failed.", "error");
       return;
     }
 
     const revUser = e.target.closest("[data-admin-revoke-user]");
     if (revUser) {
-      const { ok, data } = await apiFetch("/api/admin/sessions/revoke", { method: "POST", body: JSON.stringify({ targetUid: revUser.dataset.adminRevokeUser, all: true }) });
-      if (ok) { toast(`Terminated ${data.revokedCount || 0} session(s)!`, "success"); await loadAdminData(); }
+      if (!confirm("Log out this user from ALL devices immediately?")) return;
+      const { ok, data } = await apiFetch("/api/admin/sessions/revoke", {
+        method: "POST",
+        body: JSON.stringify({ targetUid: revUser.dataset.adminRevokeUser, all: true, reason: "Logged out remotely by Admin." })
+      });
+      if (ok) { toast(`Logged out ${data.revokedCount || 0} device(s)!`, "success"); await loadAdminData(); }
       return;
     }
 

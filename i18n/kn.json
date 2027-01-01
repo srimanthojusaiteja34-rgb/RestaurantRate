@@ -1611,7 +1611,7 @@
     "Switch mode": "ಮೋಡ್ ಬದಲಾಯಿಸಿ",
     "Admin Team": "ಅಡ್ಮಿನ್ ತಂಡ",
     "Admin Team Access": "ಅಡ್ಮಿನ್ ತಂಡದ ಪ್ರವೇಶ",
-    "Primary Admin": "ಮುಖ್ಯ ಅಡ್ಮಿನ್",
+    "Primary Admin": "ಪ್ರಾಥಮಿಕ ಅಡ್ಮಿನ್",
     "Primary Admin · Locked (cannot be edited or removed)": "ಮುಖ್ಯ ಅಡ್ಮಿನ್ · ಲಾಕ್ ಮಾಡಲಾಗಿದೆ (ಬದಲಾಯಿಸಲು ಅಥವಾ ತೆಗೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ)",
     "Authorized Admin email": "ಅಧಿಕೃತ ಅಡ್ಮಿನ್ ಇಮೇಲ್",
     "Enter Admin email (e.g. manager@gmail.com)": "ಅಡ್ಮಿನ್ ಇಮೇಲ್ ನಮೂದಿಸಿ (ಉದಾ. manager@gmail.com)",
@@ -1665,6 +1665,17 @@
     "Logo updated — published globally to all apps!": "ಲೋಗೋ ನವೀಕರಿಸಲಾಗಿದೆ — ಎಲ್ಲಾ ಆ್ಯಪ್‌ಗಳಿಗೆ ಜಾಗತಿಕವಾಗಿ ಪ್ರಕಟಿಸಲಾಗಿದೆ!",
     "Custom logo saved — customers scanning your QR now see it!": "ಕಸ್ಟಮ್ ಲೋಗೋ ಉಳಿಸಲಾಗಿದೆ — ನಿಮ್ಮ ಕ್ಯೂಆರ್ ಸ್ಕ್ಯಾನ್ ಮಾಡುವ ಗ್ರಾಹಕರು ಈಗ ಇದನ್ನು ನೋಡುತ್ತಾರೆ!",
     "Custom logo published globally to all apps!": "ಕಸ್ಟಮ್ ಲೋಗೋ ಎಲ್ಲಾ ಆ್ಯಪ್‌ಗಳಿಗೆ ಜಾಗತಿಕವಾಗಿ ಪ್ರಕಟಿಸಲಾಗಿದೆ!",
-    "Developed by": "ಅಭಿವೃದ್ಧಿಪಡಿಸಿದವರು"
+    "Developed by": "ಅಭಿವೃದ್ಧಿಪಡಿಸಿದವರು",
+    "Access Suspended": "ಪ್ರವೇಶವನ್ನು ಅಮಾನತುಗೊಳಿಸಲಾಗಿದೆ",
+    "Access Revoked": "ಪ್ರವೇಶವನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ",
+    "Session Ended": "ಸೆಷನ್ ಕೊನೆಗೊಂಡಿತು",
+    "Your access has been suspended by Admin.": "ನಿಮ್ಮ ಪ್ರವೇಶವನ್ನು ಅಡ್ಮಿನ್ ಅಮಾನತುಗೊಳಿಸಿದ್ದಾರೆ.",
+    "Your access has been suspended by Admin. Your restaurant and menu remain saved safely until Admin reactivates your account.": "ನಿಮ್ಮ ಪ್ರವೇಶವನ್ನು ಅಡ್ಮಿನ್ ಅಮಾನತುಗೊಳಿಸಿದ್ದಾರೆ. ಅಡ್ಮಿನ್ ನಿಮ್ಮ ಖಾತೆಯನ್ನು ಪುನಃ ಸಕ್ರಿಯಗೊಳಿಸುವವರೆಗೆ ನಿಮ್ಮ ರೆಸ್ಟೋರೆಂಟ್ ಮತ್ತು ಮೆನು ಸುರಕ್ಷಿತವಾಗಿರುತ್ತವೆ.",
+    "Your owner access has been revoked by Admin. Please contact the platform Admin to restore access.": "ನಿಮ್ಮ ಮಾಲೀಕ ಪ್ರವೇಶವನ್ನು ಅಡ್ಮಿನ್ ರದ್ದುಗೊಳಿಸಿದ್ದಾರೆ. ಪ್ರವೇಶವನ್ನು ಮರುಸ್ಥಾಪಿಸಲು ದಯವಿಟ್ಟು ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಅಡ್ಮಿನ್ ಅನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+    "Your access has been revoked by Admin. Please contact the platform Admin to restore access.": "ನಿಮ್ಮ ಪ್ರವೇಶವನ್ನು ಅಡ್ಮಿನ್ ರದ್ದುಗೊಳಿಸಿದ್ದಾರೆ. ಪ್ರವೇಶವನ್ನು ಮರುಸ್ಥಾಪಿಸಲು ದಯವಿಟ್ಟು ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಅಡ್ಮಿನ್ ಅನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+    "You were logged out remotely from all devices by Admin. Please sign in again.": "ಅಡ್ಮಿನ್ ನಿಮ್ಮನ್ನು ಎಲ್ಲಾ ಸಾಧನಗಳಿಂದ ದೂರದಿಂದಲೇ ಲಾಗ್ ಔಟ್ ಮಾಡಿದ್ದಾರೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.",
+    "OK": "ಸರಿ",
+    "Revoke": "ರದ್ದುಗೊಳಿಸಿ",
+    "Reactivate": "ಪುನಃ ಸಕ್ರಿಯಗೊಳಿಸಿ"
   }
 }
