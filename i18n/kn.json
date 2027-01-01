@@ -1676,6 +1676,8 @@
     "You were logged out remotely from all devices by Admin. Please sign in again.": "ಅಡ್ಮಿನ್ ನಿಮ್ಮನ್ನು ಎಲ್ಲಾ ಸಾಧನಗಳಿಂದ ದೂರದಿಂದಲೇ ಲಾಗ್ ಔಟ್ ಮಾಡಿದ್ದಾರೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.",
     "OK": "ಸರಿ",
     "Revoke": "ರದ್ದುಗೊಳಿಸಿ",
-    "Reactivate": "ಪುನಃ ಸಕ್ರಿಯಗೊಳಿಸಿ"
+    "Reactivate": "ಪುನಃ ಸಕ್ರಿಯಗೊಳಿಸಿ",
+    "Pay to:": "ಪಾವತಿಸಬೇಕಾದವರು:",
+    "QR code is still loading. Please try again in a moment.": "ಕ್ಯೂಆರ್ ಕೋಡ್ ಇನ್ನೂ ಲೋಡ್ ಆಗುತ್ತಿದೆ. ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
   }
 }

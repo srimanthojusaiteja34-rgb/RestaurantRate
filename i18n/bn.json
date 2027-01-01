@@ -1715,6 +1715,8 @@
     "You were logged out remotely from all devices by Admin. Please sign in again.": "অ্যাডমিন আপনাকে সব ডিভাইস থেকে দূরবর্তীভাবে লগ আউট করেছেন। অনুগ্রহ করে আবার সাইন ইন করুন।",
     "OK": "ঠিক আছে",
     "Revoke": "বাতিল করুন",
-    "Reactivate": "পুনরায় সক্রিয় করুন"
+    "Reactivate": "পুনরায় সক্রিয় করুন",
+    "Pay to:": "প্রাপক:",
+    "QR code is still loading. Please try again in a moment.": "কিউআর কোড এখনও লোড হচ্ছে। অনুগ্রহ করে একটু পরে আবার চেষ্টা করুন।"
   }
 }

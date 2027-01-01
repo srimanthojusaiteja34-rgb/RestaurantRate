@@ -362,8 +362,13 @@ function buildPrintableInvoiceHtml(bill) {
     ? window.__dineflowBuildRatingLink(bill.restaurantId || state.restaurantId, bill.table || "", bill.items || [], invNo)
     : window.location.origin;
   const upiUri = upi.upiId && window.__dineflowBuildUpiUri
-    ? window.__dineflowBuildUpiUri({ upiId: upi.upiId, payeeName: upi.payeeName, amount: Number(bill.grandTotal) || 0, note: `Bill ${invNo}` })
+    ? window.__dineflowBuildUpiUri({ upiId: upi.upiId, payeeName: state.restaurantName || "DineFlow", amount: Number(bill.grandTotal) || 0, note: `Bill ${invNo}` })
     : "";
+  const maskedUpi = upi.upiId
+    ? (window.__dineflowMaskUpiId
+      ? window.__dineflowMaskUpiId(upi.upiId)
+      : (upi.upiId.includes("@") ? `****@${upi.upiId.split("@")[1]}` : "****"))
+    : "Ask staff";
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(invNo)}</title>
   <style>body{font-family:system-ui,sans-serif;max-width:420px;margin:20px auto;color:#111}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{padding:6px 4px;border-bottom:1px solid #ddd;font-size:13px}.tot{font-weight:700;font-size:16px}.qrs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;text-align:center}.qrbox{border:1px solid #ddd;border-radius:10px;padding:10px}.qrbox small{display:block;margin-top:6px;font-size:11px;color:#555}</style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
@@ -377,7 +382,7 @@ function buildPrintableInvoiceHtml(bill) {
   <p class="tot">Grand Total: ₹${bill.grandTotal}</p>
   <div class="qrs">
     <div class="qrbox"><strong>Rate Our Food</strong><div id="rqr" style="margin:6px auto;display:inline-block;"></div><small>Scan to rate dishes</small></div>
-    <div class="qrbox"><strong>Pay via UPI</strong><div id="pqr" style="margin:6px auto;display:inline-block;"></div><small>${esc(upi.upiId || "Ask staff")}</small></div>
+    <div class="qrbox"><strong>Pay via UPI</strong><div id="pqr" style="margin:6px auto;display:inline-block;"></div><small>${esc(maskedUpi)}</small></div>
   </div>
   <script>
     if (window.QRCode) {

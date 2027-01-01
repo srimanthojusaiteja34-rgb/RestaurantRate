@@ -1677,6 +1677,8 @@
     "You were logged out remotely from all devices by Admin. Please sign in again.": "ਐਡਮਿਨ ਨੇ ਤੁਹਾਨੂੰ ਸਾਰੇ ਡਿਵਾਈਸਾਂ ਤੋਂ ਰਿਮੋਟਲੀ ਲਾਗ ਆਊਟ ਕਰ ਦਿੱਤਾ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।",
     "OK": "ਠੀਕ ਹੈ",
     "Revoke": "ਰੱਦ ਕਰੋ",
-    "Reactivate": "ਮੁੜ ਚਾਲੂ ਕਰੋ"
+    "Reactivate": "ਮੁੜ ਚਾਲੂ ਕਰੋ",
+    "Pay to:": "ਭੁਗਤਾਨ ਪ੍ਰਾਪਤਕਰਤਾ:",
+    "QR code is still loading. Please try again in a moment.": "ਕਿਊਆਰ ਕੋਡ ਅਜੇ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਕੁਝ ਸਮੇਂ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
   }
 }

@@ -1658,6 +1658,8 @@
     "You were logged out remotely from all devices by Admin. Please sign in again.": "అడ్మిన్ మిమ్మల్ని అన్ని పరికరాల నుండి రిమోట్‌గా లాగ్ అవుట్ చేశారు. దయచేసి మళ్లీ సైన్ ఇన్ చేయండి.",
     "OK": "సరే",
     "Revoke": "రద్దు చేయి",
-    "Reactivate": "మళ్లీ సక్రియం చేయి"
+    "Reactivate": "మళ్లీ సక్రియం చేయి",
+    "Pay to:": "చెల్లించాల్సిన వారు:",
+    "QR code is still loading. Please try again in a moment.": "క్యూఆర్ కోడ్ ఇంకా లోడ్ అవుతోంది. దయచేసి కాసేపట్లో మళ్లీ ప్రయత్నించండి."
   }
 }

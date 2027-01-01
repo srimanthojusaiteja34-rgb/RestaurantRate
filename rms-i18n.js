@@ -8,7 +8,7 @@
 
 const LANG_STORAGE_KEY = "dineflow_language_v1";
 const LOCALE_PREFS_KEY = "dineflow_locale_prefs_v1";
-const PACK_VERSION = "70";
+const PACK_VERSION = "71";
 const PACK_CACHE_PREFIX = `dineflow_i18n_pack_v${PACK_VERSION}_`;
 
 export const SUPPORTED_LANGUAGES = [

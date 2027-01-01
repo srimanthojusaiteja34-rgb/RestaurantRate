@@ -1678,6 +1678,8 @@
     "You were logged out remotely from all devices by Admin. Please sign in again.": "അഡ്മിൻ നിങ്ങളെ എല്ലാ ഉപകരണങ്ങളിൽ നിന്നും റിമോട്ടായി ലോഗ് ഔട്ട് ചെയ്തിരിക്കുന്നു. ദയവായി വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.",
     "OK": "ശരി",
     "Revoke": "റദ്ദാക്കുക",
-    "Reactivate": "വീണ്ടും സജീവമാക്കുക"
+    "Reactivate": "വീണ്ടും സജീവമാക്കുക",
+    "Pay to:": "നൽകേണ്ടത്:",
+    "QR code is still loading. Please try again in a moment.": "ക്യുആർ കോഡ് ഇപ്പോഴും ലോഡ് ചെയ്യുകയാണ്. ദയവായി അൽപ്പസമയത്തിനുള്ളിൽ വീണ്ടും ശ്രമിക്കുക."
   }
 }

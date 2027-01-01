@@ -824,6 +824,7 @@ import {
     window.__dineflowUpdateOrderStatus = (oid, st) => updateOrderStatus(oid, st);
     window.__dineflowOpenPosBill = bill => openPosBillModal(bill);
     window.__dineflowGetActiveUpi = rid => getActiveUpiDetails(rid);
+    window.__dineflowMaskUpiId = upiId => maskUpiId(upiId);
     window.__dineflowBuildRatingLink = (rid, tbl, items, billNo) => buildRatingLinkForBill(rid, tbl, items, billNo);
     window.__dineflowBuildUpiUri = args => buildUpiUri(args);
     if (window.__dineflowRMS && typeof window.__dineflowRMS.syncContext === "function") {
@@ -3656,16 +3657,27 @@ import {
     return String(val || "").replace(/[\r\n@]+/g, " ").trim().slice(0, 60);
   }
 
+  function maskUpiId(upiId) {
+    const clean = String(upiId || "").trim();
+    if (!clean) return "";
+    const atIdx = clean.indexOf("@");
+    if (atIdx <= 0) return "****";
+    const handle = clean.slice(atIdx + 1).trim();
+    return handle ? `****@${handle}` : "****";
+  }
+
   function getActiveUpiDetails(restId = null) {
     const rest = restId ? (cloudRestaurants[restId] || state.restaurants[restId]) : getActiveRestaurant();
     const targetId = rest?.id || restId || "";
     const cloud = targetId ? cloudRestaurants[targetId] : null;
-    const upiId = String(cloud?.upiId ?? rest?.upiId ?? "").trim();
+    const rawUpi = String(cloud?.upiId ?? rest?.upiId ?? "").trim();
+    const upiId = isValidUpiIdFormat(rawUpi) ? rawUpi : "";
     const payeeName = sanitizeUpiPayeeLocal(cloud?.upiPayeeName ?? rest?.upiPayeeName ?? rest?.name ?? "DineFlow") || "DineFlow";
     return {
       restId: targetId,
       restName: rest?.name || "DineFlow",
-      upiId: isValidUpiIdFormat(upiId) ? upiId : "",
+      upiId,
+      maskedUpiId: maskUpiId(upiId),
       payeeName
     };
   }
@@ -3839,7 +3851,7 @@ import {
     const note = tbl ? `${upi.restName} Table ${tbl}` : `${upi.restName} Bill`;
     const uri = buildUpiUri({
       upiId: upi.upiId,
-      payeeName: upi.payeeName,
+      payeeName: isCurrentUserOwner(upi.restId) ? upi.payeeName : upi.restName,
       amount,
       note
     });
@@ -4155,11 +4167,16 @@ import {
     const rzpPayNote = document.getElementById("payRazorpayStatusNote");
     if (rzpPayNote) rzpPayNote.hidden = true;
 
+    const copyBtn = document.getElementById("copyUpiIdBtn");
+    const isOwnerView = isCurrentUserOwner(rest.id);
     if (upi.upiId) {
       configuredWrap.hidden = false;
       missingWrap.hidden = true;
-      document.getElementById("payUpiIdText").textContent = upi.upiId;
-      document.getElementById("payPayeeNameText").textContent = `Payee: ${upi.payeeName}`;
+      document.getElementById("payUpiIdText").textContent = isOwnerView ? upi.upiId : upi.maskedUpiId;
+      document.getElementById("payPayeeNameText").textContent = isOwnerView
+        ? `Payee: ${upi.payeeName}`
+        : `Pay to: ${upi.restName}`;
+      if (copyBtn) copyBtn.hidden = !isOwnerView;
       const utrBox = document.getElementById("payUtrClaimSection");
       if (utrBox) utrBox.hidden = false;
       renderPayUtrSection();
@@ -4171,9 +4188,10 @@ import {
     } else {
       configuredWrap.hidden = true;
       missingWrap.hidden = false;
+      if (copyBtn) copyBtn.hidden = true;
       document.getElementById("payUpiQrBox").innerHTML = "";
       document.getElementById("payUpiIdText").textContent = "";
-      ownerSetupBtn.hidden = !isCurrentUserOwner();
+      ownerSetupBtn.hidden = !isOwnerView;
     }
 
     if (linkedOrder && !isOrderPaid(linkedOrder) && linkedOrder.status !== "cancelled") {
@@ -4507,7 +4525,7 @@ import {
         const clampedAmt = Math.min(1000000, Math.max(0, bill.verifiedTotal));
         const upiUri = buildUpiUri({
           upiId: upi.upiId,
-          payeeName: upi.payeeName,
+          payeeName: upi.restName,
           amount: clampedAmt > 0 && !bill.hasUnverified ? clampedAmt : 0,
           note: `Bill ${shortBillNo} Table ${order.table || ""}`.trim()
         });
@@ -4534,12 +4552,12 @@ import {
       const clampedAmt = Math.min(1000000, Math.max(0, bill.verifiedTotal));
       const upiUri = buildUpiUri({
         upiId: upi.upiId,
-        payeeName: upi.payeeName,
+        payeeName: upi.restName,
         amount: clampedAmt > 0 && !bill.hasUnverified ? clampedAmt : 0,
         note: `Bill ${shortBillNo} Table ${order.table || ""}`.trim()
       });
       renderUpiQrInto(payQrBox, upiUri, 114);
-      payCaption.textContent = upi.upiId;
+      payCaption.textContent = upi.maskedUpiId;
       deepLink.hidden = false;
       deepLink.href = upiUri;
       deepLink.textContent = clampedAmt > 0 && !bill.hasUnverified
@@ -4686,14 +4704,14 @@ import {
       const clampedAmt = Math.min(1000000, Math.max(0, grandTotal));
       const upiUri = buildUpiUri({
         upiId: upi.upiId,
-        payeeName: upi.payeeName,
+        payeeName: upi.restName,
         amount: clampedAmt,
         note: `Bill ${invNo} ${posBill.table ? `Table ${posBill.table}` : ""}`.trim()
       });
       renderUpiQrInto(payQrBox, upiUri, 120);
       payCaption.textContent = status === "paid"
-        ? `Paid via ${payMethodLabel} · ${upi.upiId}`
-        : `Scan to pay ₹${clampedAmt} · ${upi.upiId}`;
+        ? `Paid via ${payMethodLabel} · ${upi.maskedUpiId}`
+        : `Scan to pay ₹${clampedAmt} · ${upi.maskedUpiId}`;
       deepLink.hidden = status === "paid";
       deepLink.href = upiUri;
       deepLink.textContent = `Pay ₹${clampedAmt} in UPI App (GPay / PhonePe / Paytm)`;
@@ -4743,7 +4761,7 @@ import {
         const qty = Math.max(1, Number(it.qty) || 1);
         return `• ${qty}× ${it.name} — ₹${Math.round((Number(it.price) || 0) * qty * 100) / 100}`;
       }).join("\n");
-      const upiLine = upi.upiId ? `\nPay via UPI: ${upi.upiId}` : "";
+      const upiLine = upi.upiId ? `\nPay via UPI: ${upi.maskedUpiId}` : "";
       const shareText = `${upi.restName} — ${invNo}${b.table ? ` (Table ${b.table})` : ""}\n${linesText}\nGrand Total: ₹${b.grandTotal}\nPayment: ${String(b.status || "paid").toUpperCase()} (${String(b.paymentMethod || "upi").toUpperCase()})${upiLine}\nRate your food: ${ratingUrl}`;
       try {
         if (navigator.share) { await navigator.share({ title: `${upi.restName} ${invNo}`, text: shareText }); return; }
@@ -4774,7 +4792,7 @@ import {
       : claimed
         ? `\nPayment: UPI Claimed${order.upiRef ? ` (UTR ${maskUpiRef(order.upiRef)}, awaiting check)` : ""}`
         : `\nPayment: Pending`;
-    const upiLine = !paid && upi.upiId ? `\nPay via UPI: ${upi.upiId}` : "";
+    const upiLine = !paid && upi.upiId ? `\nPay via UPI: ${upi.maskedUpiId}` : "";
     const shareText = `${upi.restName} — Bill #${shortBillNo}${order.table ? ` (Table ${order.table})` : ""}\n${linesText}\nTotal: ₹${bill.verifiedTotal}${bill.hasUnverified ? "+" : ""}${payLine}${upiLine}\nRate your food: ${ratingUrl}`;
 
     try {
@@ -4804,7 +4822,7 @@ import {
       if (upi.upiId && payable.length > 0) {
         payRow.hidden = false;
         document.getElementById("myOrdersPayLabel").textContent = suggested > 0 ? `Pay ₹${Math.round(suggested * 100) / 100} via UPI` : "Pay Bill via UPI";
-        document.getElementById("myOrdersPaySub").textContent = `${upi.payeeName} · ${upi.upiId} · Submit UTR after paying`;
+        document.getElementById("myOrdersPaySub").textContent = `${upi.restName} · ${upi.maskedUpiId} · Submit UTR after paying`;
       } else {
         payRow.hidden = true;
       }
@@ -6427,12 +6445,12 @@ import {
         a.remove();
         showToast("QR image saved! Open GPay/PhonePe/Paytm → Scan from Gallery.", "success");
       } else {
-        showToast("QR code is still loading. Try Copy UPI ID instead.", "info");
+        showToast("QR code is still loading. Please try again in a moment.", "info");
       }
     });
     document.getElementById("copyUpiIdBtn").addEventListener("click", async () => {
       const upi = getActiveUpiDetails();
-      if (!upi.upiId) return;
+      if (!upi.upiId || !isCurrentUserOwner(upi.restId)) return;
       try {
         await navigator.clipboard.writeText(upi.upiId);
         showToast(`Copied UPI ID: ${upi.upiId}`, "success");
@@ -10719,7 +10737,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "70";
+  const CURRENT_WEB_VERSION = "71";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
