@@ -1679,6 +1679,19 @@
     "Revoke": "रद्द करें",
     "Reactivate": "पुनः सक्रिय करें",
     "Pay to:": "भुगतान प्राप्तकर्ता:",
-    "QR code is still loading. Please try again in a moment.": "क्यूआर कोड अभी लोड हो रहा है। कृपया कुछ क्षण बाद फिर से प्रयास करें।"
+    "QR code is still loading. Please try again in a moment.": "क्यूआर कोड अभी लोड हो रहा है। कृपया कुछ क्षण बाद फिर से प्रयास करें।",
+    "Sign out?": "साइन आउट करें?",
+    "Are you sure you want to sign out from this device?": "क्या आप वाकई इस डिवाइस से साइन आउट करना चाहते हैं?",
+    "Sign Out All": "सभी साइन आउट",
+    "Sign Out All Devices": "सभी डिवाइस से साइन आउट",
+    "Sign out ALL devices": "सभी डिवाइस से साइन आउट",
+    "Remote Sign Out": "रिमोट साइन आउट",
+    "Signed out successfully.": "सफलतापूर्वक साइन आउट हो गए।",
+    "Table Service": "टेबल सेवा",
+    "Table Number *": "टेबल नंबर *",
+    "Your Name *": "आपका नाम *",
+    "Note (Optional)": "नोट (वैकल्पिक)",
+    "Send Request": "अनुरोध भेजें",
+    "Please enter your name.": "कृपया अपना नाम दर्ज करें।"
   }
 }

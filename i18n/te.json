@@ -1660,6 +1660,19 @@
     "Revoke": "రద్దు చేయి",
     "Reactivate": "మళ్లీ సక్రియం చేయి",
     "Pay to:": "చెల్లించాల్సిన వారు:",
-    "QR code is still loading. Please try again in a moment.": "క్యూఆర్ కోడ్ ఇంకా లోడ్ అవుతోంది. దయచేసి కాసేపట్లో మళ్లీ ప్రయత్నించండి."
+    "QR code is still loading. Please try again in a moment.": "క్యూఆర్ కోడ్ ఇంకా లోడ్ అవుతోంది. దయచేసి కాసేపట్లో మళ్లీ ప్రయత్నించండి.",
+    "Sign out?": "సైన్ అవుట్ చేయాలా?",
+    "Are you sure you want to sign out from this device?": "మీరు ఖచ్చితంగా ఈ పరికరం నుండి సైన్ అవుట్ చేయాలనుకుంటున్నారా?",
+    "Sign Out All": "అన్నీ సైన్ అవుట్",
+    "Sign Out All Devices": "అన్ని పరికరాల నుండి సైన్ అవుట్",
+    "Sign out ALL devices": "అన్ని పరికరాల నుండి సైన్ అవుట్",
+    "Remote Sign Out": "రిమోట్ సైన్ అవుట్",
+    "Signed out successfully.": "విజయవంతంగా సైన్ అవుట్ అయ్యారు.",
+    "Table Service": "టేబుల్ సర్వీస్",
+    "Table Number *": "టేబుల్ నంబర్ *",
+    "Your Name *": "మీ పేరు *",
+    "Note (Optional)": "గమనిక (ఐచ్ఛికం)",
+    "Send Request": "అభ్యర్థన పంపండి",
+    "Please enter your name.": "దయచేసి మీ పేరు నమోదు చేయండి."
   }
 }

@@ -1659,6 +1659,19 @@
     "Revoke": "રદ કરો",
     "Reactivate": "ફરી સક્રિય કરો",
     "Pay to:": "ચૂકવનાર:",
-    "QR code is still loading. Please try again in a moment.": "ક્યૂઆર કોડ હજી લોડ થઈ રહ્યો છે. કૃપા કરીને થોડી વાર પછી ફરી પ્રયાસ કરો."
+    "QR code is still loading. Please try again in a moment.": "ક્યૂઆર કોડ હજી લોડ થઈ રહ્યો છે. કૃપા કરીને થોડી વાર પછી ફરી પ્રયાસ કરો.",
+    "Sign out?": "સાઇન આઉટ કરવું છે?",
+    "Are you sure you want to sign out from this device?": "શું તમે ખરેખર આ ડિવાઇસમાંથી સાઇન આઉટ કરવા માંગો છો?",
+    "Sign Out All": "બધા સાઇન આઉટ",
+    "Sign Out All Devices": "બધા ડિવાઇસમાંથી સાઇન આઉટ",
+    "Sign out ALL devices": "બધા ડિવાઇસમાંથી સાઇન આઉટ",
+    "Remote Sign Out": "રિમોટ સાઇન આઉટ",
+    "Signed out successfully.": "સફળતાપૂર્વક સાઇન આઉટ થયું.",
+    "Table Service": "ટેબલ સેવા",
+    "Table Number *": "ટેબલ નંબર *",
+    "Your Name *": "તમારું નામ *",
+    "Note (Optional)": "નોંધ (વૈકલ્પિક)",
+    "Send Request": "વિનંતી મોકલો",
+    "Please enter your name.": "કૃપા કરીને તમારું નામ દાખલ કરો."
   }
 }

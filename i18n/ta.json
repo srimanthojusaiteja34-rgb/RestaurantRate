@@ -1723,6 +1723,19 @@
     "Revoke": "ரத்து செய்",
     "Reactivate": "மீண்டும் செயல்படுத்து",
     "Pay to:": "செலுத்த வேண்டியவர்:",
-    "QR code is still loading. Please try again in a moment.": "கியூஆர் குறியீடு இன்னும் ஏற்றப்படுகிறது. சிறிது நேரத்தில் மீண்டும் முயற்சிக்கவும்."
+    "QR code is still loading. Please try again in a moment.": "கியூஆர் குறியீடு இன்னும் ஏற்றப்படுகிறது. சிறிது நேரத்தில் மீண்டும் முயற்சிக்கவும்.",
+    "Sign out?": "வெளியேறவா?",
+    "Are you sure you want to sign out from this device?": "இந்தச் சாதனத்திலிருந்து நிச்சயமாக வெளியேற விரும்புகிறீர்களா?",
+    "Sign Out All": "அனைத்தையும் வெளியேற்று",
+    "Sign Out All Devices": "அனைத்துச் சாதனங்களிலிருந்தும் வெளியேறு",
+    "Sign out ALL devices": "அனைத்துச் சாதனங்களிலிருந்தும் வெளியேறு",
+    "Remote Sign Out": "தொலைநிலை வெளியேறு",
+    "Signed out successfully.": "வெற்றிகரமாக வெளியேறினீர்கள்.",
+    "Table Service": "மேசை சேவை",
+    "Table Number *": "மேசை எண் *",
+    "Your Name *": "உங்கள் பெயர் *",
+    "Note (Optional)": "குறிப்பு (விருப்பம்)",
+    "Send Request": "கோரிக்கையை அனுப்பு",
+    "Please enter your name.": "உங்கள் பெயரை உள்ளிடவும்."
   }
 }

@@ -1,11 +1,11 @@
 {
-  "webVersion": "71",
+  "webVersion": "72",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Privacy masking upgrade: customers now see only the masked bank handle (e.g. ****@ibl) and restaurant name instead of full UPI IDs or personal bank holder names across payment modals, orders, bills, printed invoices, and shared WhatsApp/SMS bills. The Copy UPI ID button is now hidden for customers while Owners keep full editing access.",
+  "releaseNotes": "Replaced Log Out labels with Sign Out across the menu drawer, confirmation dialog, Admin Hub, and Account Switcher. Upgraded Call Waiter & Request Bill so customers confirm their Table Number and Name (pre-filled when saved), and Owners immediately see both the table number and customer name in the live banner and alert toast.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2027-01-01"

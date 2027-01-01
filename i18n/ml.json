@@ -1680,6 +1680,19 @@
     "Revoke": "റദ്ദാക്കുക",
     "Reactivate": "വീണ്ടും സജീവമാക്കുക",
     "Pay to:": "നൽകേണ്ടത്:",
-    "QR code is still loading. Please try again in a moment.": "ക്യുആർ കോഡ് ഇപ്പോഴും ലോഡ് ചെയ്യുകയാണ്. ദയവായി അൽപ്പസമയത്തിനുള്ളിൽ വീണ്ടും ശ്രമിക്കുക."
+    "QR code is still loading. Please try again in a moment.": "ക്യുആർ കോഡ് ഇപ്പോഴും ലോഡ് ചെയ്യുകയാണ്. ദയവായി അൽപ്പസമയത്തിനുള്ളിൽ വീണ്ടും ശ്രമിക്കുക.",
+    "Sign out?": "സൈൻ ഔട്ട് ചെയ്യണോ?",
+    "Are you sure you want to sign out from this device?": "ഈ ഉപകരണത്തിൽ നിന്ന് സൈൻ ഔട്ട് ചെയ്യണമെന്ന് ഉറപ്പാണോ?",
+    "Sign Out All": "എല്ലാം സൈൻ ഔട്ട്",
+    "Sign Out All Devices": "എല്ലാ ഉപകരണങ്ങളിൽ നിന്നും സൈൻ ഔട്ട്",
+    "Sign out ALL devices": "എല്ലാ ഉപകരണങ്ങളിൽ നിന്നും സൈൻ ഔട്ട്",
+    "Remote Sign Out": "റിമോട്ട് സൈൻ ഔട്ട്",
+    "Signed out successfully.": "വിജയകരമായി സൈൻ ഔട്ട് ചെയ്തു.",
+    "Table Service": "ടേബിൾ സേവനം",
+    "Table Number *": "ടേബിൾ നമ്പർ *",
+    "Your Name *": "നിങ്ങളുടെ പേര് *",
+    "Note (Optional)": "കുറിപ്പ് (ഐച്ഛികം)",
+    "Send Request": "അഭ്യർത്ഥന അയയ്ക്കുക",
+    "Please enter your name.": "ദയവായി നിങ്ങളുടെ പേര് നൽകുക."
   }
 }

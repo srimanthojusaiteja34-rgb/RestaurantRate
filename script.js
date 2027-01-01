@@ -1313,7 +1313,8 @@ import {
     "nutritionEditModal",
     "appUpdateModal",
     "logoutConfirmModal",
-    "accessRevokedModal"
+    "accessRevokedModal",
+    "tableServiceModal"
   ];
   let openModalStack = [];
   let navSuppressPush = false;
@@ -1398,6 +1399,11 @@ import {
       }
       case "accessRevokedModal": {
         const m = document.getElementById("accessRevokedModal");
+        if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
+        break;
+      }
+      case "tableServiceModal": {
+        const m = document.getElementById("tableServiceModal");
         if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
         break;
       }
@@ -7088,7 +7094,7 @@ import {
         renderQrView();
         renderAuthPages();
         switchView("owner-auth", { replace: true });
-        showToast("Logged out successfully.", "success");
+        showToast("Signed out successfully.", "success");
       } catch (err) {
         showToast("Could not sign out right now.", "error");
       } finally {
@@ -10737,7 +10743,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "71";
+  const CURRENT_WEB_VERSION = "72";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;
@@ -11198,6 +11204,13 @@ import {
   function initTableServiceFlow() {
     const seenTableReqIds = new Set();
 
+    const formatTableLabel = raw => {
+      const t = String(raw || "").trim();
+      if (!t || /^walk[\s-]?in$/i.test(t)) return "Walk-in";
+      if (/^table\b/i.test(t)) return t;
+      return `Table ${t}`;
+    };
+
     const syncCustomerButtons = () => {
       const hasRest = Boolean(state.activeRestaurantId);
       const isCust = document.body?.getAttribute("data-app-mode") === "qr-customer";
@@ -11207,32 +11220,111 @@ import {
       if (billBtn) billBtn.hidden = !(hasRest && isCust);
     };
 
-    const sendServiceRequest = async (type, btn) => {
+    const closeTableServiceModal = () => {
+      const m = document.getElementById("tableServiceModal");
+      if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
+      syncBodyModalLock();
+      popModalHistoryIfTop("tableServiceModal", { skipHistoryPop: true });
+    };
+
+    const openTableServiceModal = type => {
       if (!state.activeRestaurantId) return;
       const params = new URLSearchParams(window.location.search);
-      const table = (params.get("table") || localStorage.getItem("dineflow_last_table") || "Walk-in").trim().slice(0, 24);
-      if (btn) btn.disabled = true;
+      const savedTable = (
+        params.get("table") ||
+        qrTableParam ||
+        state.reviewerPrefs?.table ||
+        localStorage.getItem("dineflow_last_table") ||
+        ""
+      ).trim();
+      const savedName = (
+        localStorage.getItem("dineflow_last_customer_name") ||
+        state.reviewerPrefs?.name ||
+        currentUser?.displayName ||
+        ""
+      ).trim();
+
+      const modal = document.getElementById("tableServiceModal");
+      const titleEl = document.getElementById("tableServiceTitle");
+      const submitBtn = document.getElementById("treqSubmitBtn");
+      const typeInp = document.getElementById("treqTypeInput");
+      const tableInp = document.getElementById("treqTableInput");
+      const nameInp = document.getElementById("treqNameInput");
+      const noteInp = document.getElementById("treqNoteInput");
+
+      if (!modal) return;
+      if (typeInp) typeInp.value = type === "bill" ? "bill" : "waiter";
+      if (titleEl) titleEl.textContent = type === "bill" ? "Request Bill" : "Call Waiter";
+      if (submitBtn) submitBtn.textContent = type === "bill" ? "Request Bill" : "Call Waiter";
+      if (tableInp) tableInp.value = /^walk[\s-]?in$/i.test(savedTable) ? "" : savedTable;
+      if (nameInp) nameInp.value = savedName;
+      if (noteInp) noteInp.value = "";
+
+      modal.hidden = false;
+      modal.setAttribute("aria-hidden", "false");
+      syncBodyModalLock();
+      pushModalHistory("tableServiceModal");
+      setTimeout(() => {
+        if (tableInp && !tableInp.value) tableInp.focus();
+        else if (nameInp && !nameInp.value) nameInp.focus();
+      }, 60);
+    };
+
+    document.getElementById("callWaiterBtn")?.addEventListener("click", () => openTableServiceModal("waiter"));
+    document.getElementById("requestBillBtn")?.addEventListener("click", () => openTableServiceModal("bill"));
+    document.getElementById("closeTableServiceModal")?.addEventListener("click", closeTableServiceModal);
+    document.getElementById("cancelTableServiceBtn")?.addEventListener("click", closeTableServiceModal);
+    document.getElementById("tableServiceModal")?.addEventListener("click", e => {
+      if (e.target.id === "tableServiceModal") closeTableServiceModal();
+    });
+
+    document.getElementById("tableServiceForm")?.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!state.activeRestaurantId) return;
+      const type = document.getElementById("treqTypeInput")?.value === "bill" ? "bill" : "waiter";
+      const table = (document.getElementById("treqTableInput")?.value || "").trim().slice(0, 24);
+      const customerName = (document.getElementById("treqNameInput")?.value || "").trim().slice(0, 60);
+      const note = (document.getElementById("treqNoteInput")?.value || "").trim().slice(0, 120);
+      if (!table) { showToast("Please enter your table number.", "info"); return; }
+      if (!customerName) { showToast("Please enter your name.", "info"); return; }
+
+      try {
+        localStorage.setItem("dineflow_last_table", table);
+        localStorage.setItem("dineflow_last_customer_name", customerName);
+        if (state.reviewerPrefs) {
+          state.reviewerPrefs.table = table;
+          state.reviewerPrefs.name = customerName;
+          saveState();
+        }
+      } catch (_) {}
+
+      const submitBtn = document.getElementById("treqSubmitBtn");
+      if (submitBtn) submitBtn.disabled = true;
       try {
         const res = await fetch("/api/table/request", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ restaurantId: state.activeRestaurantId, table, type })
+          body: JSON.stringify({ restaurantId: state.activeRestaurantId, table, customerName, type, note })
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
-          showToast(type === "bill" ? "Bill requested! Staff will bring your bill shortly." : "Waiter called! Someone is coming to your table.", "success");
+          closeTableServiceModal();
+          const tLabel = formatTableLabel(table);
+          showToast(
+            type === "bill"
+              ? `Bill requested for ${tLabel} (${customerName})! Staff will bring it shortly.`
+              : `Waiter called for ${tLabel} (${customerName})! Someone is on the way.`,
+            "success"
+          );
         } else {
           showToast(data.error || "Please wait a moment before trying again.", "info");
         }
       } catch (_) {
         showToast("Could not send request right now.", "error");
       } finally {
-        if (btn) setTimeout(() => { btn.disabled = false; }, 4000);
+        if (submitBtn) setTimeout(() => { submitBtn.disabled = false; }, 2000);
       }
-    };
-
-    document.getElementById("callWaiterBtn")?.addEventListener("click", e => sendServiceRequest("waiter", e.currentTarget));
-    document.getElementById("requestBillBtn")?.addEventListener("click", e => sendServiceRequest("bill", e.currentTarget));
+    });
 
     const renderOwnerRequestsBanner = requests => {
       const box = document.getElementById("ownerTableRequestsBanner");
@@ -11246,15 +11338,22 @@ import {
       box.innerHTML = `
         <strong style="color:#FFB547;">Live Table Requests (${requests.length})</strong>
         <div class="table-req-list">
-          ${requests.map(r => `
+          ${requests.map(r => {
+            const tLabel = formatTableLabel(r.table);
+            const cName = String(r.customerName || "Guest").trim() || "Guest";
+            const minsAgo = r.createdAtMs ? `${Math.max(0, Math.floor((Date.now() - r.createdAtMs) / 60000))}m ago` : "";
+            const metaParts = [`Customer: ${escapeHtml(cName)}`];
+            if (r.note) metaParts.push(escapeHtml(r.note));
+            if (minsAgo) metaParts.push(minsAgo);
+            return `
             <div class="table-req-row">
               <div>
-                <strong>${escapeHtml(r.type === "bill" ? "Bill Requested" : "Waiter Called")} · ${escapeHtml(r.table)}</strong>
-                <div class="rms-row-sub">${r.createdAtMs ? `${Math.max(0, Math.floor((Date.now() - r.createdAtMs) / 60000))}m ago` : ""}</div>
+                <strong>${escapeHtml(r.type === "bill" ? "Bill Requested" : "Waiter Called")} · ${escapeHtml(tLabel)}</strong>
+                <div class="rms-row-sub">${metaParts.join(" · ")}</div>
               </div>
               <button type="button" class="btn btn-sm btn-primary" data-resolve-treq="${escapeHtml(r.id)}">Done</button>
-            </div>
-          `).join("")}
+            </div>`;
+          }).join("")}
         </div>
       `;
     };
@@ -11280,11 +11379,18 @@ import {
           }
         });
         renderOwnerRequestsBanner(list);
-        if (hasNew && seenTableReqIds.size >= list.length) {
+        if (hasNew && seenTableReqIds.size >= list.length && list.length > 0) {
           const newest = list[0];
+          const tLabel = formatTableLabel(newest.table);
+          const cName = String(newest.customerName || "Guest").trim() || "Guest";
           playNotifChime();
           vibratePhone();
-          showToast(newest.type === "bill" ? `Bill requested at Table ${newest.table}` : `Waiter called at Table ${newest.table}`, "info");
+          showToast(
+            newest.type === "bill"
+              ? `Bill requested at ${tLabel} — ${cName}`
+              : `Waiter called at ${tLabel} — ${cName}`,
+            "info"
+          );
         }
       } catch (_) {}
       finally { polling = false; }
@@ -11314,7 +11420,7 @@ import {
     setInterval(() => {
       syncCustomerButtons();
       pollOwnerRequests();
-    }, 12000);
+    }, 8000);
     setTimeout(() => { syncCustomerButtons(); pollOwnerRequests(); }, 1800);
   }
 

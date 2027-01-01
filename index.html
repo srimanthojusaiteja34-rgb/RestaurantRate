@@ -1772,7 +1772,7 @@
         <div>
           <p class="page-eyebrow">Super Admin Security Center</p>
           <h2 id="adminHubHeading" class="page-title">Accounts, Devices &amp; Global Design</h2>
-          <p class="page-subtitle">Manage all Admins, Restaurant Owners &amp; Customers, monitor active devices, remotely log out sessions, and publish Global Design updates.</p>
+          <p class="page-subtitle">Manage all Admins, Restaurant Owners &amp; Customers, monitor active devices, remotely sign out sessions, and publish Global Design updates.</p>
         </div>
       </div>
       <div id="accAdminHubMount"></div>
@@ -1961,7 +1961,7 @@
             <select id="rmsLangSelect" data-no-i18n></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v71</span>
+            <span id="drawerVersionLabel">Web v72</span>
           </div>
           <p class="drawer-creator-credit"><span>Developed by</span> <strong data-no-i18n>Srimanthoju Sai Teja</strong></p>
         </div>
@@ -1969,22 +1969,22 @@
       <div class="nav-drawer-footer">
         <button type="button" class="drawer-logout-btn" id="drawerLogoutBtn" hidden>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-          <span>Log Out</span>
+          <span>Sign Out</span>
         </button>
       </div>
     </aside>
   </div>
 
-  <!-- ======================= LOGOUT CONFIRMATION MODAL ======================= -->
+  <!-- ======================= SIGN OUT CONFIRMATION MODAL ======================= -->
   <div class="modal-backdrop" id="logoutConfirmModal" hidden aria-hidden="true">
     <div class="modal-sheet logout-confirm-sheet" role="dialog" aria-modal="true" aria-labelledby="logoutConfirmTitle">
       <div class="modal-handle" aria-hidden="true"></div>
       <div class="logout-confirm-body">
-        <h3 id="logoutConfirmTitle">Log out?</h3>
-        <p>Are you sure you want to log out from this device?</p>
+        <h3 id="logoutConfirmTitle">Sign out?</h3>
+        <p>Are you sure you want to sign out from this device?</p>
         <div class="logout-confirm-actions">
           <button type="button" class="btn btn-secondary" id="logoutCancelBtn">Cancel</button>
-          <button type="button" class="btn logout-confirm-primary" id="logoutConfirmBtn">Log Out</button>
+          <button type="button" class="btn logout-confirm-primary" id="logoutConfirmBtn">Sign Out</button>
         </div>
       </div>
     </div>
@@ -2002,6 +2002,39 @@
           <button type="button" class="btn logout-confirm-primary" id="accessRevokedOkBtn">OK</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ======================= CALL WAITER / REQUEST BILL MODAL ======================= -->
+  <div class="modal-backdrop" id="tableServiceModal" hidden aria-hidden="true">
+    <div class="modal-sheet modal-sheet-sm" role="dialog" aria-modal="true" aria-labelledby="tableServiceTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <div>
+          <p class="modal-eyebrow" id="tableServiceEyebrow">Table Service</p>
+          <h2 id="tableServiceTitle">Call Waiter</h2>
+        </div>
+        <button type="button" class="icon-close" id="closeTableServiceModal" aria-label="Close">&times;</button>
+      </div>
+      <form id="tableServiceForm" class="modal-body">
+        <input type="hidden" id="treqTypeInput" value="waiter">
+        <label class="field">
+          <span>Table Number *</span>
+          <input id="treqTableInput" type="text" maxlength="24" required placeholder="e.g. 5 or A2">
+        </label>
+        <label class="field">
+          <span>Your Name *</span>
+          <input id="treqNameInput" type="text" maxlength="60" required placeholder="e.g. Sai Teja">
+        </label>
+        <label class="field">
+          <span>Note (Optional)</span>
+          <input id="treqNoteInput" type="text" maxlength="120" placeholder="e.g. Extra water, card machine">
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="cancelTableServiceBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="treqSubmitBtn">Send Request</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -2874,10 +2907,10 @@
   </footer>
 
   <script type="module" src="/rms-i18n.js"></script>
-  <script type="module" src="/script.js?v=71"></script>
+  <script type="module" src="/script.js?v=72"></script>
   <script type="module" src="/rms-app.js?v=71"></script>
   <script type="module" src="/rms-studio.js?v=68"></script>
   <script type="module" src="/rms-anim.js?v=62"></script>
-  <script type="module" src="/rms-accounts.js?v=70"></script>
+  <script type="module" src="/rms-accounts.js?v=72"></script>
 </body>
 </html>

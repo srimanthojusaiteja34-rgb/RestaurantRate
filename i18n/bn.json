@@ -1717,6 +1717,19 @@
     "Revoke": "বাতিল করুন",
     "Reactivate": "পুনরায় সক্রিয় করুন",
     "Pay to:": "প্রাপক:",
-    "QR code is still loading. Please try again in a moment.": "কিউআর কোড এখনও লোড হচ্ছে। অনুগ্রহ করে একটু পরে আবার চেষ্টা করুন।"
+    "QR code is still loading. Please try again in a moment.": "কিউআর কোড এখনও লোড হচ্ছে। অনুগ্রহ করে একটু পরে আবার চেষ্টা করুন।",
+    "Sign out?": "সাইন আউট করবেন?",
+    "Are you sure you want to sign out from this device?": "আপনি কি নিশ্চিত যে আপনি এই ডিভাইস থেকে সাইন আউট করতে চান?",
+    "Sign Out All": "সব সাইন আউট",
+    "Sign Out All Devices": "সব ডিভাইস থেকে সাইন আউট",
+    "Sign out ALL devices": "সব ডিভাইস থেকে সাইন আউট",
+    "Remote Sign Out": "রিমোট সাইন আউট",
+    "Signed out successfully.": "সফলভাবে সাইন আউট হয়েছে।",
+    "Table Service": "টেবিল পরিষেবা",
+    "Table Number *": "টেবিল নম্বর *",
+    "Your Name *": "আপনার নাম *",
+    "Note (Optional)": "নোট (ঐচ্ছিক)",
+    "Send Request": "অনুরোধ পাঠান",
+    "Please enter your name.": "অনুগ্রহ করে আপনার নাম লিখুন।"
   }
 }

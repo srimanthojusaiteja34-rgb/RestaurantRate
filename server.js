@@ -997,6 +997,7 @@ async function handleTableRequestCreate(req, res) {
     const out = await createTableRequest({
       restaurantId: body.restaurantId,
       table: body.table,
+      customerName: body.customerName,
       type: body.type,
       note: body.note,
       ip

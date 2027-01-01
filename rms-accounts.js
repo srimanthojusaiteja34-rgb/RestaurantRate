@@ -378,7 +378,7 @@ function renderMyDevicesPanels() {
     mount.innerHTML = `
       <div class="rms-summary-row" style="margin-bottom:8px;">
         <strong>My Active Devices (${active.length})</strong>
-        ${active.length > 0 ? `<button type="button" class="btn btn-sm btn-ghost" data-acc-logout-all="1">Log out ALL devices</button>` : ""}
+        ${active.length > 0 ? `<button type="button" class="btn btn-sm btn-ghost" data-acc-logout-all="1">Sign out ALL devices</button>` : ""}
       </div>
       <div class="rms-list">
         ${active.map(s => {
@@ -389,7 +389,7 @@ function renderMyDevicesPanels() {
                 <strong>${esc(s.deviceType)} · ${esc(s.browser)} ${isCur ? `<span class="acc-status-badge is-active">This Device</span>` : ""}</strong>
                 <div class="rms-row-sub">${esc(s.os)} · Login: ${fmtDate(s.createdAt)} · Active: ${fmtDate(s.lastActiveAt)}</div>
               </div>
-              <button type="button" class="btn btn-sm btn-secondary" data-acc-logout-sid="${esc(s.id)}">${isCur ? "Sign out" : "Remote Log out"}</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-acc-logout-sid="${esc(s.id)}">${isCur ? "Sign Out" : "Remote Sign Out"}</button>
             </div>
           `;
         }).join("") || `<div class="rms-row-sub">Registering this device…</div>`}
@@ -476,8 +476,8 @@ function renderAccountSwitcher() {
     <div class="acc-switcher-actions">
       <button type="button" class="btn btn-sm btn-primary" id="accSwitcherAddBtn">+ Add Account</button>
       <button type="button" class="btn btn-sm btn-secondary" id="accSwitcherDevicesBtn">Manage Devices</button>
-      ${u ? `<button type="button" class="btn btn-sm btn-secondary" id="accSwitcherLogoutBtn">Logout</button>` : ""}
-      ${u ? `<button type="button" class="btn btn-sm btn-ghost" id="accSwitcherLogoutAllBtn" style="color:#FF5C5C;">Logout All</button>` : ""}
+      ${u ? `<button type="button" class="btn btn-sm btn-secondary" id="accSwitcherLogoutBtn">Sign Out</button>` : ""}
+      ${u ? `<button type="button" class="btn btn-sm btn-ghost" id="accSwitcherLogoutAllBtn" style="color:#FF5C5C;">Sign Out All</button>` : ""}
     </div>
     <p class="rms-row-sub" style="margin:10px 0 0;font-size:11px;">Switching uses verified Google OAuth sessions — no passwords or tokens are stored on this device.</p>
   `;
@@ -734,7 +734,7 @@ function renderAdminHub() {
                     ? `
                       <button type="button" class="btn btn-sm btn-ghost" data-admin-acc-status="${esc(r.ownerId)}:suspended">Suspend</button>
                       <button type="button" class="btn btn-sm btn-danger-outline" data-admin-acc-status="${esc(r.ownerId)}:deactivated">Revoke</button>
-                      <button type="button" class="btn btn-sm btn-secondary" data-admin-revoke-user="${esc(r.ownerId)}">Logout</button>
+                      <button type="button" class="btn btn-sm btn-secondary" data-admin-revoke-user="${esc(r.ownerId)}">Sign Out</button>
                     `
                     : `<button type="button" class="btn btn-sm btn-primary" data-admin-acc-status="${esc(r.ownerId)}:active">Reactivate</button>`
                   }
@@ -775,7 +775,7 @@ function renderAdminHub() {
                     `
                     : `<button type="button" class="btn btn-sm btn-primary" data-admin-acc-status="${esc(a.uid)}:active">Reactivate</button>`
                 ) : ""}
-                <button type="button" class="btn btn-sm btn-secondary" data-admin-revoke-user="${esc(a.uid)}">Logout All Devices</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-admin-revoke-user="${esc(a.uid)}">Sign Out All Devices</button>
               </div>
             </div>
           `).join("") || `<div class="empty-state">No accounts found.</div>`}
@@ -853,7 +853,7 @@ function renderAdminHub() {
       <span><strong>Signed in as ${isPrimaryAdminOnly() ? "Primary Admin" : "Admin"}:</strong> ${esc(auth.currentUser?.email || "")}</span>
       <div class="acc-sync-actions">
         <button type="button" class="btn btn-sm btn-secondary" id="accAdminRefreshBtn">↻ Refresh Live Data</button>
-        <button type="button" class="btn btn-sm btn-secondary btn-logout-danger" id="accAdminLogoutBtn">Log Out</button>
+        <button type="button" class="btn btn-sm btn-secondary btn-logout-danger" id="accAdminLogoutBtn">Sign Out</button>
       </div>
     </div>
     <div class="studio-tabs">
@@ -1047,13 +1047,13 @@ function wireEvents() {
       return;
     }
     if (e.target.id === "accSwitcherLogoutAllBtn") {
-      if (!confirm("Log out from ALL devices and clear remembered accounts on this device?")) return;
+      if (!confirm("Sign out from ALL devices and clear remembered accounts on this device?")) return;
       closeAccountSwitcher();
       await apiFetch("/api/sessions/revoke-all", { method: "POST" }).catch(() => {});
       clearSessionId();
       clearRememberedAccounts();
       await signOutUser();
-      toast("Logged out from all devices.", "info");
+      toast("Signed out from all devices.", "info");
       return;
     }
 
@@ -1112,12 +1112,12 @@ function wireEvents() {
       return;
     }
     if (e.target.closest("[data-acc-logout-all]")) {
-      if (!confirm("Log out from ALL your active devices?")) return;
+      if (!confirm("Sign out from ALL your active devices?")) return;
       const { ok, data } = await apiFetch("/api/sessions/revoke-all", { method: "POST" });
       if (ok) {
         clearSessionId();
         await signOutUser();
-        toast(`Logged out ${data.revokedCount || 0} device(s).`, "info");
+        toast(`Signed out ${data.revokedCount || 0} device(s).`, "info");
       }
       return;
     }
@@ -1151,12 +1151,12 @@ function wireEvents() {
 
     const revUser = e.target.closest("[data-admin-revoke-user]");
     if (revUser) {
-      if (!confirm("Log out this user from ALL devices immediately?")) return;
+      if (!confirm("Sign out this user from ALL devices immediately?")) return;
       const { ok, data } = await apiFetch("/api/admin/sessions/revoke", {
         method: "POST",
-        body: JSON.stringify({ targetUid: revUser.dataset.adminRevokeUser, all: true, reason: "Logged out remotely by Admin." })
+        body: JSON.stringify({ targetUid: revUser.dataset.adminRevokeUser, all: true, reason: "Signed out remotely by Admin." })
       });
-      if (ok) { toast(`Logged out ${data.revokedCount || 0} device(s)!`, "success"); await loadAdminData(); }
+      if (ok) { toast(`Signed out ${data.revokedCount || 0} device(s)!`, "success"); await loadAdminData(); }
       return;
     }
 

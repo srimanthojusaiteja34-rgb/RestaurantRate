@@ -1113,7 +1113,7 @@
     "Please check your connection and try again.": "कृपया तुमचे इंटरनेट कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.",
     "Please enter a valid UPI ID (e.g. yourname@okaxis or 9876543210@ybl).": "कृपया वैध यूपीआय आयडी प्रविष्ट करा (उदा. yourname@okaxis किंवा 9876543210@ybl).",
     "Please enter the exact 12-digit numeric UTR / UPI Ref No.": "कृपया अचूक 12-अंकी संख्यात्मक यूटीआर / यूपीआय संदर्भ क्र. प्रविष्ट करा.",
-    "Please enter your table number.": "कृपया तुमचा टेबल क्रमांक प्रविष्ट करा.",
+    "Please enter your table number.": "कृपया तुमचा टेबल क्रमांक टाका.",
     "Please scan a restaurant QR code first.": "कृपया प्रथम रेस्टॉरंटचा क्यूआर कोड स्कॅन करा.",
     "Please select an overall star rating first.": "कृपया प्रथम एकूण तारा रेटिंग निवडा.",
     "Please sign in with Google first.": "कृपया प्रथम गूगलने साइन इन करा.",
@@ -1741,6 +1741,19 @@
     "Revoke": "रद्द करा",
     "Reactivate": "पुन्हा सक्रिय करा",
     "Pay to:": "देयक प्राप्तकर्ता:",
-    "QR code is still loading. Please try again in a moment.": "क्यूआर कोड अद्याप लोड होत आहे. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा."
+    "QR code is still loading. Please try again in a moment.": "क्यूआर कोड अद्याप लोड होत आहे. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.",
+    "Sign out?": "साइन आउट करायचे?",
+    "Are you sure you want to sign out from this device?": "तुम्हाला नक्की या डिव्हाइसवरून साइन आउट करायचे आहे का?",
+    "Sign Out All": "सर्व साइन आउट",
+    "Sign Out All Devices": "सर्व डिव्हाइसेसवरून साइन आउट",
+    "Sign out ALL devices": "सर्व डिव्हाइसेसवरून साइन आउट",
+    "Remote Sign Out": "रिमोट साइन आउट",
+    "Signed out successfully.": "यशस्वीरित्या साइन आउट झाले.",
+    "Table Service": "टेबल सेवा",
+    "Table Number *": "टेबल क्रमांक *",
+    "Your Name *": "तुमचे नाव *",
+    "Note (Optional)": "टीप (पर्यायी)",
+    "Send Request": "विनंती पाठवा",
+    "Please enter your name.": "कृपया तुमचे नाव टाका."
   }
 }

@@ -916,12 +916,13 @@ function cleanRestSlug(v) {
   return String(v || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
 }
 
-async function createTableRequest({ restaurantId, table = "", type = "waiter", note = "", ip = "" }) {
+async function createTableRequest({ restaurantId, table = "", customerName = "", type = "waiter", note = "", ip = "" }) {
   const rid = cleanRestSlug(restaurantId);
   if (!rid) return { ok: false, status: 400, error: "Restaurant ID is required." };
   const reqType = type === "bill" ? "bill" : "waiter";
-  const cleanTable = String(table || "Walk-in").trim().slice(0, 24) || "Walk-in";
-  const cleanNote = String(note || "").trim().slice(0, 120);
+  const cleanTable = String(table || "Walk-in").replace(/[\r\n]+/g, " ").trim().slice(0, 24) || "Walk-in";
+  const cleanCustomerName = String(customerName || "").replace(/[\r\n@]+/g, " ").trim().slice(0, 60) || "Guest";
+  const cleanNote = String(note || "").replace(/[\r\n]+/g, " ").trim().slice(0, 120);
 
   const cdKey = `${rid}|${cleanTable.toLowerCase()}|${reqType}`;
   const now = Date.now();
@@ -938,6 +939,7 @@ async function createTableRequest({ restaurantId, table = "", type = "waiter", n
     id,
     restaurantId: rid,
     table: cleanTable,
+    customerName: cleanCustomerName,
     type: reqType,
     note: cleanNote,
     status: "pending",
@@ -952,7 +954,7 @@ async function createTableRequest({ restaurantId, table = "", type = "waiter", n
     }
   }
   tableReqCooldown.set(cdKey, now);
-  return { ok: true, id, restaurantId: rid, table: cleanTable, type: reqType, createdAtMs: now };
+  return { ok: true, id, restaurantId: rid, table: cleanTable, customerName: cleanCustomerName, type: reqType, createdAtMs: now };
 }
 
 async function listTableRequests(restaurantId, caller) {
@@ -972,6 +974,7 @@ async function listTableRequests(restaurantId, caller) {
       id: d.id,
       restaurantId: d.restaurantId,
       table: d.table || "Walk-in",
+      customerName: d.customerName || "Guest",
       type: d.type === "bill" ? "bill" : "waiter",
       note: d.note || "",
       createdAtMs: Number(d.createdAtMs) || 0
