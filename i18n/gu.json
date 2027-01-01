@@ -1622,6 +1622,10 @@
     "Signed in as Admin:": "એડમિન તરીકે સાઇન ઇન:",
     "Admin": "એડમિન",
     "Confidential phone number saved (visible to Admin only).": "ગુપ્ત ફોન નંબર સેવ થયો (ફક્ત એડમિનને દેખાય છે).",
-    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "ગુપ્ત સંપર્ક માહિતી — ઇમેઇલ અને ફોન નંબર ફક્ત એડમિનને જ દેખાય છે."
+    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "ગુપ્ત સંપર્ક માહિતી — ઇમેઇલ અને ફોન નંબર ફક્ત એડમિનને જ દેખાય છે.",
+    "Log Out": "લૉગ આઉટ",
+    "Log out?": "લૉગ આઉટ કરવું છે?",
+    "Are you sure you want to log out from this device?": "શું તમે ખરેખર આ ઉપકરણમાંથી લૉગ આઉટ કરવા માંગો છો?",
+    "Logged out successfully.": "સફળતાપૂર્વક લૉગ આઉટ થયું."
   }
 }

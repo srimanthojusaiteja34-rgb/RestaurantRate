@@ -1642,6 +1642,10 @@
     "Signed in as Admin:": "ਐਡਮਿਨ ਵਜੋਂ ਸਾਈਨ ਇਨ:",
     "Admin": "ਐਡਮਿਨ",
     "Confidential phone number saved (visible to Admin only).": "ਗੁਪਤ ਫ਼ੋਨ ਨੰਬਰ ਸੰਭਾਲਿਆ ਗਿਆ (ਸਿਰਫ਼ ਐਡਮਿਨ ਨੂੰ ਦਿੱਸਦਾ ਹੈ)।",
-    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "ਗੁਪਤ ਸੰਪਰਕ ਜਾਣਕਾਰੀ — ਈਮੇਲ ਅਤੇ ਫ਼ੋਨ ਨੰਬਰ ਸਿਰਫ਼ ਐਡਮਿਨ ਨੂੰ ਹੀ ਦਿੱਸਦੇ ਹਨ।"
+    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "ਗੁਪਤ ਸੰਪਰਕ ਜਾਣਕਾਰੀ — ਈਮੇਲ ਅਤੇ ਫ਼ੋਨ ਨੰਬਰ ਸਿਰਫ਼ ਐਡਮਿਨ ਨੂੰ ਹੀ ਦਿੱਸਦੇ ਹਨ।",
+    "Log Out": "ਲੌਗ ਆਉਟ",
+    "Log out?": "ਲੌਗ ਆਉਟ ਕਰਨਾ ਹੈ?",
+    "Are you sure you want to log out from this device?": "ਕੀ ਤੁਸੀਂ ਯਕੀਨੀ ਤੌਰ 'ਤੇ ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਲੌਗ ਆਉਟ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ?",
+    "Logged out successfully.": "ਸਫਲਤਾਪੂਰਵਕ ਲੌਗ ਆਉਟ ਹੋ ਗਿਆ।"
   }
 }

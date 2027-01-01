@@ -1680,6 +1680,10 @@
     "Signed in as Admin:": "অ্যাডমিন হিসেবে সাইন ইন:",
     "Admin": "অ্যাডমিন",
     "Confidential phone number saved (visible to Admin only).": "গোপনীয় ফোন নম্বর সংরক্ষিত (শুধু অ্যাডমিন দেখবেন)।",
-    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "গোপনীয় যোগাযোগের তথ্য — ইমেইল ও ফোন নম্বর শুধু অ্যাডমিনই দেখতে পাবেন।"
+    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "গোপনীয় যোগাযোগের তথ্য — ইমেইল ও ফোন নম্বর শুধু অ্যাডমিনই দেখতে পাবেন।",
+    "Log Out": "লগ আউট",
+    "Log out?": "লগ আউট করবেন?",
+    "Are you sure you want to log out from this device?": "আপনি কি নিশ্চিত যে এই ডিভাইস থেকে লগ আউট করতে চান?",
+    "Logged out successfully.": "সফলভাবে লগ আউট হয়েছে।"
   }
 }

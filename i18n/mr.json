@@ -1704,6 +1704,10 @@
     "Signed in as Admin:": "अ‍ॅडमिन म्हणून साइन इन:",
     "Admin": "अ‍ॅडमिन",
     "Confidential phone number saved (visible to Admin only).": "गोपनीय फोन नंबर सेव्ह झाला (फक्त अ‍ॅडमिनला दिसतो).",
-    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "गोपनीय संपर्क माहिती — ईमेल आणि फोन नंबर फक्त अ‍ॅडमिनलाच दिसतात."
+    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "गोपनीय संपर्क माहिती — ईमेल आणि फोन नंबर फक्त अ‍ॅडमिनलाच दिसतात.",
+    "Log Out": "लॉग आउट",
+    "Log out?": "लॉग आउट करायचे का?",
+    "Are you sure you want to log out from this device?": "तुम्हाला खरोखर या डिव्हाइसवरून लॉग आउट करायचे आहे का?",
+    "Logged out successfully.": "यशस्वीरित्या लॉग आउट झाले."
   }
 }

@@ -1686,6 +1686,10 @@
     "Signed in as Admin:": "நிர்வாகியாக உள்நுழைந்துள்ளீர்கள்:",
     "Admin": "நிர்வாகி",
     "Confidential phone number saved (visible to Admin only).": "ரகசிய தொலைபேசி எண் சேமிக்கப்பட்டது (நிர்வாகிக்கு மட்டுமே தெரியும்).",
-    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "ரகசியத் தொடர்புத் தரவு — மின்னஞ்சல் & எண்கள் நிர்வாகிக்கு மட்டுமே தெரியும்."
+    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "ரகசியத் தொடர்புத் தரவு — மின்னஞ்சல் & எண்கள் நிர்வாகிக்கு மட்டுமே தெரியும்.",
+    "Log Out": "வெளியேறு",
+    "Log out?": "வெளியேறவா?",
+    "Are you sure you want to log out from this device?": "இந்தச் சாதனத்திலிருந்து வெளியேற விரும்புகிறீர்களா?",
+    "Logged out successfully.": "வெற்றிகரமாக வெளியேறினீர்கள்."
   }
 }

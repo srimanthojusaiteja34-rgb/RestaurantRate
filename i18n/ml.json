@@ -1643,6 +1643,10 @@
     "Signed in as Admin:": "അഡ്മിനായി സൈൻ ഇൻ ചെയ്തു:",
     "Admin": "അഡ്മിൻ",
     "Confidential phone number saved (visible to Admin only).": "രഹസ്യ ഫോൺ നമ്പർ സേവ് ചെയ്തു (അഡ്മിന് മാത്രം കാണാം).",
-    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "രഹസ്യ ബന്ധപ്പെടൽ വിവരങ്ങൾ — ഇമെയിലുകളും ഫോൺ നമ്പറുകളും അഡ്മിന് മാത്രമേ കാണാനാകൂ."
+    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "രഹസ്യ ബന്ധപ്പെടൽ വിവരങ്ങൾ — ഇമെയിലുകളും ഫോൺ നമ്പറുകളും അഡ്മിന് മാത്രമേ കാണാനാകൂ.",
+    "Log Out": "ലോഗ് ഔട്ട്",
+    "Log out?": "ലോഗ് ഔട്ട് ചെയ്യണോ?",
+    "Are you sure you want to log out from this device?": "ഈ ഉപകരണത്തിൽ നിന്ന് ലോഗ് ഔട്ട് ചെയ്യണമെന്ന് ഉറപ്പാണോ?",
+    "Logged out successfully.": "വിജയകരമായി ലോഗ് ഔട്ട് ചെയ്തു."
   }
 }

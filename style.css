@@ -8601,3 +8601,99 @@ body[data-owner-suite="simple"] [data-rms-advanced] {
     padding: 8px 10px;
   }
 }
+
+/* ==================== WEB v66: UNIFIED LOGOUT UI ==================== */
+.nav-drawer-footer {
+  padding: 10px 12px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(11, 13, 16, 0.94);
+  flex-shrink: 0;
+}
+
+.drawer-logout-btn {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 92, 92, 0.42);
+  background: rgba(255, 92, 92, 0.12);
+  color: #FF7B7B;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+.drawer-logout-btn:hover {
+  background: rgba(255, 92, 92, 0.22);
+  border-color: rgba(255, 92, 92, 0.68);
+}
+
+.drawer-logout-btn:active {
+  transform: scale(0.985);
+}
+
+.drawer-logout-btn[hidden] {
+  display: none !important;
+}
+
+.acc-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-logout-danger {
+  border-color: rgba(255, 92, 92, 0.52) !important;
+  background: rgba(255, 92, 92, 0.14) !important;
+  color: #FF7B7B !important;
+}
+
+.btn-logout-danger:hover {
+  background: rgba(255, 92, 92, 0.24) !important;
+}
+
+.logout-confirm-sheet {
+  max-width: 380px;
+}
+
+.logout-confirm-body {
+  padding: 6px 4px 4px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.logout-confirm-body h3 {
+  margin: 0;
+  font-size: 18px;
+  color: #F5F5F5;
+}
+
+.logout-confirm-body p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #A1A7B3;
+  line-height: 1.45;
+}
+
+.logout-confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.logout-confirm-primary {
+  background: #FF5C5C !important;
+  color: #0B0D10 !important;
+  border-color: #FF5C5C !important;
+  font-weight: 800 !important;
+}
+

@@ -1203,6 +1203,8 @@ import {
     if (mobileTabLabel) {
       mobileTabLabel.textContent = mode === "qr-customer" ? "Ratings" : currentUser ? "Account" : "Login";
     }
+    const drawerLogoutBtn = document.getElementById("drawerLogoutBtn");
+    if (drawerLogoutBtn) drawerLogoutBtn.hidden = !currentUser;
     window.__dineflowAccounts?.syncDrawerModeSwitcher?.();
     return mode;
   }
@@ -1306,7 +1308,8 @@ import {
     "navDrawer",
     "nutritionModal",
     "nutritionEditModal",
-    "appUpdateModal"
+    "appUpdateModal",
+    "logoutConfirmModal"
   ];
   let openModalStack = [];
   let navSuppressPush = false;
@@ -1384,6 +1387,11 @@ import {
       case "nutritionModal": closeNutritionModal(closeOpts); break;
       case "nutritionEditModal": closeNutritionEditModal(closeOpts); break;
       case "appUpdateModal": closeAppUpdateModal(closeOpts); break;
+      case "logoutConfirmModal": {
+        const m = document.getElementById("logoutConfirmModal");
+        if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
+        break;
+      }
       default: break;
     }
   }
@@ -7018,8 +7026,24 @@ import {
     document.getElementById("ownerGoInsightsBtn").addEventListener("click", () => switchView("insights"));
     document.getElementById("ownerGoMenuBtn").addEventListener("click", () => switchView("menu"));
 
-    const handleSignOut = async () => {
+    const closeLogoutModal = () => {
+      const m = document.getElementById("logoutConfirmModal");
+      if (m) { m.hidden = true; m.setAttribute("aria-hidden", "true"); }
+      syncBodyModalLock();
+    };
+    const openLogoutModal = () => {
+      if (typeof closeNavDrawer === "function") closeNavDrawer();
+      const m = document.getElementById("logoutConfirmModal");
+      if (m) { m.hidden = false; m.setAttribute("aria-hidden", "false"); }
+      syncBodyModalLock();
+    };
+    const performSignOut = async () => {
+      const confirmBtn = document.getElementById("logoutConfirmBtn");
+      if (confirmBtn) confirmBtn.disabled = true;
       try {
+        await window.__dineflowAccounts?.revokeCurrentSession?.();
+        previewFromMode = "";
+        qrCustomerLocked = false;
         await signOutUser();
         cloudRestaurants = {};
         myOwnerAccess = { isAdmin: false, isApproved: false, request: null, loaded: false };
@@ -7028,24 +7052,32 @@ import {
         ownerOrders = [];
         customerOrders = [];
         cart.clear();
-        const params = new URLSearchParams(window.location.search);
-        if (!params.get("restaurant")) {
-          state = createInitialState();
-          saveState();
-        } else {
-          Object.values(state.restaurants).forEach(r => { r.reviews = []; });
-        }
+        state = createInitialState();
+        saveState();
+        window.__dineflowAccounts?.selectLoginMode?.("customer");
+        closeLogoutModal();
+        applyAppModeUi();
         renderHeaderAndBadges();
         renderMenu();
         renderQrView();
         renderAuthPages();
-        showToast("Signed out — account cleared from this screen.");
+        switchView("owner-auth", { replace: true });
+        showToast("Logged out successfully.", "success");
       } catch (err) {
         showToast("Could not sign out right now.", "error");
+      } finally {
+        if (confirmBtn) confirmBtn.disabled = false;
       }
     };
-    document.getElementById("ownerSignOutBtn").addEventListener("click", handleSignOut);
-    document.getElementById("customerSignOutBtn").addEventListener("click", handleSignOut);
+    window.__dineflowRequestLogout = openLogoutModal;
+    document.getElementById("ownerSignOutBtn").addEventListener("click", openLogoutModal);
+    document.getElementById("customerSignOutBtn").addEventListener("click", openLogoutModal);
+    document.getElementById("drawerLogoutBtn")?.addEventListener("click", openLogoutModal);
+    document.getElementById("logoutCancelBtn")?.addEventListener("click", closeLogoutModal);
+    document.getElementById("logoutConfirmBtn")?.addEventListener("click", performSignOut);
+    document.getElementById("logoutConfirmModal")?.addEventListener("click", e => {
+      if (e.target.id === "logoutConfirmModal") closeLogoutModal();
+    });
 
     document.getElementById("ownerRequestForm").addEventListener("submit", async e => {
       e.preventDefault();
@@ -10591,7 +10623,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "65";
+  const CURRENT_WEB_VERSION = "66";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

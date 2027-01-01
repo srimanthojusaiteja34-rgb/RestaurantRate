@@ -27,8 +27,8 @@
     .brand-icon{width:30px;height:30px;border-radius:8px;object-fit:cover;}
     [hidden]{display:none !important;}
   </style>
-  <link rel="preload" href="/style.css?v=65" as="style">
-  <link rel="stylesheet" href="/style.css?v=65">
+  <link rel="preload" href="/style.css?v=66" as="style">
+  <link rel="stylesheet" href="/style.css?v=66">
   <link rel="stylesheet" href="/rms-ui.css?v=48">
   <link rel="stylesheet" href="/rms-studio.css?v=51">
   <link rel="stylesheet" href="/rms-anim.css?v=62">
@@ -1961,11 +1961,32 @@
             <select id="rmsLangSelect" data-no-i18n></select>
           </label>
           <div class="drawer-version-row">
-            <span id="drawerVersionLabel">Web v65</span>
+            <span id="drawerVersionLabel">Web v66</span>
           </div>
         </div>
       </div>
+      <div class="nav-drawer-footer">
+        <button type="button" class="drawer-logout-btn" id="drawerLogoutBtn" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+          <span>Log Out</span>
+        </button>
+      </div>
     </aside>
+  </div>
+
+  <!-- ======================= LOGOUT CONFIRMATION MODAL ======================= -->
+  <div class="modal-backdrop" id="logoutConfirmModal" hidden aria-hidden="true">
+    <div class="modal-sheet logout-confirm-sheet" role="dialog" aria-modal="true" aria-labelledby="logoutConfirmTitle">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="logout-confirm-body">
+        <h3 id="logoutConfirmTitle">Log out?</h3>
+        <p>Are you sure you want to log out from this device?</p>
+        <div class="logout-confirm-actions">
+          <button type="button" class="btn btn-secondary" id="logoutCancelBtn">Cancel</button>
+          <button type="button" class="btn logout-confirm-primary" id="logoutConfirmBtn">Log Out</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ======================= IN-APP UPDATE MODAL ======================= -->
@@ -2835,10 +2856,10 @@
   </footer>
 
   <script type="module" src="/rms-i18n.js"></script>
-  <script type="module" src="/script.js?v=65"></script>
+  <script type="module" src="/script.js?v=66"></script>
   <script type="module" src="/rms-app.js?v=64"></script>
   <script type="module" src="/rms-studio.js?v=63"></script>
   <script type="module" src="/rms-anim.js?v=62"></script>
-  <script type="module" src="/rms-accounts.js?v=65"></script>
+  <script type="module" src="/rms-accounts.js?v=66"></script>
 </body>
 </html>

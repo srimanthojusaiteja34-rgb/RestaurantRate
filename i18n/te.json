@@ -1623,6 +1623,10 @@
     "Signed in as Admin:": "అడ్మిన్‌గా సైన్ ఇన్ అయ్యారు:",
     "Admin": "అడ్మిన్",
     "Confidential phone number saved (visible to Admin only).": "రహస్య ఫోన్ నంబర్ సేవ్ చేయబడింది (అడ్మిన్‌కు మాత్రమే కనిపిస్తుంది).",
-    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "రహస్య సంప్రదింపు సమాచారం — ఇమెయిల్‌లు & ఫోన్ నంబర్లు కస్టమర్లు మరియు ఇతర యజమానులకు కనిపించవు. అడ్మిన్‌కు మాత్రమే కనిపిస్తాయి."
+    "Confidential Contact Data — Emails & phone numbers are strictly hidden from customers and other owners. Visible ONLY to Admin.": "రహస్య సంప్రదింపు సమాచారం — ఇమెయిల్‌లు & ఫోన్ నంబర్లు కస్టమర్లు మరియు ఇతర యజమానులకు కనిపించవు. అడ్మిన్‌కు మాత్రమే కనిపిస్తాయి.",
+    "Log Out": "లాగ్ అవుట్",
+    "Log out?": "లాగ్ అవుట్ చేయాలా?",
+    "Are you sure you want to log out from this device?": "మీరు ఈ పరికరం నుండి లాగ్ అవుట్ చేయాలనుకుంటున్నారా?",
+    "Logged out successfully.": "విజయవంతంగా లాగ్ అవుట్ అయ్యారు."
   }
 }

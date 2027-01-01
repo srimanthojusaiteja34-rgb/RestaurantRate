@@ -809,7 +809,10 @@ function renderAdminHub() {
   mount.innerHTML = `
     <div class="acc-sync-banner">
       <span><strong>Signed in as ${isPrimaryAdminOnly() ? "Primary Admin" : "Admin"}:</strong> ${esc(auth.currentUser?.email || "")}</span>
-      <button type="button" class="btn btn-sm btn-secondary" id="accAdminRefreshBtn">↻ Refresh Live Data</button>
+      <div class="acc-sync-actions">
+        <button type="button" class="btn btn-sm btn-secondary" id="accAdminRefreshBtn">↻ Refresh Live Data</button>
+        <button type="button" class="btn btn-sm btn-secondary btn-logout-danger" id="accAdminLogoutBtn">Log Out</button>
+      </div>
     </div>
     <div class="studio-tabs">
       ${[["overview", "Overview"], ["admins", "Admin Team"], ["restaurants", "Restaurants"], ["accounts", "Accounts"], ["devices", "Active Devices"], ["global-design", "Global Design Sync"]].map(([tid, lbl]) =>
@@ -983,8 +986,16 @@ function wireEvents() {
       else document.querySelector(`[data-view="${targetTab}"]`)?.click();
       return;
     }
+    if (e.target.id === "accAdminLogoutBtn") {
+      if (typeof window.__dineflowRequestLogout === "function") window.__dineflowRequestLogout();
+      return;
+    }
     if (e.target.id === "accSwitcherLogoutBtn") {
       closeAccountSwitcher();
+      if (typeof window.__dineflowRequestLogout === "function") {
+        window.__dineflowRequestLogout();
+        return;
+      }
       if (state.sessionId) {
         await apiFetch("/api/sessions/revoke", { method: "POST", body: JSON.stringify({ sessionId: state.sessionId }) }).catch(() => {});
       }
@@ -1255,7 +1266,14 @@ export function initAccountsModule() {
     isDelegatedAdmin: () => Boolean(state.me?.isDelegatedAdmin),
     syncModeCards: () => syncModeCards(),
     selectLoginMode: mode => selectLoginMode(mode),
-    syncDrawerModeSwitcher: () => syncDrawerModeSwitcher()
+    syncDrawerModeSwitcher: () => syncDrawerModeSwitcher(),
+    revokeCurrentSession: async () => {
+      if (state.sessionId) {
+        await apiFetch("/api/sessions/revoke", { method: "POST", body: JSON.stringify({ sessionId: state.sessionId }) }).catch(() => {});
+      }
+      clearSessionId();
+      state.me = null;
+    }
   };
 }
 
