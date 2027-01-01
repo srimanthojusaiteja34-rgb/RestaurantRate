@@ -3349,12 +3349,109 @@ import {
     }
   }
 
+  let webPushActive = false;
+  let webPushEndpoint = "";
+  let webPushSyncTimer = null;
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const rawData = window.atob(base64);
+    const out = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i++) out[i] = rawData.charCodeAt(i);
+    return out;
+  }
+
+  function isWebPushSupported() {
+    return Boolean(
+      "serviceWorker" in navigator &&
+      "PushManager" in window &&
+      "Notification" in window
+    );
+  }
+
+  async function syncWebPushSubscription() {
+    if (!currentUser || !isWebPushSupported() || Notification.permission !== "granted") {
+      webPushActive = false;
+      return false;
+    }
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (!reg?.pushManager) return false;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        const keyRes = await fetch("/api/push/public-key", { cache: "no-store" });
+        const keyData = await keyRes.json().catch(() => ({}));
+        if (!keyRes.ok || !keyData.publicKey) return false;
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+        });
+      }
+      const token = await getCurrentUserIdToken();
+      if (!token || !sub) return false;
+      const res = await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ subscription: sub.toJSON(), prefs: notifPrefs })
+      });
+      if (res.ok) {
+        webPushActive = true;
+        webPushEndpoint = sub.endpoint || "";
+        renderNotifSettings();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function syncWebPushPrefs() {
+    if (!currentUser || !webPushActive || !webPushEndpoint) return;
+    if (webPushSyncTimer) clearTimeout(webPushSyncTimer);
+    webPushSyncTimer = setTimeout(async () => {
+      try {
+        const token = await getCurrentUserIdToken();
+        if (!token) return;
+        await fetch("/api/push/prefs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ endpoint: webPushEndpoint, prefs: notifPrefs })
+        }).catch(() => {});
+      } catch (_) {}
+    }, 350);
+  }
+
+  async function unsubscribeWebPush() {
+    try {
+      const ep = webPushEndpoint;
+      if (isWebPushSupported()) {
+        const reg = await navigator.serviceWorker.getRegistration("/");
+        const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+        if (sub) {
+          const endpoint = sub.endpoint || ep;
+          const token = await getCurrentUserIdToken().catch(() => "");
+          if (token && endpoint) {
+            await fetch("/api/push/unsubscribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ endpoint })
+            }).catch(() => {});
+          }
+          await sub.unsubscribe().catch(() => {});
+        }
+      }
+    } catch (_) {}
+    webPushActive = false;
+    webPushEndpoint = "";
+  }
+
   function saveNotifPrefs() {
     try {
       notifPrefs = normalizeNotifPrefs(notifPrefs);
       localStorage.setItem(getNotifPrefsStorageKey(), JSON.stringify(notifPrefs));
       localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(notifPrefs));
     } catch (_) {}
+    syncWebPushPrefs();
   }
 
   function getSeenNotifStorageKey() {
@@ -3699,7 +3796,7 @@ import {
       pill.className = "notif-status-pill is-blocked";
       enableBtn.hidden = true;
     } else if (Notification.permission === "granted") {
-      pill.textContent = "Phone Alerts: Active";
+      pill.textContent = webPushActive ? "Closed-App Push: Active" : "Phone Alerts: Active";
       pill.className = "notif-status-pill is-on";
       enableBtn.hidden = true;
     } else if (Notification.permission === "denied") {
@@ -3790,6 +3887,7 @@ import {
       renderNotifSettings();
       if (result === "granted") {
         showToast("Phone alerts enabled!", "success");
+        syncWebPushSubscription().catch(() => {});
         playNotifChime();
         vibratePhone();
         triggerSystemNotification({
@@ -6727,7 +6825,15 @@ import {
         tag: `foodrate-test-alert-${Date.now()}`
       });
       if ("Notification" in window && Notification.permission !== "granted") {
-        showToast("Tap 'Enable Alerts' above for Android status-bar popups.", "info");
+        showToast("Tap 'Enable Alerts' above for Android status-bar & closed-app popups.", "info");
+      } else if (webPushActive && currentUser) {
+        getCurrentUserIdToken().then(token => {
+          if (!token) return;
+          fetch("/api/push/test", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` }
+          }).catch(() => {});
+        }).catch(() => {});
       }
     });
     document.getElementById("markAllNotifReadBtn").addEventListener("click", () => {
@@ -7289,6 +7395,7 @@ import {
       const confirmBtn = document.getElementById("logoutConfirmBtn");
       if (confirmBtn) confirmBtn.disabled = true;
       try {
+        await unsubscribeWebPush().catch(() => {});
         await window.__dineflowAccounts?.revokeCurrentSession?.();
         previewFromMode = "";
         qrCustomerLocked = false;
@@ -7331,6 +7438,7 @@ import {
         ALL_MODAL_IDS.forEach(id => {
           if (id !== "accessRevokedModal" && isModalVisible(id)) closeModalById(id, { skipHistoryPop: true });
         });
+        await unsubscribeWebPush().catch(() => {});
         await window.__dineflowAccounts?.revokeCurrentSession?.().catch(() => {});
         previewFromMode = "";
         qrCustomerLocked = false;
@@ -8401,6 +8509,8 @@ import {
       knownPendingReqKeys = new Set();
       loadNotifPrefs();
       loadNotifications();
+      if (currentUser) syncWebPushSubscription().catch(() => {});
+      else { webPushActive = false; webPushEndpoint = ""; }
 
       renderAuthButton();
       renderHeaderAndBadges();
@@ -10960,7 +11070,7 @@ import {
 
   /* =========================== IN-APP UPDATE SYSTEM =========================== */
 
-  const CURRENT_WEB_VERSION = "73";
+  const CURRENT_WEB_VERSION = "74";
   const UPDATE_DISMISS_KEY = "dineflow_dismissed_update_v1";
   let pendingUpdateInfo = null; // { kind: "apk" | "web", versionLabel, versionCode, apkUrl, mirrorUrl, releaseNotes, forceUpdate }
   let activeUpdateIsForced = false;

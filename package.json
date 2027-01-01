@@ -16,7 +16,8 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@googlemaps/js-api-loader": "^2.1.3"
+    "@googlemaps/js-api-loader": "^2.1.3",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@capacitor/android": "^7.6.11",

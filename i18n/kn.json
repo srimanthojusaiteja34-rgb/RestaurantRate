@@ -1711,6 +1711,8 @@
     "Test Alert": "ಟೆಸ್ಟ್ ಅಲರ್ಟ್",
     "Open Now": "ಈಗ ತೆರೆಯಿರಿ",
     "Alert style saved!": "ಎಚ್ಚರಿಕೆ ಶೈಲಿ ಉಳಿಸಲಾಗಿದೆ!",
-    "Vibration turned off.": "ಕಂಪನ ಆಫ್ ಮಾಡಲಾಗಿದೆ."
+    "Vibration turned off.": "ಕಂಪನ ಆಫ್ ಮಾಡಲಾಗಿದೆ.",
+    "Closed-App Push: Active": "ಮುಚ್ಚಿದ-ಆ್ಯಪ್ ಪುಶ್: ಸಕ್ರಿಯ",
+    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "ಆಂಡ್ರಾಯ್ಡ್ ಸ್ಟೇಟಸ್-ಬಾರ್ ಮತ್ತು ಮುಚ್ಚಿದ-ಆ್ಯಪ್ ಪಾಪ್-ಅಪ್‌ಗಳಿಗಾಗಿ ಮೇಲೆ 'ಎಚ್ಚರಿಕೆಗಳನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿ' ಒತ್ತಿರಿ."
   }
 }

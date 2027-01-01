@@ -1,9 +1,9 @@
 /* ================================================================
-   DineFlow — Progressive Web App Service Worker (v73)
+   DineFlow — Progressive Web App Service Worker (v74)
    Network-first for HTML/CSS/JS, lean batched precache, safe fallbacks.
    ================================================================ */
 
-const CACHE_NAME = "dineflow-pwa-v73";
+const CACHE_NAME = "dineflow-pwa-v74";
 const OFFLINE_URL = "/offline.html";
 
 // Keep initial precache lean (core shell + app logos) so first load on slow mobile data stays fast.
@@ -16,7 +16,7 @@ const PRECACHE_URLS = [
   "/rms-studio.css?v=67",
   "/rms-anim.css?v=62",
   "/rms-accounts.css?v=57",
-  "/script.js?v=73",
+  "/script.js?v=74",
   "/rms-app.js?v=71",
   "/rms-studio.js?v=68",
   "/rms-anim.js?v=62",
@@ -209,6 +209,38 @@ self.addEventListener("fetch", event => {
       return cached || fetchPromise;
     })
   );
+});
+
+// Receive closed-app background Web Push notifications (VAPID) with owner vibration & style prefs
+self.addEventListener("push", event => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (_) {
+    payload = { title: "DineFlow Alert", body: event.data ? event.data.text() : "" };
+  }
+  const title = String(payload.title || "DineFlow Alert").slice(0, 90);
+  const body = String(payload.body || "Open DineFlow to respond.").slice(0, 200);
+  const vibrate = Array.isArray(payload.vibrate) && payload.vibrate.length ? payload.vibrate : undefined;
+  const options = {
+    body,
+    icon: "/assets/dineflow-cloche-192.png",
+    badge: "/assets/dineflow-cloche-192.png",
+    tag: String(payload.tag || `dineflow-push-${Date.now()}`),
+    renotify: true,
+    requireInteraction: Boolean(payload.requireInteraction),
+    silent: Boolean(payload.silent),
+    vibrate,
+    actions: [
+      { action: "open", title: "Open" },
+      { action: "dismiss", title: "Dismiss" }
+    ],
+    data: {
+      view: String(payload.view || "orders"),
+      type: String(payload.type || "order")
+    }
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 // Open the exact DineFlow view when tapping a mobile notification alert

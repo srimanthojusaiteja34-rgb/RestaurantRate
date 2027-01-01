@@ -1756,6 +1756,8 @@
     "Test Alert": "சோதனை எச்சரிக்கை",
     "Open Now": "இப்போது திற",
     "Alert style saved!": "எச்சரிக்கை நடை சேமிக்கப்பட்டது!",
-    "Vibration turned off.": "அதிர்வு நிறுத்தப்பட்டது."
+    "Vibration turned off.": "அதிர்வு நிறுத்தப்பட்டது.",
+    "Closed-App Push: Active": "மூடிய-ஆப் புஷ்: செயல்பாட்டில்",
+    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "ஆண்ட்ராய்டு நிலைப் பட்டை மற்றும் மூடிய-ஆப் பாப்-அப்களுக்கு மேலே 'எச்சரிக்கைகளை இயக்கு' தட்டவும்."
   }
 }

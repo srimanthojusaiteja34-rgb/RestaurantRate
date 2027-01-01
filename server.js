@@ -38,7 +38,8 @@ const {
   manageAdminTeam,
   getCallerModeInfo,
   createServerOrder,
-  getBrandLogoConfig
+  getBrandLogoConfig,
+  pushEngine
 } = require("./account-engine");
 
 // Load local .env safely if present (excluded from git & Cloud Run uploads)
@@ -1318,6 +1319,102 @@ const server = http.createServer((req, res) => {
   if (pathname === "/api/admin/team" && reqMethod === "GET") { handleAdminTeamGet(req, res); return; }
   if (pathname === "/api/admin/team" && reqMethod === "POST") { handleAdminTeamPost(req, res); return; }
   if (pathname === "/api/orders/create" && reqMethod === "POST") { handleOrderCreate(req, res); return; }
+  if (pathname === "/api/push/public-key" && reqMethod === "GET") {
+    pushEngine.getPublicKey()
+      .then(publicKey => sendJson(res, 200, { ok: true, publicKey }))
+      .catch(() => sendJson(res, 500, { error: "Could not load push public key." }));
+    return;
+  }
+  if (pathname === "/api/push/subscribe" && reqMethod === "POST") {
+    (async () => {
+      const caller = await requireAuthCaller(req, res);
+      if (!caller) return;
+      if (!checkRateLimit(`push-sub:${caller.uid}`, 20, 60000)) { sendJson(res, 429, { error: "Too many push updates." }); return; }
+      let body;
+      try { body = await readJsonSmall(req, 8 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+      try {
+        const out = await pushEngine.saveSubscription(caller, {
+          subscription: body.subscription,
+          prefs: body.prefs,
+          userAgent: req.headers["user-agent"] || ""
+        });
+        sendJson(res, 200, out);
+      } catch (err) {
+        sendJson(res, err.statusCode || 500, { error: err.message || "Could not save push subscription." });
+      }
+    })();
+    return;
+  }
+  if (pathname === "/api/push/prefs" && reqMethod === "POST") {
+    (async () => {
+      const caller = await requireAuthCaller(req, res);
+      if (!caller) return;
+      if (!checkRateLimit(`push-prefs:${caller.uid}`, 30, 60000)) { sendJson(res, 429, { error: "Too many preference updates." }); return; }
+      let body;
+      try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+      try {
+        const out = await pushEngine.updateSubscriptionPrefs(caller, { endpoint: body.endpoint, prefs: body.prefs });
+        sendJson(res, 200, out);
+      } catch (err) {
+        sendJson(res, err.statusCode || 500, { error: err.message || "Could not update push preferences." });
+      }
+    })();
+    return;
+  }
+  if (pathname === "/api/push/unsubscribe" && reqMethod === "POST") {
+    (async () => {
+      const caller = await requireAuthCaller(req, res);
+      if (!caller) return;
+      let body = {};
+      try { body = await readJsonSmall(req, 4 * 1024); } catch (_) {}
+      try {
+        sendJson(res, 200, await pushEngine.removeSubscription(caller, { endpoint: body.endpoint }));
+      } catch (err) {
+        sendJson(res, 500, { error: "Could not remove subscription." });
+      }
+    })();
+    return;
+  }
+  if (pathname === "/api/push/test" && reqMethod === "POST") {
+    (async () => {
+      const caller = await requireAuthCaller(req, res);
+      if (!caller) return;
+      if (!checkRateLimit(`push-test:${caller.uid}`, 8, 60000)) { sendJson(res, 429, { error: "Please wait a moment before sending another test push." }); return; }
+      try {
+        const out = await pushEngine.sendPushToUsers([caller.uid], {
+          type: "order",
+          title: "Test Closed-App Alert · Table 5",
+          body: "Your closed-app pop-up notification with custom vibration is working!",
+          view: "orders",
+          tag: `dineflow-test-push-${Date.now()}`
+        });
+        sendJson(res, 200, out);
+      } catch (err) {
+        sendJson(res, 500, { error: "Could not send test push notification." });
+      }
+    })();
+    return;
+  }
+  if (pathname === "/api/push/notify-event" && reqMethod === "POST") {
+    (async () => {
+      const caller = await requireAuthCaller(req, res);
+      if (!caller) return;
+      if (!checkRateLimit(`push-ev:${caller.uid}`, 20, 60000)) { sendJson(res, 429, { error: "Too many notifications." }); return; }
+      let body;
+      try { body = await readJsonSmall(req, 4 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+      try {
+        const out = await pushEngine.notifyVerifiedEvent(caller, {
+          eventType: body.eventType,
+          restaurantId: body.restaurantId,
+          refId: body.refId
+        });
+        sendJson(res, out.ok ? 200 : (out.status || 400), out);
+      } catch (_) {
+        sendJson(res, 500, { error: "Could not send push notification." });
+      }
+    })();
+    return;
+  }
   if (pathname === "/api/brand/icon" && (reqMethod === "GET" || reqMethod === "HEAD")) { handleBrandIcon(req, res, parsedUrl); return; }
   if (pathname === "/manifest.json" && (reqMethod === "GET" || reqMethod === "HEAD")) { handleDynamicManifest(req, res, parsedUrl); return; }
 

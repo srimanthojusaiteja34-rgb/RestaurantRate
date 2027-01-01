@@ -1072,6 +1072,7 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
       }
     });
 
+    notifyServerPushEvent("review", restaurantId, reviewId).catch(() => {});
     return { ...savedPayload, createdAt: savedPayload.createdAt && typeof savedPayload.createdAt === "number" ? savedPayload.createdAt : Date.now(), _edited: wasEdit };
   } catch (err) {
     if (
@@ -1457,6 +1458,7 @@ export async function submitOwnerRequest({ restaurantName, note = "" }, knownExi
         updatedAt: serverTimestamp()
       });
     }
+    notifyServerPushEvent("access", "", user.uid).catch(() => {});
     return { userId: user.uid, status: "pending", restaurantName: cleanRestName };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `ownerRequests/${user.uid}`);
@@ -1501,6 +1503,21 @@ export function subscribeAdminOwnerRequests(user, onUpdate, onError) {
     unsubReqs();
     unsubApproved();
   };
+}
+
+async function notifyServerPushEvent(eventType, restaurantId = "", refId = "") {
+  try {
+    const token = await getCurrentUserIdToken();
+    if (!token) return;
+    await fetch("/api/push/notify-event", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ eventType, restaurantId, refId })
+    }).catch(() => {});
+  } catch (_) {}
 }
 
 async function syncAdminAccountStatus(targetUid, status, reason = "") {
@@ -1723,6 +1740,7 @@ export async function claimOrderUpiPayment(orderId, upiRef) {
       upiRef: cleanRef,
       updatedAt: serverTimestamp()
     });
+    notifyServerPushEvent("payment", "", orderId).catch(() => {});
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
   }

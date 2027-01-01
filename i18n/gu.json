@@ -1692,6 +1692,8 @@
     "Test Alert": "ટેસ્ટ એલર્ટ",
     "Open Now": "હવે ખોલો",
     "Alert style saved!": "એલર્ટ સ્ટાઇલ સાચવાઈ!",
-    "Vibration turned off.": "વાઇબ્રેશન બંધ કરાયું."
+    "Vibration turned off.": "વાઇબ્રેશન બંધ કરાયું.",
+    "Closed-App Push: Active": "ક્લોઝ્ડ-એપ પુશ: સક્રિય",
+    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "એન્ડ્રોઇડ સ્ટેટસ-બાર અને ક્લોઝ્ડ-એપ પોપ-અપ માટે ઉપર 'એલર્ટ ચાલુ કરો' દબાવો."
   }
 }

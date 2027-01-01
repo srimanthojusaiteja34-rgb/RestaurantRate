@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const { createPushEngine } = require("./push-engine");
 
 const ROOT = __dirname;
 const PRIMARY_ADMIN_UID = "5xKyzjD1z5X5FXBpirKxnaYebNu1";
@@ -236,12 +237,23 @@ function decodeDoc(doc) {
 
 async function fsGet(col, docId) {
   const token = await getMetadataAccessToken();
-  const res = await fetch(`${getDbBaseUrl()}/${encodeURIComponent(col)}/${encodeURIComponent(docId)}`, {
+  const safeCol = String(col || "").split("/").filter(Boolean).map(encodeURIComponent).join("/");
+  const res = await fetch(`${getDbBaseUrl()}/${safeCol}/${encodeURIComponent(docId)}`, {
     headers: { Authorization: `Bearer ${token}` }
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Firestore GET ${col}/${docId} failed (${res.status})`);
   return decodeDoc(await res.json());
+}
+
+async function fsDelete(col, docId) {
+  const token = await getMetadataAccessToken();
+  const safeCol = String(col || "").split("/").filter(Boolean).map(encodeURIComponent).join("/");
+  const res = await fetch(`${getDbBaseUrl()}/${safeCol}/${encodeURIComponent(docId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`Firestore DELETE ${col}/${docId} failed (${res.status})`);
 }
 
 async function fsList(col, pageSize = 200) {
@@ -269,6 +281,8 @@ async function fsPatch(col, docId, updates) {
   });
   if (!res.ok) throw new Error(`Firestore PATCH ${col}/${docId} failed (${res.status})`);
 }
+
+const pushEngine = createPushEngine({ fsGet, fsList, fsPatch, fsDelete });
 
 function parseUserAgent(uaRaw = "") {
   const ua = String(uaRaw || "");
@@ -808,7 +822,8 @@ module.exports = {
   manageAdminTeam,
   getCallerModeInfo,
   createServerOrder,
-  getBrandLogoConfig
+  getBrandLogoConfig,
+  pushEngine
 };
 
 // ==================== MULTI-ADMIN EMAIL TEAM (PRIMARY ADMIN ONLY) ====================
@@ -954,6 +969,17 @@ async function createTableRequest({ restaurantId, table = "", customerName = "",
     }
   }
   tableReqCooldown.set(cdKey, now);
+  const ownerId = rest.ownerId || rest.ownerUid;
+  if (ownerId) {
+    const tLabel = /^walk[\s-]?in$/i.test(cleanTable) ? "Walk-in" : (/^table\b/i.test(cleanTable) ? cleanTable : `Table ${cleanTable}`);
+    pushEngine.sendPushToUsers([ownerId], {
+      type: "table",
+      title: reqType === "bill" ? `Bill Requested · ${tLabel}` : `Waiter Called · ${tLabel}`,
+      body: `Customer: ${cleanCustomerName}${cleanNote ? ` · ${cleanNote}` : ""}`,
+      view: "orders",
+      tag: `dineflow-table-${id}`
+    }).catch(() => {});
+  }
   return { ok: true, id, restaurantId: rid, table: cleanTable, customerName: cleanCustomerName, type: reqType, createdAtMs: now };
 }
 
@@ -1143,6 +1169,18 @@ async function createServerOrder({ restaurantId, table, customerName = "", note 
   }
 
   await fsCommitWrites(writes);
+  if (ownerId) {
+    const tLabel = /^walk[\s-]?in$/i.test(String(orderDoc.table || "")) ? "Walk-in" : (/^table\b/i.test(String(orderDoc.table || "")) ? String(orderDoc.table) : `Table ${orderDoc.table}`);
+    const itemCount = cleanItems.reduce((sum, it) => sum + (Number(it.qty) || 1), 0);
+    const who = orderDoc.customerName ? ` (${orderDoc.customerName})` : "";
+    pushEngine.sendPushToUsers([ownerId], {
+      type: "order",
+      title: `New Order · ${tLabel}`,
+      body: `${itemCount} item${itemCount === 1 ? "" : "s"} · ₹${Math.round(orderDoc.totalAmount || 0)}${who}`,
+      view: "orders",
+      tag: `dineflow-order-${orderId}`
+    }).catch(() => {});
+  }
   return {
     ok: true,
     order: {
