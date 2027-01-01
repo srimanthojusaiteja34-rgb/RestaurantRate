@@ -39,7 +39,7 @@ rules_version = '2';
 //   Subcollection users/{userId}/favorites/{favId} (per-user saved restaurants, wishlist, must-try)
 //     - id, userId, targetType (restaurant|dish), targetId, restaurantId, list (favorites|wishlist|must-try), title, subtitle?, image?, price?, createdAt
 //
-//   Doc users/{userId}/meta/reviewRate (per-user 20s anti-spam cooldown timestamp)
+//   Doc users/{userId}/meta/reviewRate (per-user 2s anti-spam burst guard timestamp)
 //     - lastSubmittedAt: timestamp (== request.time)
 //
 //   Collection reports/{reportId} (inappropriate photo/review reports, Admin moderation queue)
@@ -57,7 +57,7 @@ rules_version = '2';
 //   restaurants: get/list: isPublic == true OR owner; create/update/delete: active approvedOwner (ownerId == uid).
 //   dishes: get/list: public (dish & parent restaurant isPublic == true) OR owner (or diner creator for get); create: owner or verified diner (unlisted); update: owner full OR atomic review create/edit/delete deltas by owner/author/admin; delete: owner.
 //   dishNutrition: get: public (mirrors dish & parent restaurant) OR owner OR Admin; list: isPublic == true OR owner OR Admin; create/update/delete: owning approvedOwner OR Admin (strict bounds & verified metadata).
-//   reviews: get/list: owner OR author OR Admin OR (isPublic == true && isPublicGallery == true); create: verified diner (isPublicGallery == false, 20s cooldown, verifiedOrder evidence check, atomic dish delta); update: owner (isPublic sync / reply / gallery toggle) OR author (edit own + atomic dish delta) OR verified peer (helpfulBy/helpfulCount .toSet() toggle on public gallery review); delete: owner OR author OR Admin (+ atomic dish decrement).
+//   reviews: get/list: owner OR author OR Admin OR (isPublic == true && isPublicGallery == true); create: verified diner (isPublicGallery == false, 2s cooldown, verifiedOrder evidence check, atomic dish delta); update: owner (isPublic sync / reply / gallery toggle) OR author (edit own + atomic dish delta) OR verified peer (helpfulBy/helpfulCount .toSet() toggle on public gallery review); delete: owner OR author OR Admin (+ atomic dish decrement).
 //   users/{uid}/favorites: get/list/create/update/delete: strictly owning user (uid == request.auth.uid).
 //   users/{uid}/meta/reviewRate: get/create/update: strictly owning user (lastSubmittedAt == request.time); list/delete: denied.
 //   reports: get: reporter OR Admin; list/update/delete: Admin ONLY; create: verified user (status == 'open').
@@ -404,7 +404,11 @@ service cloud.firestore {
             isAdmin()
             && resource.data.isPublic == true
             && request.resource.data.isPublic == false
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'updatedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isPublic', 'location', 'updatedAt'])
+            && (
+              !('location' in request.resource.data.diff(resource.data).affectedKeys())
+              || !('location' in request.resource.data)
+            )
           )
         )
         && isValidRestaurant(request.resource.data, restaurantId)
@@ -417,7 +421,8 @@ service cloud.firestore {
 
     match /dishes/{dishId} {
       // Public menu dishes are viewable only when BOTH the dish and its parent restaurant are public;
-      // unlisted/private dishes remain accessible to owner, creator, or a diner who holds a reviewedDishes marker (to edit/delete their own counted review).
+      // unlisted/private dishes remain accessible to owner, creator, Admin (strictly for moderation review deletion),
+      // or a diner who holds a reviewedDishes marker (to edit/delete their own counted review).
       allow get: if resource != null && (
           (
             resource.data.isPublic == true
@@ -425,7 +430,8 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/restaurants/$(resource.data.restaurantId)).data.isPublic == true
           )
           || (isAuthenticated() && (
-            resource.data.restaurantOwnerId == request.auth.uid
+            isAdmin()
+            || resource.data.restaurantOwnerId == request.auth.uid
             || resource.data.createdBy == request.auth.uid
             || exists(/databases/$(database)/documents/users/$(request.auth.uid)/reviewedDishes/$(dishId))
           ))
@@ -599,12 +605,13 @@ service cloud.firestore {
             get(/databases/$(database)/documents/orders/$(data.verifiedOrderId)).data.status in ['preparing', 'ready', 'served']
             || get(/databases/$(database)/documents/orders/$(data.verifiedOrderId)).data.get('paymentStatus', 'unpaid') == 'paid'
           )
+          && data.dishId in get(/databases/$(database)/documents/orders/$(data.verifiedOrderId)).data.get('dishIds', [])
         );
     }
 
     function isReviewCooldownSatisfied(uid) {
       return !exists(/databases/$(database)/documents/users/$(uid)/meta/reviewRate)
-        || request.time >= get(/databases/$(database)/documents/users/$(uid)/meta/reviewRate).data.lastSubmittedAt + duration.value(20, 's');
+        || request.time >= get(/databases/$(database)/documents/users/$(uid)/meta/reviewRate).data.lastSubmittedAt + duration.value(2, 's');
     }
 
     function isSafeExternalOrAssetImage(url) {
@@ -1463,7 +1470,7 @@ service cloud.firestore {
         ])
         && hasOnlyAllowedFields([
           'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
-          'customerName', 'table', 'orderType', 'note', 'items',
+          'customerName', 'table', 'orderType', 'note', 'items', 'dishIds',
           'hasSubItems', 'itemCount', 'totalQty', 'total',
           'status', 'paymentStatus', 'paymentMethod', 'upiRef', 'paidAt',
           'razorpayQrId', 'razorpayQrUrl', 'razorpayPaymentId',
@@ -1480,6 +1487,7 @@ service cloud.firestore {
         && !data.customerName.matches("(?s).*[\\r\\n].*")
         && isValidName(data.table, 12)
         && (!('orderType' in data) || data.orderType in ['dine_in', 'takeaway', 'delivery'])
+        && (!('dishIds' in data) || (data.dishIds is list && data.dishIds.size() >= 1 && data.dishIds.size() <= 100 && data.dishIds.toSet().size() == data.dishIds.size()))
         && data.note is string && data.note.size() <= 250 && !data.note.matches("(?s).*[\\r\\n].*")
         && (
           (
@@ -1515,34 +1523,15 @@ service cloud.firestore {
           || resource.data.customerId == request.auth.uid
         );
 
-      allow create: if isAuthenticated()
-        && ('email_verified' in request.auth.token)
-        && request.auth.token.email_verified == true
-        && isValidOrder(request.resource.data, orderId)
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.status == 'pending'
-        && request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
-        && !('paymentMethod' in request.resource.data)
-        && !('upiRef' in request.resource.data)
-        && !('paidAt' in request.resource.data)
-        && !('razorpayQrId' in request.resource.data)
-        && !('razorpayQrUrl' in request.resource.data)
-        && !('razorpayPaymentId' in request.resource.data)
-        && !('razorpayQrExpiresAt' in request.resource.data)
-        && !('razorpayQrAmountPaise' in request.resource.data)
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && isParentOwnedBy(request.resource.data.restaurantId, request.resource.data.restaurantOwnerId)
-        && (
-          (isApprovedOwner() && request.resource.data.restaurantOwnerId == request.auth.uid)
-          || get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.isPublic == true
-        );
+      // Order creation is handled exclusively by the authenticated backend endpoint POST /api/orders/create
+      // so dish existence, authoritative prices, totals, and dishIds are verified server-side.
+      allow create: if false;
 
       allow update: if isAuthenticated()
         && isValidOrder(request.resource.data, orderId)
         && areImmutableFieldsUnchanged([
           'id', 'restaurantId', 'restaurantOwnerId', 'customerId',
-          'customerName', 'table', 'note', 'items',
+          'customerName', 'table', 'note', 'items', 'dishIds',
           'hasSubItems', 'itemCount', 'totalQty', 'total', 'createdAt',
           'razorpayQrId', 'razorpayQrUrl', 'razorpayPaymentId',
           'razorpayQrExpiresAt', 'razorpayQrAmountPaise'
@@ -1616,7 +1605,7 @@ service cloud.firestore {
       allow delete: if isApprovedOwner()
         && resource.data.restaurantOwnerId == request.auth.uid;
 
-      // Subcollection for unlimited multi-dish orders (up to 100 distinct dishes x 99 qty per ticket in O(1) rules per doc).
+      // Subcollection for unlimited multi-dish orders (created atomically server-side via POST /api/orders/create).
       match /items/{itemId} {
         allow get, list: if isAuthenticated()
           && (
@@ -1624,18 +1613,7 @@ service cloud.firestore {
             || resource.data.customerId == request.auth.uid
           );
 
-        allow create: if isAuthenticated()
-          && ('email_verified' in request.auth.token)
-          && request.auth.token.email_verified == true
-          && isValidOrderSubItem(request.resource.data, itemId, orderId)
-          && request.resource.data.customerId == request.auth.uid
-          && !exists(/databases/$(database)/documents/orders/$(orderId))
-          && existsAfter(/databases/$(database)/documents/orders/$(orderId))
-          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid
-          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.restaurantId == request.resource.data.restaurantId
-          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.restaurantOwnerId == request.resource.data.restaurantOwnerId
-          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.status == 'pending'
-          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.get('hasSubItems', false) == true;
+        allow create: if false;
 
         allow update: if false;
 
@@ -1654,6 +1632,7 @@ service cloud.firestore {
     function isValidIngredientItem(item) {
       return item is map
         && item.size() == 3
+        && item.keys().hasAll(['name', 'quantity', 'unit'])
         && isValidIngredientFields(item.name, item.quantity, item.unit);
     }
 

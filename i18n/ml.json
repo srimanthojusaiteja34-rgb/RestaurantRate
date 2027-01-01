@@ -1647,6 +1647,21 @@
     "Log Out": "ലോഗ് ഔട്ട്",
     "Log out?": "ലോഗ് ഔട്ട് ചെയ്യണോ?",
     "Are you sure you want to log out from this device?": "ഈ ഉപകരണത്തിൽ നിന്ന് ലോഗ് ഔട്ട് ചെയ്യണമെന്ന് ഉറപ്പാണോ?",
-    "Logged out successfully.": "വിജയകരമായി ലോഗ് ഔട്ട് ചെയ്തു."
+    "Logged out successfully.": "വിജയകരമായി ലോഗ് ഔട്ട് ചെയ്തു.",
+    "Upload Custom Logo": "കസ്റ്റം ലോഗോ അപ്‌ലോഡ് ചെയ്യുക",
+    "Upload Logo": "ലോഗോ അപ്‌ലോഡ്",
+    "Use Preset": "പ്രീസെറ്റ് ഉപയോഗിക്കുക",
+    "App logo updated!": "ആപ്പ് ലോഗോ പുതുക്കി!",
+    "Custom logo uploaded & applied!": "കസ്റ്റം ലോഗോ അപ്‌ലോഡ് ചെയ്ത് പ്രയോഗിച്ചു!",
+    "Switched back to preset logo.": "പ്രീസെറ്റ് ലോഗോയിലേക്ക് മാറി.",
+    "Classic": "ക്ലാസിക്",
+    "Luxury": "ലക്ഷ്വറി",
+    "Kitchen": "അടുക്കള",
+    "Fresh": "പുതിയത്",
+    "Modern": "ആധുനികം",
+    "Neon": "നിയോൺ",
+    "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "ഈ റെസ്റ്റോറന്റ് നിലവിൽ സ്വകാര്യമാണ്. പൊതു റെസ്റ്റോറന്റുകൾക്ക് മാത്രമേ അവലോകനങ്ങൾ അനുവദിക്കൂ.",
+    "This dish is currently hidden from customer reviews.": "ഈ വിഭവം നിലവിൽ ഉപഭോക്തൃ അവലോകനങ്ങളിൽ നിന്ന് മറച്ചിരിക്കുകയാണ്.",
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "നിങ്ങളുടെ റേറ്റിംഗ് ഇപ്പോൾ സേവ് ചെയ്യാനായില്ല. 2 സെക്കൻഡ് കാത്തിരുന്ന് വീണ്ടും ശ്രമിക്കുക."
   }
 }

@@ -547,3 +547,130 @@ body.df-anim-advanced .panel:hover { transform: translateY(-2px); }
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* ==================== APP LOGO GALLERY (24+ PRESETS + UPLOAD) ==================== */
+.studio-logo-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.studio-logo-cat {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.studio-logo-cat.is-active {
+  background: rgba(255, 181, 71, 0.18);
+  border-color: rgba(255, 181, 71, 0.7);
+  color: #FFB547;
+}
+
+.studio-logo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 680px) {
+  .studio-logo-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.studio-logo-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.14s ease, background 0.18s ease;
+  min-width: 0;
+}
+
+.studio-logo-tile:hover {
+  border-color: rgba(255, 181, 71, 0.55);
+  transform: translateY(-1px);
+}
+
+.studio-logo-tile.is-active {
+  border-color: #FFB547;
+  background: rgba(255, 181, 71, 0.14);
+  box-shadow: 0 0 0 1px rgba(255, 181, 71, 0.45);
+}
+
+.studio-logo-tile img {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  object-fit: cover;
+  display: block;
+}
+
+.studio-logo-tile span {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-logo-tile.is-active span {
+  color: #FFB547;
+}
+
+.studio-logo-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 181, 71, 0.42);
+  background: rgba(255, 181, 71, 0.05);
+  margin-bottom: 10px;
+}
+
+.studio-logo-preview-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 181, 71, 0.5);
+  flex-shrink: 0;
+}
+
+.df-custom-logo-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  object-fit: cover;
+  display: block;
+}
+
+.bill-brand-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  margin: 0 auto 4px;
+  display: block;
+}
+

@@ -260,12 +260,12 @@ export async function updateRestaurantLocationDetails(id, knownExisting, { addre
 
   const patch = { updatedAt: serverTimestamp() };
   const localUpdates = {};
-  if (address !== undefined) {
+  if (address !== undefined && isOwner) {
     const cleanAddr = String(address || "").trim().slice(0, 200);
     patch.address = cleanAddr;
     localUpdates.address = cleanAddr;
   }
-  if (city !== undefined) {
+  if (city !== undefined && isOwner) {
     const cleanCity = String(city || "").trim().slice(0, 60);
     patch.city = cleanCity;
     localUpdates.city = cleanCity;
@@ -273,7 +273,7 @@ export async function updateRestaurantLocationDetails(id, knownExisting, { addre
   if (removeLocation === true) {
     patch.location = deleteField();
     localUpdates.location = null;
-  } else if (location && typeof location === "object") {
+  } else if (isOwner && location && typeof location === "object") {
     const lat = Number(location.lat);
     const lng = Number(location.lng);
     if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) {
@@ -877,22 +877,47 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
     ? String(extra.verifiedOrderId)
     : "";
 
-  // Check if the user already has a review for this dish via an author-scoped list query
-  // (avoids calling transaction.get() on a non-existent review doc).
+  // Check if the user already has a review for this dish via:
+  // 1) direct marker doc users/{uid}/reviewedDishes/{dishId} (exact match to firestore.rules)
+  // 2) fallback author-scoped query on reviews collection
   let existingReviewId = null;
   if (extra.existingReviewId && /^[a-zA-Z0-9_-]{1,60}$/.test(extra.existingReviewId)) {
     existingReviewId = extra.existingReviewId;
   } else {
     try {
-      const existingSnap = await getDocs(query(
-        collection(db, "reviews"),
-        where("authorId", "==", user.uid),
-        where("dishId", "==", dishId)
-      ));
-      if (!existingSnap.empty) existingReviewId = existingSnap.docs[0].id;
-    } catch (qErr) {
-      console.warn("Existing review lookup skipped:", qErr?.code || qErr);
+      const markerSnap = await getDoc(markerRef);
+      if (markerSnap.exists()) {
+        const mId = markerSnap.data()?.reviewId;
+        if (typeof mId === "string" && /^[a-zA-Z0-9_-]{1,60}$/.test(mId)) {
+          existingReviewId = mId;
+        }
+      }
+    } catch (mErr) {
+      console.warn("Reviewed-dish marker lookup skipped:", mErr?.code || mErr);
     }
+    if (!existingReviewId) {
+      try {
+        const existingSnap = await getDocs(query(
+          collection(db, "reviews"),
+          where("authorId", "==", user.uid),
+          where("dishId", "==", dishId)
+        ));
+        if (!existingSnap.empty) existingReviewId = existingSnap.docs[0].id;
+      } catch (qErr) {
+        console.warn("Existing review lookup skipped:", qErr?.code || qErr);
+      }
+    }
+  }
+
+  // Ensure auth token claims (such as email_verified) are fresh before transaction
+  if (!user.emailVerified) {
+    try {
+      await user.reload();
+      await user.getIdToken(true);
+    } catch (_) {}
+  }
+  if (!auth.currentUser?.emailVerified) {
+    throw new Error("Please verify your email address with Google before submitting a review.");
   }
 
   const reviewId = existingReviewId || await makeDeterministicReviewId(dishId, user.uid);
@@ -937,15 +962,18 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
             updatedAt: serverTimestamp()
           };
           transaction.update(revRef, nextUpdates);
-          if (dishSnap && dishSnap.exists()) {
+          if (dishSnap && dishSnap.exists() && prev.countedInDishAggregate !== false && prevStars !== starInt) {
             const dish = dishSnap.data();
             const prevCount = Number.isInteger(dish.ratingCount) && dish.ratingCount >= 0 ? dish.ratingCount : 0;
             const prevSum = Number.isInteger(dish.ratingSum) && dish.ratingSum >= 0 ? dish.ratingSum : 0;
-            transaction.update(dishRef, {
-              ratingCount: prevCount,
-              ratingSum: Math.min(prevCount * 5, Math.max(prevCount, prevSum - prevStars + starInt)),
-              lastReviewId: reviewId
-            });
+            const nextSum = prevSum - prevStars + starInt;
+            if (prevCount >= 1 && nextSum >= prevCount && nextSum <= prevCount * 5) {
+              transaction.update(dishRef, {
+                ratingCount: prevCount,
+                ratingSum: nextSum,
+                lastReviewId: reviewId
+              });
+            }
           }
           savedPayload = { ...prev, ...nextUpdates, updatedAt: Date.now(), _edited: true };
           return;
@@ -967,7 +995,7 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
         if (verifiedOrderId) orderSnap = results[2];
       } catch (lookupErr) {
         if (lookupErr?.code === "permission-denied") {
-          throw new Error("Restaurant or dish is not available in the cloud database.");
+          throw new Error("This restaurant or dish is currently private. Reviews are only enabled for public restaurants.");
         }
         throw lookupErr;
       }
@@ -978,6 +1006,14 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
       const rest = restSnap.data();
       const dish = dishSnap.data();
 
+      const isOwnerSelf = rest.ownerId === user.uid;
+      if (!isOwnerSelf && rest.isPublic !== true) {
+        throw new Error("This restaurant is currently private. Customer reviews are only enabled for public restaurants.");
+      }
+      if (!isOwnerSelf && dish.isPublic !== true && dish.createdBy !== user.uid) {
+        throw new Error("This dish is currently hidden from customer reviews.");
+      }
+
       const orderData = orderSnap && orderSnap.exists() ? orderSnap.data() : null;
       const isVerified = Boolean(
         orderData
@@ -985,6 +1021,8 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
         && orderData.customerId === user.uid
         && orderData.restaurantId === restaurantId
         && orderData.status !== "cancelled"
+        && Array.isArray(orderData.dishIds)
+        && orderData.dishIds.includes(dishId)
         && (
           ["preparing", "ready", "served"].includes(orderData.status)
           || orderData.paymentStatus === "paid"
@@ -1038,13 +1076,22 @@ export async function saveReview(restaurantId, dishId, stars, text, extra = {}) 
   } catch (err) {
     if (
       err?.message?.includes("not found in cloud") ||
-      err?.message?.includes("not available in the cloud") ||
+      err?.message?.includes("currently private") ||
+      err?.message?.includes("currently hidden") ||
+      err?.message?.includes("verify your email") ||
       err?.message?.includes("only edit your own")
     ) {
       throw err;
     }
     if (err?.code === "permission-denied" || err?.code === "failed-precondition") {
-      throw new Error("Review blocked by security check (wait 20s between new reviews, or check that you haven't already reviewed this dish).");
+      // Check if an existing review marker blocked create, or the 2s burst guard triggered
+      try {
+        const mSnap = await getDoc(markerRef);
+        if (mSnap.exists() && mSnap.data()?.reviewId && !existingReviewId) {
+          return saveReview(restaurantId, dishId, stars, text, { ...extra, existingReviewId: mSnap.data().reviewId });
+        }
+      } catch (_) {}
+      throw new Error("Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).");
     }
     handleFirestoreError(err, OperationType.CREATE, `reviews/${reviewId}`);
   }
@@ -1575,86 +1622,31 @@ export async function createOrder({ restaurantId, table, customerName = "", note
     throw new Error("Order must contain between 1 and 100 different dishes (up to 99 qty each).");
   }
 
-  const cleanItems = items.map((it, idx) => {
-    const qty = Math.max(1, Math.min(99, Math.round(Number(it.qty) || 1)));
-    const price = Math.max(0, Math.min(50000, Number(it.price) || 0));
-    const name = String(it.name || "Dish").replace(/[\r\n]+/g, " ").trim().slice(0, 60) || "Dish";
-    const dishId = String(it.dishId || "").trim().slice(0, 60);
-    return {
-      itemId: `item-${String(idx).padStart(3, "0")}-${Math.random().toString(36).slice(2, 6)}`.slice(0, 60),
-      dishId,
-      name,
-      price,
-      qty,
-      diet: it.diet === "non-veg" ? "non-veg" : "veg"
-    };
-  });
-  const totalQty = cleanItems.reduce((sum, it) => sum + it.qty, 0);
-  const total = Math.round(cleanItems.reduce((sum, it) => sum + it.price * it.qty, 0) * 100) / 100;
+  const token = await user.getIdToken();
+  const payloadItems = items.map(it => ({
+    dishId: String(it.dishId || "").trim().slice(0, 60),
+    qty: Math.max(1, Math.min(99, Math.round(Number(it.qty) || 1)))
+  }));
 
-  const orderRef = doc(collection(db, "orders"));
-  const orderId = orderRef.id;
-
-  try {
-    const restSnap = await getDoc(doc(db, "restaurants", restaurantId));
-    if (!restSnap.exists()) throw new Error("Restaurant not found in cloud database.");
-    const rest = restSnap.data();
-
-    const safeDisplay = user.displayName && !user.displayName.includes("@") ? user.displayName : "";
-    const rawCustomer = String(customerName || safeDisplay).replace(/[\r\n]+/g, " ").trim().slice(0, 40);
-    const safeCustomer = rawCustomer.includes("@") ? "" : rawCustomer;
-
-    const payload = {
-      id: orderId,
+  const res = await fetch("/api/orders/create", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({
       restaurantId,
-      restaurantOwnerId: rest.ownerId,
-      customerId: user.uid,
-      customerName: safeCustomer,
       table: cleanTable,
-      note: String(note || "").replace(/[\r\n]+/g, " ").trim().slice(0, 250),
-      hasSubItems: true,
-      itemCount: cleanItems.length,
-      totalQty,
-      total,
-      status: "pending",
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    };
-
-    const batch = writeBatch(db);
-    batch.set(orderRef, payload);
-    cleanItems.forEach(it => {
-      const itemRef = doc(db, "orders", orderId, "items", it.itemId);
-      batch.set(itemRef, {
-        id: it.itemId,
-        orderId,
-        restaurantId,
-        restaurantOwnerId: rest.ownerId,
-        customerId: user.uid,
-        dishId: it.dishId,
-        name: it.name,
-        price: it.price,
-        qty: it.qty,
-        diet: it.diet
-      });
-    });
-    await batch.commit();
-    return {
-      ...payload,
-      items: cleanItems.map(({ itemId, ...restItem }) => ({ id: itemId, ...restItem })),
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
-  } catch (err) {
-    if (
-      err?.message?.includes("not found") ||
-      err?.message?.includes("table number") ||
-      err?.message?.includes("between 1 and 100")
-    ) {
-      throw err;
-    }
-    handleFirestoreError(err, OperationType.CREATE, `orders/${orderId}`);
+      customerName: String(customerName || "").slice(0, 40),
+      note: String(note || "").slice(0, 250),
+      items: payloadItems
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok || !data?.order) {
+    throw new Error(data?.error || "Could not place order right now.");
   }
+  return data.order;
 }
 
 export async function updateOrderStatus(orderId, status) {
@@ -2471,7 +2463,7 @@ export async function saveDishNutrition(dish, restaurant, nutritionData) {
   if (!user) throw new Error("Sign in required to save nutrition data.");
   if (!dish?.id || !restaurant?.id) throw new Error("Valid dish and restaurant required.");
   const ownerId = dish.restaurantOwnerId || restaurant.ownerId;
-  if (ownerId !== user.uid && !isPrimaryAdminUser(user)) {
+  if (ownerId !== user.uid) {
     throw new Error("Only the restaurant owner can update nutrition information.");
   }
   const safeStatus = VALID_NUT_STATUS.has(nutritionData?.verificationStatus)

@@ -1645,6 +1645,21 @@
     "Log Out": "ಲಾಗ್ ಔಟ್",
     "Log out?": "ಲಾಗ್ ಔಟ್ ಮಾಡಬೇಕೆ?",
     "Are you sure you want to log out from this device?": "ನೀವು ಈ ಸಾಧನದಿಂದ ಲಾಗ್ ಔಟ್ ಮಾಡಲು ಖಚಿತವಾಗಿ ಬಯಸುವಿರಾ?",
-    "Logged out successfully.": "ಯಶಸ್ವಿಯಾಗಿ ಲಾಗ್ ಔಟ್ ಆಗಿದೆ."
+    "Logged out successfully.": "ಯಶಸ್ವಿಯಾಗಿ ಲಾಗ್ ಔಟ್ ಆಗಿದೆ.",
+    "Upload Custom Logo": "ಕಸ್ಟಮ್ ಲೋಗೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+    "Upload Logo": "ಲೋಗೋ ಅಪ್‌ಲೋಡ್",
+    "Use Preset": "ಪ್ರೀಸೆಟ್ ಬಳಸಿ",
+    "App logo updated!": "ಆ್ಯಪ್ ಲೋಗೋ ನವೀಕರಿಸಲಾಗಿದೆ!",
+    "Custom logo uploaded & applied!": "ಕಸ್ಟಮ್ ಲೋಗೋ ಅಪ್‌ಲೋಡ್ ಆಗಿದೆ ಮತ್ತು ಅನ್ವಯಿಸಲಾಗಿದೆ!",
+    "Switched back to preset logo.": "ಪ್ರೀಸೆಟ್ ಲೋಗೋಗೆ ಹಿಂತಿರುಗಿದೆ.",
+    "Classic": "ಕ್ಲಾಸಿಕ್",
+    "Luxury": "ಲಕ್ಸರಿ",
+    "Kitchen": "ಅಡುಗೆಮನೆ",
+    "Fresh": "ತಾಜಾ",
+    "Modern": "ಆಧುನಿಕ",
+    "Neon": "ನಿಯಾನ್",
+    "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "ಈ ರೆಸ್ಟೋರೆಂಟ್ ಪ್ರಸ್ತುತ ಖಾಸಗಿಯಾಗಿದೆ. ಸಾರ್ವಜನಿಕ ರೆಸ್ಟೋರೆಂಟ್‌ಗಳಿಗೆ ಮಾತ್ರ ವಿಮರ್ಶೆಗಳನ್ನು ಅನುಮತಿಸಲಾಗಿದೆ.",
+    "This dish is currently hidden from customer reviews.": "ಈ ಭಕ್ಷ್ಯ ಪ್ರಸ್ತುತ ಗ್ರಾಹಕರ ವಿಮರ್ಶೆಗಳಿಂದ ಮರೆಮಾಡಲಾಗಿದೆ.",
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "ಈಗ ನಿಮ್ಮ ರೇಟಿಂಗ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು 2 ಸೆಕೆಂಡ್ ಕಾದು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
   }
 }

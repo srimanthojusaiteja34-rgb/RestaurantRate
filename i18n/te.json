@@ -1627,6 +1627,21 @@
     "Log Out": "లాగ్ అవుట్",
     "Log out?": "లాగ్ అవుట్ చేయాలా?",
     "Are you sure you want to log out from this device?": "మీరు ఈ పరికరం నుండి లాగ్ అవుట్ చేయాలనుకుంటున్నారా?",
-    "Logged out successfully.": "విజయవంతంగా లాగ్ అవుట్ అయ్యారు."
+    "Logged out successfully.": "విజయవంతంగా లాగ్ అవుట్ అయ్యారు.",
+    "Upload Custom Logo": "కస్టమ్ లోగో అప్‌లోడ్ చేయండి",
+    "Upload Logo": "లోగో అప్‌లోడ్",
+    "Use Preset": "ప్రీసెట్ ఉపయోగించండి",
+    "App logo updated!": "యాప్ లోగో నవీకరించబడింది!",
+    "Custom logo uploaded & applied!": "కస్టమ్ లోగో అప్‌లోడ్ అయింది మరియు వర్తించబడింది!",
+    "Switched back to preset logo.": "ప్రీసెట్ లోగోకు తిరిగి మార్చబడింది.",
+    "Classic": "క్లాసిక్",
+    "Luxury": "లగ్జరీ",
+    "Kitchen": "వంటశాల",
+    "Fresh": "తాజా",
+    "Modern": "ఆధునిక",
+    "Neon": "నియాన్",
+    "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "ఈ రెస్టారెంట్ ప్రస్తుతం ప్రైవేట్‌గా ఉంది. పబ్లిక్ రెస్టారెంట్లకు మాత్రమే కస్టమర్ సమీక్షలు అనుమతించబడతాయి.",
+    "This dish is currently hidden from customer reviews.": "ఈ వంటకం ప్రస్తుతం కస్టమర్ సమీక్షల నుండి దాచబడింది.",
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "ప్రస్తుతం మీ రేటింగ్ సేవ్ కాలేదు. దయచేసి 2 సెకన్లు వేచి మళ్లీ ప్రయత్నించండి."
   }
 }

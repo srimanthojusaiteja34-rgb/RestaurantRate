@@ -1684,6 +1684,21 @@
     "Log Out": "লগ আউট",
     "Log out?": "লগ আউট করবেন?",
     "Are you sure you want to log out from this device?": "আপনি কি নিশ্চিত যে এই ডিভাইস থেকে লগ আউট করতে চান?",
-    "Logged out successfully.": "সফলভাবে লগ আউট হয়েছে।"
+    "Logged out successfully.": "সফলভাবে লগ আউট হয়েছে।",
+    "Upload Custom Logo": "কাস্টম লোগো আপলোড করুন",
+    "Upload Logo": "লোগো আপলোড",
+    "Use Preset": "প্রিসেট ব্যবহার করুন",
+    "App logo updated!": "অ্যাপ লোগো আপডেট হয়েছে!",
+    "Custom logo uploaded & applied!": "কাস্টম লোগো আপলোড ও প্রয়োগ হয়েছে!",
+    "Switched back to preset logo.": "প্রিসেট লোগোতে ফিরে যাওয়া হয়েছে।",
+    "Classic": "ক্লাসিক",
+    "Luxury": "লাক্সারি",
+    "Kitchen": "রান্নাঘর",
+    "Fresh": "তাজা",
+    "Modern": "আধুনিক",
+    "Neon": "নিয়ন",
+    "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "এই রেস্টুরেন্টটি বর্তমানে ব্যক্তিগত। শুধুমাত্র পাবলিক রেস্টুরেন্টে গ্রাহক রিভিউ চালু আছে।",
+    "This dish is currently hidden from customer reviews.": "এই খাবারটি বর্তমানে গ্রাহক রিভিউ থেকে লুকানো আছে।",
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "এই মুহূর্তে আপনার রেটিং সংরক্ষণ করা যায়নি। অনুগ্রহ করে ২ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।"
   }
 }

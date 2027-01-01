@@ -33,6 +33,11 @@ import {
   loadGoogleFont
 } from "./rms-studio-themes.js";
 import {
+  STUDIO_LOGOS,
+  DEFAULT_LOGO_ID,
+  resolveLogoUrl
+} from "./rms-logos.js";
+import {
   SUPPORTED_LANGUAGES,
   getLang,
   setLang,
@@ -83,6 +88,8 @@ export const DEFAULT_STUDIO_CONFIG = {
   navCompact: false,
   animIntensity: "normal",
   brandName: "DineFlow",
+  logoId: DEFAULT_LOGO_ID,
+  customLogoUrl: "",
   logoSizePx: 32,
   footerText: "Turning honest plate feedback into better kitchens.",
   footerAlign: "center",
@@ -98,6 +105,7 @@ const studioState = {
   redoStack: [],
   activeTab: "quick",
   themeGroupFilter: "all",
+  logoCatFilter: "All",
   beginnerMode: true,
   searchQuery: "",
   previewDevice: "mobile",
@@ -293,10 +301,42 @@ export function applyStudioConfig(cfg) {
   }
   const footerCopy = document.querySelector(".footer-copy");
   if (footerCopy && c.footerText) footerCopy.textContent = c.footerText;
+  const activeLogoUrl = resolveLogoUrl(c.logoId || DEFAULT_LOGO_ID, c.customLogoUrl);
+  const isDefaultCloche = (c.logoId || DEFAULT_LOGO_ID) === DEFAULT_LOGO_ID && !c.customLogoUrl;
+  window.__dineflowGetActiveLogoUrl = () => activeLogoUrl;
+
   document.querySelectorAll(".brand-icon").forEach(img => {
+    img.src = activeLogoUrl;
     img.style.width = `${c.logoSizePx}px`;
     img.style.height = `${c.logoSizePx}px`;
   });
+  const billLogo = document.getElementById("billBrandLogo");
+  if (billLogo) billLogo.src = activeLogoUrl;
+
+  // Dynamic browser favicon & apple-touch-icon
+  document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach(lnk => {
+    if (lnk.getAttribute("href") !== activeLogoUrl) lnk.setAttribute("href", activeLogoUrl);
+  });
+
+  // Update splash & welcome logo stages (keep animated cloche SVG for default Gold Cloche)
+  document.querySelectorAll("#welcomeLogoBtn, #dfSplash .df-cloche-stage").forEach(stage => {
+    const svg = stage.querySelector("svg.df-cloche-svg");
+    let customImg = stage.querySelector("img.df-custom-logo-img");
+    if (isDefaultCloche) {
+      if (svg) svg.style.display = "";
+      if (customImg) customImg.remove();
+    } else {
+      if (svg) svg.style.display = "none";
+      if (!customImg) {
+        customImg = document.createElement("img");
+        customImg.className = "df-custom-logo-img";
+        customImg.alt = c.brandName || "App Logo";
+        stage.appendChild(customImg);
+      }
+      if (customImg.src !== activeLogoUrl) customImg.src = activeLogoUrl;
+    }
+  });
+
   document.querySelectorAll(".brand-name, .brand-text").forEach(el => {
     if (c.brandName) el.textContent = c.brandName;
   });
@@ -330,7 +370,7 @@ function getSectionResetPatch(tab) {
     case "components": return { cardStyle: "modern", buttonStyle: "rounded", inputStyle: "standard", borderRadiusPx: 16, borderWidthPx: 1, cardPaddingPx: 18 };
     case "layout": return { layoutPreset: "modern_dashboard", contentMaxWidthPx: 1240, headerHeightPx: 64, navIconOnly: false, navCompact: false, animIntensity: "normal" };
     case "widgets": return { widgetsOrder: STUDIO_WIDGETS.map(w => w.id), hiddenWidgets: [] };
-    case "brand": return { brandName: "DineFlow", logoSizePx: 32, footerText: DEFAULT_STUDIO_CONFIG.footerText, footerAlign: "center", loginWelcomeText: DEFAULT_STUDIO_CONFIG.loginWelcomeText };
+    case "brand": return { brandName: "DineFlow", logoId: DEFAULT_LOGO_ID, customLogoUrl: "", logoSizePx: 32, footerText: DEFAULT_STUDIO_CONFIG.footerText, footerAlign: "center", loginWelcomeText: DEFAULT_STUDIO_CONFIG.loginWelcomeText };
     default: return null;
   }
 }
@@ -748,11 +788,41 @@ function renderStudio() {
       </div>
     `;
   } else if (studioState.activeTab === "brand") {
+    const logoCats = ["All", "Classic", "Luxury", "Kitchen", "Fresh", "Modern", "Neon"];
+    const activeLogoCat = studioState.logoCatFilter || "All";
+    const visibleLogos = activeLogoCat === "All"
+      ? STUDIO_LOGOS
+      : STUDIO_LOGOS.filter(l => l.category === activeLogoCat);
+    const activeLogoUrl = resolveLogoUrl(c.logoId || DEFAULT_LOGO_ID, c.customLogoUrl);
     bodyHtml = `
       <div class="panel stack-form">
         <div class="studio-section-head">
-          <h4>Header, Footer &amp; Login Page Customizer</h4>
+          <h4>App Logo Gallery (${STUDIO_LOGOS.length} Designs + Upload)</h4>
           <button type="button" class="btn btn-sm btn-ghost" data-st-reset-sec="brand">Reset</button>
+        </div>
+        <p class="studio-tip">Updates top header, splash screen, welcome/login logo, browser icon &amp; printed bills. Super Admin can publish globally to all apps; Owners customize for their restaurant.</p>
+        <div class="studio-logo-upload-row">
+          <img src="${esc(activeLogoUrl)}" alt="" class="studio-logo-preview-thumb">
+          <div style="flex:1 1 160px;min-width:0;">
+            <strong style="display:block;font-size:13px;">Upload Custom Logo</strong>
+            <span class="rms-row-sub">PNG, JPG or WebP — auto-compressed for fast loading</span>
+          </div>
+          <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+            Upload Logo
+            <input type="file" id="stLogoUploadInput" accept="image/png,image/jpeg,image/webp" hidden>
+          </label>
+          ${c.logoId === "custom" && c.customLogoUrl ? `<button type="button" class="btn btn-sm btn-ghost" id="stRemoveCustomLogoBtn">Use Preset</button>` : ""}
+        </div>
+        <div class="studio-logo-cats" role="group" aria-label="Logo categories">
+          ${logoCats.map(cat => `<button type="button" class="studio-logo-cat ${activeLogoCat === cat ? "is-active" : ""}" data-st-logo-cat="${cat}">${cat}</button>`).join("")}
+        </div>
+        <div class="studio-logo-grid">
+          ${visibleLogos.map(l => `
+            <button type="button" class="studio-logo-tile ${(c.logoId || DEFAULT_LOGO_ID) === l.id ? "is-active" : ""}" data-st-logo-id="${l.id}" title="${esc(l.name)}">
+              <img src="${esc(l.url)}" alt="${esc(l.name)}" loading="lazy">
+              <span>${esc(l.name)}</span>
+            </button>
+          `).join("")}
         </div>
         <div class="field-row">
           <label class="field"><span>Brand Name</span><input id="stBrandName" value="${esc(c.brandName)}"></label>
@@ -889,6 +959,28 @@ function wireStudioEvents() {
   if (!root) return;
 
   root.addEventListener("click", async e => {
+    const logoCatBtn = e.target.closest("[data-st-logo-cat]");
+    if (logoCatBtn) {
+      studioState.logoCatFilter = logoCatBtn.dataset.stLogoCat;
+      renderStudio();
+      return;
+    }
+    const logoTile = e.target.closest("[data-st-logo-id]");
+    if (logoTile) {
+      const nextId = logoTile.dataset.stLogoId;
+      pushUndo("App Logo", "brand");
+      applyStudioConfig({ ...studioState.config, logoId: nextId, customLogoUrl: "" });
+      renderStudio();
+      toast("App logo updated!", "success");
+      return;
+    }
+    if (e.target.id === "stRemoveCustomLogoBtn") {
+      pushUndo("Reset Logo", "brand");
+      applyStudioConfig({ ...studioState.config, logoId: DEFAULT_LOGO_ID, customLogoUrl: "" });
+      renderStudio();
+      toast("Switched back to preset logo.", "info");
+      return;
+    }
     const jump = e.target.closest("[data-st-jump]");
     if (jump) { studioState.activeTab = jump.dataset.stJump; renderStudio(); return; }
 
@@ -1236,6 +1328,44 @@ function wireStudioEvents() {
     if (id === "stBgModeSel") { pushUndo("BG Mode", "backgrounds"); applyStudioConfig({ ...studioState.config, bgMode: e.target.value }); renderStudio(); return; }
     if (id === "stGradDir") { pushUndo(); applyStudioConfig({ ...studioState.config, bgMode: "gradient", bgGradient: { ...studioState.config.bgGradient, dir: e.target.value } }); return; }
     if (id === "stGradStops") { pushUndo(); applyStudioConfig({ ...studioState.config, bgMode: "gradient", bgGradient: { ...studioState.config.bgGradient, stops: Number(e.target.value) } }); renderStudio(); return; }
+    if (id === "stLogoUploadInput" && e.target.files?.[0]) {
+      try {
+        const file = e.target.files[0];
+        if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+          throw new Error("Please select a PNG, JPG, or WebP logo image.");
+        }
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("Could not read image."));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error("Invalid image file."));
+            img.onload = () => {
+              const size = 192;
+              const canvas = document.createElement("canvas");
+              canvas.width = size;
+              canvas.height = size;
+              const ctx = canvas.getContext("2d");
+              const scale = Math.max(size / img.width, size / img.height);
+              const w = img.width * scale;
+              const h = img.height * scale;
+              ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+              let out = canvas.toDataURL("image/webp", 0.82);
+              if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/png");
+              if (out.length > 90000) out = canvas.toDataURL("image/jpeg", 0.72);
+              resolve(out);
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+        pushUndo("Custom Logo", "brand");
+        applyStudioConfig({ ...studioState.config, logoId: "custom", customLogoUrl: dataUrl });
+        renderStudio();
+        toast("Custom logo uploaded & applied!", "success");
+      } catch (err) { toast(err?.message || "Could not load logo.", "error"); }
+      return;
+    }
     if (id === "stImgUploadInput" && e.target.files?.[0]) {
       try {
         const compressed = await compressUploadedImage(e.target.files[0]);
@@ -1315,7 +1445,9 @@ export function initDesignStudio() {
         inputStyle: globalCfg.inputStyle || cur.inputStyle,
         borderRadiusPx: globalCfg.borderRadiusPx ?? cur.borderRadiusPx,
         layoutPreset: globalCfg.layoutPreset || cur.layoutPreset,
-        brandName: globalCfg.brandName || cur.brandName
+        brandName: globalCfg.brandName || cur.brandName,
+        logoId: globalCfg.logoId || cur.logoId || DEFAULT_LOGO_ID,
+        customLogoUrl: globalCfg.logoId === "custom" ? (globalCfg.customLogoUrl || "") : ""
       };
       // When Super Admin publishes a Global Design, apply immediately across all accounts.
       studioState.globalConfig = merged;

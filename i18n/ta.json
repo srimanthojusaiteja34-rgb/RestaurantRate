@@ -1690,6 +1690,21 @@
     "Log Out": "வெளியேறு",
     "Log out?": "வெளியேறவா?",
     "Are you sure you want to log out from this device?": "இந்தச் சாதனத்திலிருந்து வெளியேற விரும்புகிறீர்களா?",
-    "Logged out successfully.": "வெற்றிகரமாக வெளியேறினீர்கள்."
+    "Logged out successfully.": "வெற்றிகரமாக வெளியேறினீர்கள்.",
+    "Upload Custom Logo": "தனிப்பயன் லோகோ பதிவேற்றவும்",
+    "Upload Logo": "லோகோ பதிவேற்று",
+    "Use Preset": "முன்னமைப்பைப் பயன்படுத்து",
+    "App logo updated!": "செயலி லோகோ புதுப்பிக்கப்பட்டது!",
+    "Custom logo uploaded & applied!": "தனிப்பயன் லோகோ பதிவேற்றப்பட்டு பயன்படுத்தப்பட்டது!",
+    "Switched back to preset logo.": "முன்னமைப்பு லோகோவுக்கு மாற்றப்பட்டது.",
+    "Classic": "கிளாசிக்",
+    "Luxury": "ஆடம்பரம்",
+    "Kitchen": "சமையலறை",
+    "Fresh": "புதியது",
+    "Modern": "நவீனம்",
+    "Neon": "நியான்",
+    "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "இந்த உணவகம் தற்போது தனிப்பட்டது. பொது உணவகங்களுக்கு மட்டுமே மதிப்புரைகள் அனுமதிக்கப்படுகின்றன.",
+    "This dish is currently hidden from customer reviews.": "இந்த உணவு தற்போது மதிப்புரைகளிலிருந்து மறைக்கப்பட்டுள்ளது.",
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "தற்போது மதிப்பீட்டைச் சேமிக்க முடியவில்லை. 2 விநாடிகள் காத்திருந்து மீண்டும் முயற்சிக்கவும்."
   }
 }

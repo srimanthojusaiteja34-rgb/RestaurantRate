@@ -710,7 +710,8 @@ module.exports = {
   resolveTableRequest,
   getAdminTeamInfo,
   manageAdminTeam,
-  getCallerModeInfo
+  getCallerModeInfo,
+  createServerOrder
 };
 
 // ==================== MULTI-ADMIN EMAIL TEAM (PRIMARY ADMIN ONLY) ====================
@@ -862,7 +863,7 @@ async function listTableRequests(restaurantId, caller) {
   if (!rid || !caller?.uid) return { ok: false, status: 400, error: "Invalid request." };
   const rest = await fsGet("restaurants", rid);
   if (!rest) return { ok: false, status: 404, error: "Restaurant not found." };
-  if (rest.ownerUid !== caller.uid) {
+  if ((rest.ownerId || rest.ownerUid) !== caller.uid) {
     return { ok: false, status: 403, error: "Only this restaurant owner can view table requests." };
   }
   const all = await fsList("tableRequests", 150);
@@ -887,7 +888,7 @@ async function resolveTableRequest(requestId, caller) {
   const doc = await fsGet("tableRequests", id);
   if (!doc) return { ok: false, status: 404, error: "Request not found." };
   const rest = await fsGet("restaurants", doc.restaurantId);
-  if (!rest || rest.ownerUid !== caller.uid) {
+  if (!rest || (rest.ownerId || rest.ownerUid) !== caller.uid) {
     return { ok: false, status: 403, error: "Only this restaurant owner can resolve table requests." };
   }
   await fsPatch("tableRequests", id, {
@@ -898,3 +899,157 @@ async function resolveTableRequest(requestId, caller) {
   return { ok: true, id };
 }
 
+// ==================== AUTHORITATIVE SERVER-SIDE ORDER CREATION ====================
+async function fsCommitWrites(writes) {
+  const { projectId, firestoreDatabaseId } = getFirebaseConfig();
+  const token = await getMetadataAccessToken();
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(firestoreDatabaseId)}/documents:commit`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ writes })
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Firestore commit failed (${res.status}): ${errText.slice(0, 200)}`);
+  }
+  return res.json();
+}
+
+async function createServerOrder({ restaurantId, table, customerName = "", note = "", items = [] }, caller) {
+  if (!caller?.uid) return { ok: false, status: 401, error: "Sign in required." };
+  if (!caller.emailVerified) return { ok: false, status: 403, error: "Please verify your Google email address before ordering." };
+  const rid = cleanRestSlug(restaurantId);
+  const cleanTable = String(table || "").replace(/[\r\n]+/g, " ").trim().slice(0, 12);
+  if (!rid || !cleanTable) return { ok: false, status: 400, error: "Please enter your table number." };
+  if (!Array.isArray(items) || items.length < 1 || items.length > 100) {
+    return { ok: false, status: 400, error: "Order must contain between 1 and 100 different dishes (up to 99 qty each)." };
+  }
+
+  const rest = await fsGet("restaurants", rid);
+  if (!rest) return { ok: false, status: 404, error: "Restaurant not found in cloud database." };
+  const ownerId = String(rest.ownerId || rest.ownerUid || "");
+  const isOwner = ownerId === caller.uid;
+  if (!isOwner && rest.isPublic !== true) {
+    return { ok: false, status: 403, error: "This restaurant is currently private and not accepting public orders." };
+  }
+
+  // Merge duplicate dish IDs and validate quantities
+  const qtyByDish = new Map();
+  for (const raw of items) {
+    const dishId = String(raw?.dishId || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
+    if (!dishId) return { ok: false, status: 400, error: "Each ordered item must include a valid dish ID." };
+    const qty = Math.max(1, Math.min(99, Math.round(Number(raw?.qty) || 1)));
+    qtyByDish.set(dishId, Math.min(99, (qtyByDish.get(dishId) || 0) + qty));
+  }
+  const uniqueDishIds = Array.from(qtyByDish.keys()).slice(0, 100);
+  if (uniqueDishIds.length < 1) return { ok: false, status: 400, error: "No valid dishes in order." };
+
+  // Fetch authoritative dish docs in small concurrent chunks
+  const dishDocs = [];
+  for (let i = 0; i < uniqueDishIds.length; i += 10) {
+    const batchIds = uniqueDishIds.slice(i, i + 10);
+    const fetched = await Promise.all(batchIds.map(id => fsGet("dishes", id)));
+    dishDocs.push(...fetched);
+  }
+
+  const cleanItems = [];
+  for (let i = 0; i < uniqueDishIds.length; i++) {
+    const dishId = uniqueDishIds[i];
+    const dish = dishDocs[i];
+    if (!dish || dish.restaurantId !== rid) {
+      return { ok: false, status: 400, error: "One or more dishes could not be found in this restaurant's menu." };
+    }
+    if (!isOwner && dish.isPublic !== true) {
+      return { ok: false, status: 403, error: `"${String(dish.name || "Dish").slice(0, 40)}" is currently unavailable.` };
+    }
+    const qty = qtyByDish.get(dishId);
+    const price = Math.max(0, Math.min(50000, Number(dish.price) || 0));
+    const name = String(dish.name || "Dish").replace(/[\r\n]+/g, " ").trim().slice(0, 60) || "Dish";
+    const diet = dish.diet === "non-veg" ? "non-veg" : "veg";
+    cleanItems.push({
+      itemId: `item-${String(i).padStart(3, "0")}-${crypto.randomBytes(2).toString("hex")}`.slice(0, 60),
+      dishId,
+      name,
+      price,
+      qty,
+      diet
+    });
+  }
+
+  const totalQty = cleanItems.reduce((sum, it) => sum + it.qty, 0);
+  const total = Math.round(cleanItems.reduce((sum, it) => sum + it.price * it.qty, 0) * 100) / 100;
+  const orderId = `ord_${Date.now().toString(36)}_${crypto.randomBytes(5).toString("hex")}`.slice(0, 60);
+  const now = new Date();
+
+  const rawCustomer = String(customerName || (caller.displayName && !caller.displayName.includes("@") ? caller.displayName : "")).replace(/[\r\n]+/g, " ").trim().slice(0, 40);
+  const safeCustomer = rawCustomer.includes("@") ? "" : rawCustomer;
+  const safeNote = String(note || "").replace(/[\r\n]+/g, " ").trim().slice(0, 250);
+
+  const { projectId, firestoreDatabaseId } = getFirebaseConfig();
+  const rootPrefix = `projects/${projectId}/databases/${firestoreDatabaseId}/documents`;
+
+  const orderDoc = {
+    id: orderId,
+    restaurantId: rid,
+    restaurantOwnerId: ownerId,
+    customerId: caller.uid,
+    customerName: safeCustomer,
+    table: cleanTable,
+    note: safeNote,
+    dishIds: uniqueDishIds,
+    hasSubItems: true,
+    itemCount: cleanItems.length,
+    totalQty,
+    total,
+    status: "pending",
+    paymentStatus: "unpaid",
+    createdAt: now,
+    updatedAt: now
+  };
+
+  const toFields = obj => {
+    const f = {};
+    for (const [k, v] of Object.entries(obj)) f[k] = toFsValue(v);
+    return f;
+  };
+
+  const writes = [
+    {
+      update: {
+        name: `${rootPrefix}/orders/${orderId}`,
+        fields: toFields(orderDoc)
+      }
+    }
+  ];
+  for (const it of cleanItems) {
+    writes.push({
+      update: {
+        name: `${rootPrefix}/orders/${orderId}/items/${it.itemId}`,
+        fields: toFields({
+          id: it.itemId,
+          orderId,
+          restaurantId: rid,
+          restaurantOwnerId: ownerId,
+          customerId: caller.uid,
+          dishId: it.dishId,
+          name: it.name,
+          price: it.price,
+          qty: it.qty,
+          diet: it.diet
+        })
+      }
+    });
+  }
+
+  await fsCommitWrites(writes);
+  return {
+    ok: true,
+    order: {
+      ...orderDoc,
+      items: cleanItems.map(({ itemId, ...r }) => ({ id: itemId, ...r })),
+      createdAt: now.getTime(),
+      updatedAt: now.getTime()
+    }
+  };
+}

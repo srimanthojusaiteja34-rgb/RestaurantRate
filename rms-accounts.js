@@ -189,7 +189,11 @@ async function publishGlobalDesign({ immediate = true, scheduledAt = "" } = {}) 
     inputStyle: String(currentCfg.inputStyle || "standard").slice(0, 32),
     borderRadiusPx: Math.min(40, Math.max(0, Number(currentCfg.borderRadiusPx) || 14)),
     layoutPreset: String(currentCfg.layoutPreset || "modern").slice(0, 40),
-    brandName: String(currentCfg.brandName || "DineFlow").slice(0, 40)
+    brandName: String(currentCfg.brandName || "DineFlow").slice(0, 40),
+    logoId: String(currentCfg.logoId || "cloche_gold").slice(0, 48),
+    customLogoUrl: (currentCfg.logoId === "custom" && typeof currentCfg.customLogoUrl === "string" && currentCfg.customLogoUrl.length <= 90000)
+      ? currentCfg.customLogoUrl
+      : ""
   };
 
   const nextVer = (Number(state.globalDesign.version) || 1) + 1;

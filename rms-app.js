@@ -368,7 +368,8 @@ function buildPrintableInvoiceHtml(bill) {
   <style>body{font-family:system-ui,sans-serif;max-width:420px;margin:20px auto;color:#111}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{padding:6px 4px;border-bottom:1px solid #ddd;font-size:13px}.tot{font-weight:700;font-size:16px}.qrs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;text-align:center}.qrbox{border:1px solid #ddd;border-radius:10px;padding:10px}.qrbox small{display:block;margin-top:6px;font-size:11px;color:#555}</style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
   </head><body>
-  <h2>${esc(state.restaurantName)}</h2>
+  ${window.__dineflowGetActiveLogoUrl ? `<img src="${esc(window.__dineflowGetActiveLogoUrl())}" alt="" style="width:48px;height:48px;border-radius:12px;object-fit:cover;display:block;margin:0 auto 6px;">` : ""}
+  <h2 style="text-align:center;margin-top:0;">${esc(state.restaurantName)}</h2>
   <p><strong>${esc(invNo)}</strong> · ${esc((bill.orderType || "dine_in").toUpperCase())} · Table: ${esc(bill.table || "-")}<br>
   Guest: ${esc(bill.customerName || "Walk-in")} · Payment: ${esc((bill.paymentMethod || "upi").toUpperCase())} (${esc(bill.status || "paid").toUpperCase()})</p>
   <table><thead><tr><th align="left">Item</th><th align="right">Qty</th><th align="right">Amount</th></tr></thead><tbody>${rows}</tbody></table>

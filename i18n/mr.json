@@ -1708,6 +1708,21 @@
     "Log Out": "लॉग आउट",
     "Log out?": "लॉग आउट करायचे का?",
     "Are you sure you want to log out from this device?": "तुम्हाला खरोखर या डिव्हाइसवरून लॉग आउट करायचे आहे का?",
-    "Logged out successfully.": "यशस्वीरित्या लॉग आउट झाले."
+    "Logged out successfully.": "यशस्वीरित्या लॉग आउट झाले.",
+    "Upload Custom Logo": "कस्टम लोगो अपलोड करा",
+    "Upload Logo": "लोगो अपलोड करा",
+    "Use Preset": "प्रीसेट वापरा",
+    "App logo updated!": "अ‍ॅप लोगो अपडेट झाला!",
+    "Custom logo uploaded & applied!": "कस्टम लोगो अपलोड होऊन लागू झाला!",
+    "Switched back to preset logo.": "प्रीसेट लोगोकडे परत आलो.",
+    "Classic": "क्लासिक",
+    "Luxury": "लक्झरी",
+    "Kitchen": "किचन",
+    "Fresh": "ताजे",
+    "Modern": "आधुनिक",
+    "Neon": "निऑन",
+    "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "हे रेस्टॉरंट सध्या खाजगी आहे. ग्राहक पुनरावलोकने फक्त सार्वजनिक रेस्टॉरंटसाठी उपलब्ध आहेत.",
+    "This dish is currently hidden from customer reviews.": "हा पदार्थ सध्या ग्राहक पुनरावलोकनांपासून लपविला आहे.",
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "सध्या तुमचे रेटिंग सेव्ह झाले नाही. कृपया 2 सेकंद थांबून पुन्हा प्रयत्न करा."
   }
 }

@@ -36,7 +36,8 @@ const {
   resolveTableRequest,
   getAdminTeamInfo,
   manageAdminTeam,
-  getCallerModeInfo
+  getCallerModeInfo,
+  createServerOrder
 } = require("./account-engine");
 
 // Load local .env safely if present (excluded from git & Cloud Run uploads)
@@ -64,6 +65,7 @@ const PUBLIC_FILES = new Set([
   "/rms-app.js",
   "/rms-studio.js",
   "/rms-studio-themes.js",
+  "/rms-logos.js",
   "/rms-anim.js",
   "/rms-accounts.js",
   "/rms-data.js",
@@ -1068,6 +1070,38 @@ async function handleAdminTeamPost(req, res) {
   }
 }
 
+async function handleOrderCreate(req, res) {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`ord-ip:${ip}`, 15, 60000)) {
+    sendJson(res, 429, { error: "Too many orders right now. Please wait a minute." });
+    return;
+  }
+  const caller = await requireAuthCaller(req, res);
+  if (!caller) return;
+  if (!checkRateLimit(`ord-uid:${caller.uid}`, 15, 60000)) {
+    sendJson(res, 429, { error: "Too many orders from this account. Please wait a minute." });
+    return;
+  }
+  let body;
+  try { body = await readJsonSmall(req, 64 * 1024); } catch (_) { sendJson(res, 400, { error: "Invalid JSON." }); return; }
+  try {
+    const out = await createServerOrder(
+      {
+        restaurantId: body.restaurantId,
+        table: body.table,
+        customerName: body.customerName,
+        note: body.note,
+        items: body.items
+      },
+      caller
+    );
+    sendJson(res, out.ok ? 200 : (out.status || 400), out);
+  } catch (err) {
+    console.error("Order creation error:", err?.message || err);
+    sendJson(res, 500, { error: "Could not place order right now." });
+  }
+}
+
 const server = http.createServer((req, res) => {
   const reqMethod = req.method || "GET";
   const rawUrl = req.url || "/";
@@ -1197,6 +1231,7 @@ const server = http.createServer((req, res) => {
   if (pathname === "/api/accounts/me" && reqMethod === "GET") { handleAccountsMe(req, res); return; }
   if (pathname === "/api/admin/team" && reqMethod === "GET") { handleAdminTeamGet(req, res); return; }
   if (pathname === "/api/admin/team" && reqMethod === "POST") { handleAdminTeamPost(req, res); return; }
+  if (pathname === "/api/orders/create" && reqMethod === "POST") { handleOrderCreate(req, res); return; }
 
   if (pathname.startsWith("/api/")) {
     sendJson(res, 404, { error: "API endpoint not found." });
@@ -1309,7 +1344,7 @@ const server = http.createServer((req, res) => {
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";
     } else if (isAllowedAsset || isAllowedI18n) {
       extraHeaders["Cache-Control"] = rawUrl.includes("?v=") ? "public, max-age=86400" : "no-cache, must-revalidate";
-    } else if (pathname === "/style.css" || pathname === "/rms-ui.css" || pathname === "/rms-studio.css" || pathname === "/rms-studio.js" || pathname === "/rms-studio-themes.js" || pathname === "/rms-anim.css" || pathname === "/rms-anim.js" || pathname === "/rms-accounts.css" || pathname === "/rms-accounts.js" || pathname === "/script.js" || pathname === "/rms-app.js" || pathname === "/rms-data.js" || pathname === "/rms-i18n.js" || pathname === "/firebase.js" || pathname === "/maps-shim.js") {
+    } else if (pathname === "/style.css" || pathname === "/rms-ui.css" || pathname === "/rms-studio.css" || pathname === "/rms-studio.js" || pathname === "/rms-studio-themes.js" || pathname === "/rms-logos.js" || pathname === "/rms-anim.css" || pathname === "/rms-anim.js" || pathname === "/rms-accounts.css" || pathname === "/rms-accounts.js" || pathname === "/script.js" || pathname === "/rms-app.js" || pathname === "/rms-data.js" || pathname === "/rms-i18n.js" || pathname === "/firebase.js" || pathname === "/maps-shim.js") {
       extraHeaders["Cache-Control"] = rawUrl.includes("?v=") ? "public, max-age=86400" : "no-cache, must-revalidate";
     } else {
       extraHeaders["Cache-Control"] = "no-cache, must-revalidate";

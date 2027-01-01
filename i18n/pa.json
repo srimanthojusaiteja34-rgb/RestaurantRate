@@ -1646,6 +1646,21 @@
     "Log Out": "ਲੌਗ ਆਉਟ",
     "Log out?": "ਲੌਗ ਆਉਟ ਕਰਨਾ ਹੈ?",
     "Are you sure you want to log out from this device?": "ਕੀ ਤੁਸੀਂ ਯਕੀਨੀ ਤੌਰ 'ਤੇ ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਲੌਗ ਆਉਟ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ?",
-    "Logged out successfully.": "ਸਫਲਤਾਪੂਰਵਕ ਲੌਗ ਆਉਟ ਹੋ ਗਿਆ।"
+    "Logged out successfully.": "ਸਫਲਤਾਪੂਰਵਕ ਲੌਗ ਆਉਟ ਹੋ ਗਿਆ।",
+    "Upload Custom Logo": "ਕਸਟਮ ਲੋਗੋ ਅੱਪਲੋਡ ਕਰੋ",
+    "Upload Logo": "ਲੋਗੋ ਅੱਪਲੋਡ",
+    "Use Preset": "ਪ੍ਰੀਸੈਟ ਵਰਤੋ",
+    "App logo updated!": "ਐਪ ਲੋਗੋ ਅੱਪਡੇਟ ਹੋ ਗਿਆ!",
+    "Custom logo uploaded & applied!": "ਕਸਟਮ ਲੋਗੋ ਅੱਪਲੋਡ ਅਤੇ ਲਾਗੂ ਹੋ ਗਿਆ!",
+    "Switched back to preset logo.": "ਪ੍ਰੀਸੈਟ ਲੋਗੋ ਤੇ ਵਾਪਸ ਆ ਗਏ।",
+    "Classic": "ਕਲਾਸਿਕ",
+    "Luxury": "ਲਗਜ਼ਰੀ",
+    "Kitchen": "ਰਸੋਈ",
+    "Fresh": "ਤਾਜ਼ਾ",
+    "Modern": "ਆਧੁਨਿਕ",
+    "Neon": "ਨੀਓਨ",
+    "This restaurant is currently private. Customer reviews are only enabled for public restaurants.": "ਇਹ ਰੈਸਟੋਰੈਂਟ ਫਿਲਹਾਲ ਨਿੱਜੀ ਹੈ। ਗਾਹਕ ਸਮੀਖਿਆਵਾਂ ਸਿਰਫ਼ ਜਨਤਕ ਰੈਸਟੋਰੈਂਟਾਂ ਲਈ ਚਾਲੂ ਹਨ।",
+    "This dish is currently hidden from customer reviews.": "ਇਹ ਪਕਵਾਨ ਫਿਲਹਾਲ ਗਾਹਕ ਸਮੀਖਿਆਵਾਂ ਤੋਂ ਲੁਕਿਆ ਹੋਇਆ ਹੈ।",
+    "Could not save your rating right now. Please wait 2 seconds and try again (make sure this restaurant is public and your Google account is verified).": "ਇਸ ਵੇਲੇ ਤੁਹਾਡੀ ਰੇਟਿੰਗ ਸੰਭਾਲੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਕਿਰਪਾ ਕਰਕੇ 2 ਸਕਿੰਟ ਉਡੀਕ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
   }
 }
