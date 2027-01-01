@@ -1,11 +1,11 @@
 {
-  "webVersion": "68",
+  "webVersion": "69",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Added automatic cloud logo sync (no extra Save click), strict per-restaurant QR logo isolation (customers only see the logo of the restaurant QR they scan), <=18 KB custom logo compression, and dynamic /manifest.json + /api/brand/icon so Home Screen PWA icons update automatically.",
+  "releaseNotes": "Added creator credit ('Developed by Srimanthoju Sai Teja') in the app footer across all pages and in the slide-out menu drawer right near Check for Updates (locked from Design Studio overrides, name kept private without email/phone).",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2027-01-01"
