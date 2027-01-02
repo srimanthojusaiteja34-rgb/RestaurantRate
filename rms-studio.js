@@ -22,6 +22,7 @@ import {
   CARD_STYLES,
   BUTTON_STYLES,
   INPUT_STYLES,
+  NAV_STYLES,
   LAYOUT_PRESETS,
   STUDIO_WIDGETS,
   SETTINGS_SEARCH_INDEX,
@@ -78,6 +79,9 @@ export const DEFAULT_STUDIO_CONFIG = {
   cardStyle: "modern",
   buttonStyle: "rounded",
   inputStyle: "standard",
+  navStyle: "liquid-glass",
+  navGlassBlurPx: 24,
+  navGlassOpacity: 44,
   borderRadiusPx: 16,
   borderWidthPx: 1,
   cardPaddingPx: 18,
@@ -252,9 +256,21 @@ export function applyStudioConfig(cfg) {
   }
   document.body.style.background = bgCss;
 
+  const validNavStyles = new Set(NAV_STYLES.map(x => x.id));
+  const activeNavStyle = validNavStyles.has(c.navStyle) ? c.navStyle : "liquid-glass";
+  const navBlurPx = Math.min(40, Math.max(8, Number(c.navGlassBlurPx) || 24));
+  const navOpacityPct = Math.min(90, Math.max(10, Number(c.navGlassOpacity) || 44));
+  c.navStyle = activeNavStyle;
+  c.navGlassBlurPx = navBlurPx;
+  c.navGlassOpacity = navOpacityPct;
+  root.style.setProperty("--df-nav-blur", `${navBlurPx}px`);
+  root.style.setProperty("--df-nav-opacity", (navOpacityPct / 100).toFixed(2));
+  root.style.setProperty("--df-nav-opacity-light", Math.min(0.92, Math.max(0.28, (navOpacityPct + 14) / 100)).toFixed(2));
+
   // Dynamic body classes
   const toRemove = Array.from(document.body.classList).filter(cls =>
     cls.startsWith("df-card-") || cls.startsWith("df-btn-") || cls.startsWith("df-input-") ||
+    cls.startsWith("df-nav-style-") ||
     cls.startsWith("df-pattern-") || cls.startsWith("df-fx-") || cls.startsWith("df-anim-") ||
     cls.startsWith("df-layout-") || cls === "df-nav-icon-only" || cls === "df-nav-compact" ||
     cls === "df-custom-pad" || cls === "df-custom-border"
@@ -264,6 +280,7 @@ export function applyStudioConfig(cfg) {
     `df-card-${c.cardStyle}`,
     `df-btn-${c.buttonStyle}`,
     `df-input-${c.inputStyle}`,
+    `df-nav-style-${activeNavStyle}`,
     `df-pattern-${c.bgPattern}`,
     `df-fx-${c.visualEffect}`,
     `df-anim-${c.animIntensity}`,
@@ -274,15 +291,17 @@ export function applyStudioConfig(cfg) {
   if (c.navIconOnly) document.body.classList.add("df-nav-icon-only");
   if (c.navCompact) document.body.classList.add("df-nav-compact");
 
-  // Surface overrides actually wired to real UI elements
+  // Surface overrides actually wired to real UI elements.
+  // Keep translucent nav styles clear of opaque inline theme hex colors unless the user set an explicit surface override.
+  const isTranslucentNav = activeNavStyle !== "solid";
   const headerEl = document.querySelector(".site-header");
   if (headerEl) {
     headerEl.style.minHeight = `${c.headerHeightPx}px`;
-    headerEl.style.background = c.surfaceOverrides.header || t.header;
+    headerEl.style.background = c.surfaceOverrides.header || (isTranslucentNav ? "" : t.header);
   }
   const drawerEl = document.querySelector(".nav-drawer-panel");
   if (drawerEl) {
-    drawerEl.style.background = c.surfaceOverrides.sidebar || t.sidebar;
+    drawerEl.style.background = c.surfaceOverrides.sidebar || (isTranslucentNav ? "" : t.sidebar);
   }
   const bottomNavEl = document.querySelector(".bottom-nav");
   if (bottomNavEl) {
@@ -383,7 +402,7 @@ function getSectionResetPatch(tab) {
     case "colors": return { tokens: { ...DEFAULT_STUDIO_CONFIG.tokens }, statusColors: { ...DEFAULT_STUDIO_CONFIG.statusColors } };
     case "typography": return { fontFamily: DEFAULT_STUDIO_CONFIG.fontFamily, headingFont: DEFAULT_STUDIO_CONFIG.headingFont, fontSizePx: 15, fontWeight: 500, lineHeight: 1.5, letterSpacingPx: 0 };
     case "components": return { cardStyle: "modern", buttonStyle: "rounded", inputStyle: "standard", borderRadiusPx: 16, borderWidthPx: 1, cardPaddingPx: 18 };
-    case "layout": return { layoutPreset: "modern_dashboard", contentMaxWidthPx: 1240, headerHeightPx: 64, navIconOnly: false, navCompact: false, animIntensity: "normal" };
+    case "layout": return { layoutPreset: "modern_dashboard", contentMaxWidthPx: 1240, headerHeightPx: 64, navStyle: "liquid-glass", navGlassBlurPx: 24, navGlassOpacity: 44, navIconOnly: false, navCompact: false, animIntensity: "normal" };
     case "widgets": return { widgetsOrder: STUDIO_WIDGETS.map(w => w.id), hiddenWidgets: [] };
     case "brand": return { brandName: "DineFlow", logoId: DEFAULT_LOGO_ID, customLogoUrl: "", logoSizePx: 32, footerText: DEFAULT_STUDIO_CONFIG.footerText, footerAlign: "center", loginWelcomeText: DEFAULT_STUDIO_CONFIG.loginWelcomeText };
     default: return null;
@@ -399,6 +418,41 @@ function renderSlider(id, label, value, min, max, step, unit, key) {
       </div>
       <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}">
     </label>
+  `;
+}
+
+function renderNavStyleControls(c, compact = false) {
+  const activeNav = NAV_STYLES.find(s => s.id === c.navStyle) || NAV_STYLES[0];
+  const isGlass = activeNav.id === "liquid-glass" || activeNav.id === "frosted";
+  return `
+    <div class="studio-nav-controls ${compact ? "is-compact" : ""}">
+      <div class="studio-section-head" style="margin-bottom:6px;">
+        <h4 style="margin:0;">${compact ? "Navigation Bar Style" : "Navigation Bar Style (Liquid Glass)"}</h4>
+        <span class="rms-pill is-ok">${esc(activeNav.name)}</span>
+      </div>
+      <p class="studio-tip">Applies to mobile floating bottom bar, top header, desktop sidebar &amp; slide-out drawer.</p>
+      <div class="studio-nav-style-grid">
+        ${NAV_STYLES.map(s => `
+          <button type="button" class="studio-nav-style-card ${c.navStyle === s.id ? "is-active" : ""}" data-st-nav-style="${esc(s.id)}">
+            <div class="studio-nav-swatch-stage" aria-hidden="true">
+              <div class="studio-nav-swatch-bar is-${esc(s.id)}">
+                <span class="is-active"></span>
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+            </div>
+            <strong>${esc(s.name)}</strong>
+            ${compact ? "" : `<span class="studio-nav-style-desc">${esc(s.desc)}</span>`}
+          </button>
+        `).join("")}
+      </div>
+      <div class="field-row studio-nav-sliders ${isGlass ? "" : "is-muted"}">
+        ${renderSlider("stNavBlurRange", "Glass Blur", c.navGlassBlurPx, 8, 40, 1, "px", "navBlur")}
+        ${renderSlider("stNavOpacityRange", "Glass Opacity", c.navGlassOpacity, 10, 90, 2, "%", "navOpacity")}
+      </div>
+      ${isGlass ? "" : `<p class="studio-tip" style="margin:4px 0 0;">Blur &amp; tint sliders apply when using Liquid Glass or Frosted Blur.</p>`}
+    </div>
   `;
 }
 
@@ -485,6 +539,9 @@ function renderStudio() {
             `;
           }).join("")}
         </div>
+      </div>
+      <div class="panel" style="margin-top:12px;">
+        ${renderNavStyleControls(c, true)}
       </div>
     `;
   } else if (studioState.activeTab === "themes") {
@@ -731,6 +788,8 @@ function renderStudio() {
           <h4>Layout Presets (12), Navigation &amp; Motion</h4>
           <button type="button" class="btn btn-sm btn-ghost" data-st-reset-sec="layout">Reset</button>
         </div>
+        ${renderNavStyleControls(c, false)}
+        <h4 style="margin:10px 0 4px;font-size:13.5px;">Layout Presets (12)</h4>
         <div class="studio-tile-grid is-4">
           ${LAYOUT_PRESETS.map(l => `<button type="button" class="studio-tile ${c.layoutPreset === l.id ? "is-active" : ""}" data-st-layout="${l.id}"><span>${esc(l.name)}</span></button>`).join("")}
         </div>
@@ -921,9 +980,9 @@ function renderStudio() {
         ${contrastBadge}
       </div>
       <div class="studio-preview-frame is-${esc(studioState.previewDevice)}">
-        <div style="padding:10px 14px;background:${esc(c.surfaceOverrides.header || c.tokens.header)};border-bottom:1px solid ${esc(c.tokens.border)};display:flex;justify-content:space-between;align-items:center;">
+        <div class="studio-preview-header is-${esc(c.navStyle)}" style="${c.surfaceOverrides.header || c.navStyle === "solid" ? `background:${esc(c.surfaceOverrides.header || c.tokens.header)};` : ""}border-bottom:1px solid ${esc(c.tokens.border)};display:flex;justify-content:space-between;align-items:center;">
           <strong style="font-size:14px;">${esc(c.brandName)}</strong>
-          <span class="rms-pill is-ok">${esc(c.cardStyle)} · ${esc(c.buttonStyle)}</span>
+          <span class="rms-pill is-ok">${esc((NAV_STYLES.find(s => s.id === c.navStyle) || NAV_STYLES[0]).name)}</span>
         </div>
         <div style="padding:14px;">
           <div class="panel" style="margin:0 0 10px;">
@@ -938,7 +997,24 @@ function renderStudio() {
               <button type="button" class="btn btn-sm btn-secondary">Secondary</button>
             </div>
           </div>
-          <div style="text-align:${esc(c.footerAlign)};font-size:11px;color:var(--text-muted);">${esc(c.footerText)}</div>
+          <div class="studio-preview-nav-stage" aria-label="Live navigation bar preview">
+            <div class="studio-preview-nav-content" aria-hidden="true">
+              <span class="studio-preview-orb is-amber"></span>
+              <span class="studio-preview-orb is-emerald"></span>
+              <span class="studio-preview-orb is-coral"></span>
+              <div class="studio-preview-food-row">
+                <div class="studio-preview-food-chip">Biryani · ₹320</div>
+                <div class="studio-preview-food-chip">Truffle Naan · ₹180</div>
+              </div>
+            </div>
+            <div class="studio-preview-bottom-nav is-${esc(c.navStyle)}" style="${c.surfaceOverrides.bottomNav ? `background:${esc(c.surfaceOverrides.bottomNav)};` : ""}">
+              <span class="studio-preview-nav-tab is-active">Home</span>
+              <span class="studio-preview-nav-tab">Menu</span>
+              <span class="studio-preview-nav-tab">Bills</span>
+              <span class="studio-preview-nav-tab">Stats</span>
+            </div>
+          </div>
+          <div style="text-align:${esc(c.footerAlign)};font-size:11px;color:var(--text-muted);margin-top:10px;">${esc(c.footerText)}</div>
         </div>
       </div>
     </div>
@@ -1195,6 +1271,18 @@ function wireStudioEvents() {
     const layBtn = e.target.closest("[data-st-layout]");
     if (layBtn) { pushUndo("Layout Preset", "layout"); applyStudioConfig({ ...studioState.config, layoutPreset: layBtn.dataset.stLayout }); renderStudio(); return; }
 
+    const navBtn = e.target.closest("[data-st-nav-style]");
+    if (navBtn) {
+      const picked = NAV_STYLES.find(x => x.id === navBtn.dataset.stNavStyle);
+      if (picked) {
+        pushUndo(`Nav: ${picked.name}`, "layout");
+        applyStudioConfig({ ...studioState.config, navStyle: picked.id });
+        renderStudio();
+        toast(`Navigation style: ${picked.name}`, "success");
+      }
+      return;
+    }
+
     const devBtn = e.target.closest("[data-st-device]");
     if (devBtn) { studioState.previewDevice = devBtn.dataset.stDevice; renderStudio(); return; }
 
@@ -1363,6 +1451,8 @@ function wireStudioEvents() {
     if (id === "stBorderWRange") { updateLiveReadout("borderW", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, borderWidthPx: Number(e.target.value) }); return; }
     if (id === "stMaxWidthRange") { updateLiveReadout("maxWidth", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, contentMaxWidthPx: Number(e.target.value) }); return; }
     if (id === "stHeaderHRange") { updateLiveReadout("headerH", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, headerHeightPx: Number(e.target.value) }); return; }
+    if (id === "stNavBlurRange") { updateLiveReadout("navBlur", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, navGlassBlurPx: Number(e.target.value) }); return; }
+    if (id === "stNavOpacityRange") { updateLiveReadout("navOpacity", `${e.target.value}%`); pushUndo(); applyStudioConfig({ ...studioState.config, navGlassOpacity: Number(e.target.value) }); return; }
     if (id === "stLogoSize") { updateLiveReadout("logoSize", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, logoSizePx: Number(e.target.value) }); return; }
     if (id === "stBrandName") { pushUndo("Brand Name", "brand"); applyStudioConfig({ ...studioState.config, brandName: e.target.value }); return; }
     if (id === "stFooterText") { pushUndo("Footer Text", "brand"); applyStudioConfig({ ...studioState.config, footerText: e.target.value }); return; }
@@ -1484,7 +1574,18 @@ function wireStudioEvents() {
 export function initDesignStudio() {
   try {
     const saved = JSON.parse(localStorage.getItem(STUDIO_STORAGE_KEY) || "null");
-    if (saved) { studioState.savedSnapshot = saved; applyStudioConfig(saved); }
+    if (saved) {
+      studioState.savedSnapshot = saved;
+      applyStudioConfig(saved);
+    } else {
+      const root = document.documentElement;
+      root.style.setProperty("--df-nav-blur", `${DEFAULT_STUDIO_CONFIG.navGlassBlurPx}px`);
+      root.style.setProperty("--df-nav-opacity", (DEFAULT_STUDIO_CONFIG.navGlassOpacity / 100).toFixed(2));
+      root.style.setProperty("--df-nav-opacity-light", Math.min(0.92, Math.max(0.28, (DEFAULT_STUDIO_CONFIG.navGlassOpacity + 14) / 100)).toFixed(2));
+      if (!Array.from(document.body.classList).some(cls => cls.startsWith("df-nav-style-"))) {
+        document.body.classList.add(`df-nav-style-${DEFAULT_STUDIO_CONFIG.navStyle}`);
+      }
+    }
   } catch (_) {}
   renderStudio();
   wireStudioEvents();

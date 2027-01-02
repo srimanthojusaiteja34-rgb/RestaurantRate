@@ -674,3 +674,709 @@ body.df-anim-advanced .panel:hover { transform: translateY(-2px); }
   display: block;
 }
 
+/* ================================================================
+   LIQUID GLASS NAVIGATION BARS (v75)
+   Applies strictly to navigation chrome (not scrolling food cards):
+   - Mobile floating bottom pill (.bottom-nav)
+   - Sticky top header (.site-header < 1024px)
+   - Desktop fixed sidebar (.site-header >= 1024px)
+   - Slide-out navigation drawer (.nav-drawer-panel)
+   Controlled live via Design Studio (--df-nav-blur, --df-nav-opacity).
+   ================================================================ */
+
+:root {
+  --df-nav-blur: 24px;
+  --df-nav-opacity: 0.44;
+  --df-nav-opacity-light: 0.58;
+}
+
+/* ---------- 1. LIQUID GLASS (DEFAULT) ---------- */
+body.df-nav-style-liquid-glass .site-header {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(255, 255, 255, 0.01) 100%),
+    rgba(16, 20, 28, var(--df-nav-opacity, 0.44));
+  backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(190%) brightness(1.06);
+  -webkit-backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(190%) brightness(1.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 30px rgba(0, 0, 0, 0.34);
+}
+
+@media (min-width: 1024px) {
+  .app-main {
+    width: auto;
+    max-width: min(calc(var(--max-width) + 48px), calc(100% - var(--sidebar-width)));
+    box-sizing: border-box;
+  }
+
+  body.df-nav-style-liquid-glass .desktop-nav,
+  body.df-nav-style-frosted .desktop-nav,
+  body.df-nav-style-solid .desktop-nav,
+  body.df-nav-style-minimal .desktop-nav {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+
+  body.df-nav-style-liquid-glass .site-header {
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 38%, rgba(255, 255, 255, 0.01) 70%, rgba(255, 181, 71, 0.04) 100%),
+      rgba(16, 20, 28, var(--df-nav-opacity, 0.44));
+    border-bottom: none;
+    border-right: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      inset -1px 0 0 rgba(255, 255, 255, 0.16),
+      inset 1px 0 0 rgba(255, 255, 255, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      8px 0 32px rgba(0, 0, 0, 0.36);
+  }
+
+  body.df-nav-style-liquid-glass .restaurant-pill {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+}
+
+body.df-nav-style-liquid-glass .nav-tab:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+body.df-nav-style-liquid-glass .nav-tab.active {
+  background: rgba(255, 181, 71, 0.20);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 28%, rgba(255, 255, 255, 0.14)), color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, 0.05)));
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-color: color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, 0.26));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 6px 18px rgba(0, 0, 0, 0.24);
+  color: var(--accent);
+}
+
+@media (max-width: 899px) {
+  body.df-nav-style-liquid-glass .bottom-nav {
+    position: fixed;
+    overflow: visible;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 44%, rgba(255, 255, 255, 0.01) 100%),
+      rgba(18, 22, 30, var(--df-nav-opacity, 0.44));
+    backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(195%) brightness(1.08);
+    -webkit-backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(195%) brightness(1.08);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.38),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+      inset 0 0 22px rgba(255, 255, 255, 0.05),
+      0 18px 42px rgba(0, 0, 0, 0.52),
+      0 2px 10px rgba(0, 0, 0, 0.28);
+  }
+
+  /* Optical caustic sheen clipped cleanly inside border radius without clipping .bottom-badge */
+  body.df-nav-style-liquid-glass .bottom-nav::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(120% 80% at 18% -15%, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.04) 42%, transparent 68%),
+      linear-gradient(122deg, transparent 22%, rgba(255, 255, 255, 0.09) 34%, transparent 46%, rgba(255, 181, 71, 0.06) 72%, transparent 88%);
+  }
+
+  body.df-nav-style-liquid-glass .bottom-tab {
+    position: relative;
+    z-index: 1;
+    color: rgba(245, 245, 245, 0.72);
+  }
+
+  body.df-nav-style-liquid-glass .bottom-tab.active {
+    background: rgba(255, 181, 71, 0.22);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 28%, rgba(255, 255, 255, 0.18)), color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, 0.06)));
+    color: var(--accent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+      0 4px 14px rgba(0, 0, 0, 0.28);
+  }
+}
+
+body.df-nav-style-liquid-glass .nav-drawer-panel {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0.01) 100%),
+    rgba(16, 20, 28, calc(var(--df-nav-opacity, 0.44) + 0.12));
+  backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(190%) brightness(1.06);
+  -webkit-backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(190%) brightness(1.06);
+  border-left: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.26),
+    -18px 0 48px rgba(0, 0, 0, 0.48);
+}
+
+/* Liquid Glass — Light Mode (explicit ink contrast even when toggled directly from header sun/moon button) */
+:root[data-theme="light"] body.df-nav-style-liquid-glass .site-header {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.30) 100%),
+    rgba(248, 250, 252, var(--df-nav-opacity-light, 0.58));
+  border-bottom: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.04),
+    0 10px 28px rgba(15, 23, 42, 0.09);
+  color: #0F172A;
+}
+
+:root[data-theme="light"] body.df-nav-style-liquid-glass .site-header .brand,
+:root[data-theme="light"] body.df-nav-style-liquid-glass .site-header .brand-text {
+  color: #0F172A;
+}
+
+:root[data-theme="light"] body.df-nav-style-liquid-glass .mobile-menu-btn {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+
+@media (min-width: 1024px) {
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .site-header {
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.36) 55%, rgba(255, 248, 235, 0.46) 100%),
+      rgba(248, 250, 252, var(--df-nav-opacity-light, 0.58));
+    border-bottom: none;
+    border-right: 1px solid rgba(15, 23, 42, 0.10);
+    box-shadow:
+      inset -1px 0 0 rgba(255, 255, 255, 0.85),
+      inset 0 1px 0 rgba(255, 255, 255, 0.90),
+      6px 0 28px rgba(15, 23, 42, 0.08);
+  }
+
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .restaurant-pill {
+    background: rgba(255, 255, 255, 0.62);
+    border-color: rgba(15, 23, 42, 0.12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
+    color: #334155;
+  }
+
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .nav-section-label {
+    color: #64748B;
+  }
+
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .site-header .auth-btn {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #0F172A;
+  }
+}
+
+:root[data-theme="light"] body.df-nav-style-liquid-glass .nav-tab {
+  color: rgba(15, 23, 42, 0.74);
+}
+
+:root[data-theme="light"] body.df-nav-style-liquid-glass .nav-tab:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0F172A;
+}
+
+:root[data-theme="light"] body.df-nav-style-liquid-glass .nav-tab.active {
+  background: rgba(217, 119, 6, 0.14);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.78)), color-mix(in srgb, var(--accent) 10%, rgba(255, 255, 255, 0.50)));
+  border-color: color-mix(in srgb, var(--accent) 36%, rgba(255, 255, 255, 0.75));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 4px 14px rgba(15, 23, 42, 0.08);
+  color: #B45309;
+  color: color-mix(in srgb, var(--accent) 68%, #7C2D12);
+}
+
+@media (max-width: 899px) {
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .bottom-nav {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.34) 55%, rgba(248, 250, 252, 0.48) 100%),
+      rgba(255, 255, 255, var(--df-nav-opacity-light, 0.58));
+    border-color: rgba(255, 255, 255, 0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      inset 0 -1px 0 rgba(15, 23, 42, 0.06),
+      0 14px 36px rgba(15, 23, 42, 0.16),
+      0 0 0 1px rgba(15, 23, 42, 0.08);
+  }
+
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .bottom-nav::before {
+    background:
+      radial-gradient(120% 80% at 18% -15%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.16) 44%, transparent 70%),
+      linear-gradient(122deg, transparent 22%, rgba(255, 255, 255, 0.52) 35%, transparent 48%);
+  }
+
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .bottom-tab {
+    color: rgba(15, 23, 42, 0.70);
+  }
+
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .bottom-tab.active {
+    background: rgba(217, 119, 6, 0.16);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 24%, rgba(255, 255, 255, 0.82)), color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, 0.52)));
+    color: #B45309;
+    color: color-mix(in srgb, var(--accent) 68%, #7C2D12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.96),
+      0 4px 12px rgba(15, 23, 42, 0.10);
+  }
+}
+
+:root[data-theme="light"] body.df-nav-style-liquid-glass .nav-drawer-panel {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.44) 100%),
+    rgba(255, 255, 255, calc(var(--df-nav-opacity-light, 0.58) + 0.10));
+  border-left: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.90),
+    -16px 0 42px rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+
+/* ---------- 2. FROSTED BLUR ---------- */
+body.df-nav-style-frosted .site-header,
+body.df-nav-style-frosted .nav-drawer-panel {
+  background: rgba(18, 21, 28, clamp(0.42, calc(var(--df-nav-opacity, 0.44) + 0.18), 0.92));
+  backdrop-filter: blur(calc(var(--df-nav-blur, 24px) * 0.75)) saturate(140%);
+  -webkit-backdrop-filter: blur(calc(var(--df-nav-blur, 24px) * 0.75)) saturate(140%);
+  border-color: rgba(255, 255, 255, 0.10);
+}
+
+@media (max-width: 899px) {
+  body.df-nav-style-frosted .bottom-nav {
+    background: rgba(20, 23, 28, clamp(0.46, calc(var(--df-nav-opacity, 0.44) + 0.22), 0.94));
+    backdrop-filter: blur(calc(var(--df-nav-blur, 24px) * 0.75)) saturate(140%);
+    -webkit-backdrop-filter: blur(calc(var(--df-nav-blur, 24px) * 0.75)) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
+  }
+}
+
+:root[data-theme="light"] body.df-nav-style-frosted .site-header,
+:root[data-theme="light"] body.df-nav-style-frosted .nav-drawer-panel,
+:root[data-theme="light"] body.df-nav-style-frosted .bottom-nav {
+  background: rgba(255, 255, 255, clamp(0.58, calc(var(--df-nav-opacity-light, 0.58) + 0.14), 0.94));
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.10);
+}
+
+/* ---------- 3. SOLID CLASSIC ---------- */
+body.df-nav-style-solid .site-header,
+body.df-nav-style-solid .nav-drawer-panel,
+body.df-nav-style-solid .bottom-nav {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--surface, #14171C);
+  border-color: var(--border);
+}
+
+:root[data-theme="light"] body.df-nav-style-solid .site-header,
+:root[data-theme="light"] body.df-nav-style-solid .nav-drawer-panel,
+:root[data-theme="light"] body.df-nav-style-solid .bottom-nav {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.10);
+}
+
+/* ---------- 4. MINIMAL CLEAR ---------- */
+body.df-nav-style-minimal .site-header,
+body.df-nav-style-minimal .nav-drawer-panel {
+  background: rgba(11, 13, 16, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+@media (max-width: 899px) {
+  body.df-nav-style-minimal .bottom-nav {
+    background: rgba(14, 17, 22, 0.36);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: none;
+  }
+}
+
+:root[data-theme="light"] body.df-nav-style-minimal .site-header,
+:root[data-theme="light"] body.df-nav-style-minimal .nav-drawer-panel,
+:root[data-theme="light"] body.df-nav-style-minimal .bottom-nav {
+  background: rgba(255, 255, 255, 0.42);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: none;
+}
+
+/* ---------- NO BACKDROP-FILTER FALLBACK ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body.df-nav-style-liquid-glass .site-header,
+  body.df-nav-style-liquid-glass .nav-drawer-panel,
+  body.df-nav-style-liquid-glass .bottom-nav,
+  body.df-nav-style-frosted .site-header,
+  body.df-nav-style-frosted .nav-drawer-panel,
+  body.df-nav-style-frosted .bottom-nav,
+  body.df-nav-style-minimal .site-header,
+  body.df-nav-style-minimal .nav-drawer-panel,
+  body.df-nav-style-minimal .bottom-nav {
+    background: rgba(20, 23, 28, 0.94);
+  }
+
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .site-header,
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .nav-drawer-panel,
+  :root[data-theme="light"] body.df-nav-style-liquid-glass .bottom-nav,
+  :root[data-theme="light"] body.df-nav-style-frosted .site-header,
+  :root[data-theme="light"] body.df-nav-style-frosted .nav-drawer-panel,
+  :root[data-theme="light"] body.df-nav-style-frosted .bottom-nav,
+  :root[data-theme="light"] body.df-nav-style-minimal .site-header,
+  :root[data-theme="light"] body.df-nav-style-minimal .nav-drawer-panel,
+  :root[data-theme="light"] body.df-nav-style-minimal .bottom-nav {
+    background: rgba(255, 255, 255, 0.96);
+  }
+}
+
+/* ================================================================
+   DESIGN STUDIO — NAV STYLE PICKER & MINI LIVE PREVIEW
+   ================================================================ */
+.studio-nav-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-nav-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 680px) {
+  .studio-nav-style-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.studio-nav-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.studio-nav-style-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+.studio-nav-style-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(255, 181, 71, 0.28);
+}
+
+.studio-nav-style-card strong {
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+
+.studio-nav-style-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.studio-nav-swatch-stage {
+  height: 44px;
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(255, 181, 71, 0.72), transparent 56%),
+    radial-gradient(circle at 80% 34%, rgba(56, 201, 138, 0.62), transparent 58%),
+    radial-gradient(circle at 52% 95%, rgba(255, 92, 92, 0.50), transparent 60%),
+    #101318;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.studio-nav-swatch-bar {
+  width: 100%;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  box-sizing: border-box;
+}
+
+.studio-nav-swatch-bar span {
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.studio-nav-swatch-bar span.is-active {
+  background: var(--accent, #FFB547);
+}
+
+.studio-nav-swatch-bar.is-liquid-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.08));
+  backdrop-filter: blur(10px) saturate(180%);
+  -webkit-backdrop-filter: blur(10px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.60), 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.studio-nav-swatch-bar.is-frosted {
+  background: rgba(24, 28, 36, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.studio-nav-swatch-bar.is-solid {
+  background: #14171C;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.studio-nav-swatch-bar.is-minimal {
+  background: rgba(14, 17, 22, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.studio-nav-sliders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+  margin-top: 4px;
+  transition: opacity 0.18s ease;
+}
+
+@media (min-width: 560px) {
+  .studio-nav-sliders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.studio-nav-sliders.is-muted {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Miniature preview frame header + bottom nav refraction stage */
+.studio-preview-header {
+  padding: 10px 14px;
+}
+
+.studio-preview-header.is-liquid-glass {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03)),
+    rgba(16, 20, 28, var(--df-nav-opacity, 0.44));
+  backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(190%);
+  -webkit-backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(190%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+:root[data-theme="light"] .studio-preview-header.is-liquid-glass {
+  background: rgba(255, 255, 255, var(--df-nav-opacity-light, 0.58));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
+}
+
+.studio-preview-header.is-frosted {
+  background: rgba(20, 23, 28, 0.68);
+  backdrop-filter: blur(calc(var(--df-nav-blur, 24px) * 0.72));
+  -webkit-backdrop-filter: blur(calc(var(--df-nav-blur, 24px) * 0.72));
+}
+
+:root[data-theme="light"] .studio-preview-header.is-frosted {
+  background: rgba(255, 255, 255, clamp(0.58, calc(var(--df-nav-opacity-light, 0.58) + 0.14), 0.94));
+}
+
+.studio-preview-header.is-minimal {
+  background: rgba(14, 17, 22, 0.35);
+}
+
+:root[data-theme="light"] .studio-preview-header.is-minimal {
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.studio-preview-nav-stage {
+  position: relative;
+  border-radius: 14px;
+  padding: 10px 10px 12px;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #0F131A;
+}
+
+:root[data-theme="light"] .studio-preview-nav-stage {
+  background: #EDF2F7;
+}
+
+.studio-preview-nav-content {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.studio-preview-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(6px);
+  opacity: 0.75;
+}
+
+.studio-preview-orb.is-amber {
+  width: 96px;
+  height: 96px;
+  top: -18px;
+  left: 6%;
+  background: radial-gradient(circle, #FFB547, rgba(255, 181, 71, 0.08));
+}
+
+.studio-preview-orb.is-emerald {
+  width: 88px;
+  height: 88px;
+  top: -10px;
+  right: 8%;
+  background: radial-gradient(circle, #38C98A, rgba(56, 201, 138, 0.08));
+}
+
+.studio-preview-orb.is-coral {
+  width: 84px;
+  height: 84px;
+  bottom: -24px;
+  left: 42%;
+  background: radial-gradient(circle, #FF5C5C, rgba(255, 92, 92, 0.08));
+}
+
+.studio-preview-food-row {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  padding: 10px 10px 0;
+}
+
+.studio-preview-food-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(15, 19, 26, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.studio-preview-bottom-nav {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px;
+  border-radius: 22px;
+  text-align: center;
+}
+
+.studio-preview-bottom-nav.is-liquid-glass {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.05)),
+    rgba(18, 22, 30, var(--df-nav-opacity, 0.44));
+  backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(195%) brightness(1.08);
+  -webkit-backdrop-filter: blur(var(--df-nav-blur, 24px)) saturate(195%) brightness(1.08);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 28px rgba(0, 0, 0, 0.42);
+}
+
+:root[data-theme="light"] .studio-preview-bottom-nav.is-liquid-glass {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.80), rgba(255, 255, 255, 0.36)),
+    rgba(255, 255, 255, var(--df-nav-opacity-light, 0.58));
+  border-color: rgba(255, 255, 255, 0.86);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 10px 24px rgba(15, 23, 42, 0.14);
+}
+
+.studio-preview-bottom-nav.is-frosted {
+  background: rgba(20, 23, 28, clamp(0.46, calc(var(--df-nav-opacity, 0.44) + 0.20), 0.92));
+  backdrop-filter: blur(calc(var(--df-nav-blur, 24px) * 0.72));
+  -webkit-backdrop-filter: blur(calc(var(--df-nav-blur, 24px) * 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme="light"] .studio-preview-bottom-nav.is-frosted {
+  background: rgba(255, 255, 255, clamp(0.58, calc(var(--df-nav-opacity-light, 0.58) + 0.14), 0.94));
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+.studio-preview-bottom-nav.is-solid {
+  background: var(--surface, #14171C);
+  border: 1px solid var(--border);
+}
+
+:root[data-theme="light"] .studio-preview-bottom-nav.is-solid {
+  background: #FFFFFF;
+}
+
+.studio-preview-bottom-nav.is-minimal {
+  background: rgba(14, 17, 22, 0.30);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+}
+
+:root[data-theme="light"] .studio-preview-bottom-nav.is-minimal {
+  background: rgba(255, 255, 255, 0.42);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.studio-preview-nav-tab {
+  min-width: 0;
+  padding: 6px 4px;
+  border-radius: 17px;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(245, 245, 245, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-theme="light"] .studio-preview-nav-tab {
+  color: rgba(15, 23, 42, 0.72);
+}
+
+.studio-preview-nav-tab.is-active {
+  background: rgba(255, 181, 71, 0.24);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0.18)), color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, 0.06)));
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+
+
