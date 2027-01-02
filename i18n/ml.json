@@ -1715,6 +1715,19 @@
     "Alert style saved!": "അലേർട്ട് രീതി സംരക്ഷിച്ചു!",
     "Vibration turned off.": "വൈബ്രേഷൻ ഓഫ് ചെയ്തു.",
     "Closed-App Push: Active": "ക്ലോസ്ഡ്-ആപ്പ് പുഷ്: സജീവം",
-    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "ആൻഡ്രോയിഡ് സ്റ്റാറ്റസ്-ബാറിനും ക്ലോസ്ഡ്-ആപ്പ് പോപ്പ്-അപ്പുകൾക്കും മുകളിലുള്ള 'അലേർട്ടുകൾ സജീവമാക്കുക' ടാപ്പ് ചെയ്യുക."
+    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "ആൻഡ്രോയിഡ് സ്റ്റാറ്റസ്-ബാറിനും ക്ലോസ്ഡ്-ആപ്പ് പോപ്പ്-അപ്പുകൾക്കും മുകളിലുള്ള 'അലേർട്ടുകൾ സജീവമാക്കുക' ടാപ്പ് ചെയ്യുക.",
+    "Liquid Glass Navigation Bar": "ലിക്വിഡ് ഗ്ലാസ് നാവിഗേഷൻ ബാർ",
+    "Liquid Glass": "ലിക്വിഡ് ഗ്ലാസ്",
+    "Apple Glass": "ആപ്പിൾ ഗ്ലാസ്",
+    "Frosted": "ഫ്രോസ്റ്റഡ്",
+    "Floating Pill": "ഫ്ലോട്ടിംഗ് പിൽ",
+    "Solid Bar": "സോളിഡ് ബാർ",
+    "Minimal Clear": "മിനിമൽ ക്ലിയർ",
+    "Neon Edge": "നിയോൺ എഡ്ജ്",
+    "Bar Shape": "ബാർ ആകൃതി",
+    "Full-Width Bar": "പൂർണ്ണ വീതി ബാർ",
+    "Blur Strength": "ബ്ലർ തീവ്രത",
+    "Glass Opacity / Tint": "ഗ്ലാസ് സുതാര്യത",
+    "Highlight Rim & Glow": "ഹൈലൈറ്റ് റിം & ഗ്ലോ"
   }
 }

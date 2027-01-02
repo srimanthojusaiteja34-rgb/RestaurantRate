@@ -1695,6 +1695,19 @@
     "Alert style saved!": "అలర్ట్ శైలి సేవ్ అయింది!",
     "Vibration turned off.": "వైబ్రేషన్ ఆఫ్ చేయబడింది.",
     "Closed-App Push: Active": "క్లోజ్డ్-యాప్ పుష్: సక్రియం",
-    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "ఆండ్రాయిడ్ స్టేటస్-బార్ & క్లోజ్డ్-యాప్ పాప్-అప్‌ల కోసం పైన 'అలర్ట్‌లను ఆన్ చేయండి' నొక్కండి."
+    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "ఆండ్రాయిడ్ స్టేటస్-బార్ & క్లోజ్డ్-యాప్ పాప్-అప్‌ల కోసం పైన 'అలర్ట్‌లను ఆన్ చేయండి' నొక్కండి.",
+    "Liquid Glass Navigation Bar": "లిక్విడ్ గ్లాస్ నావిగేషన్ బార్",
+    "Liquid Glass": "లిక్విడ్ గ్లాస్",
+    "Apple Glass": "ఆపిల్ గ్లాస్",
+    "Frosted": "ఫ్రాస్టెడ్",
+    "Floating Pill": "ఫ్లోటింగ్ పిల్",
+    "Solid Bar": "సాలిడ్ బార్",
+    "Minimal Clear": "మినిమల్ క్లియర్",
+    "Neon Edge": "నియాన్ ఎడ్జ్",
+    "Bar Shape": "బార్ ఆకారం",
+    "Full-Width Bar": "పూర్తి వెడల్పు బార్",
+    "Blur Strength": "బ్లర్ తీవ్రత",
+    "Glass Opacity / Tint": "గ్లాస్ స్పష్టత / రంగు",
+    "Highlight Rim & Glow": "హైలైట్ అంచు & మెరుపు"
   }
 }

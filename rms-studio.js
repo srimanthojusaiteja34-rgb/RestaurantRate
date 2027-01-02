@@ -86,6 +86,11 @@ export const DEFAULT_STUDIO_CONFIG = {
   headerHeightPx: 64,
   navIconOnly: false,
   navCompact: false,
+  navGlassStyle: "liquid", // "liquid" | "apple" | "frosted" | "pill" | "solid" | "minimal" | "neon"
+  navShape: "floating", // "floating" | "full"
+  navGlassBlurPx: 14,
+  navGlassOpacityPct: 58,
+  navGlassGlowPct: 65,
   animIntensity: "normal",
   brandName: "DineFlow",
   logoId: DEFAULT_LOGO_ID,
@@ -256,10 +261,29 @@ export function applyStudioConfig(cfg) {
   const toRemove = Array.from(document.body.classList).filter(cls =>
     cls.startsWith("df-card-") || cls.startsWith("df-btn-") || cls.startsWith("df-input-") ||
     cls.startsWith("df-pattern-") || cls.startsWith("df-fx-") || cls.startsWith("df-anim-") ||
-    cls.startsWith("df-layout-") || cls === "df-nav-icon-only" || cls === "df-nav-compact" ||
+    cls.startsWith("df-layout-") || cls.startsWith("df-nav-style-") || cls.startsWith("df-nav-shape-") ||
+    cls === "df-nav-icon-only" || cls === "df-nav-compact" ||
     cls === "df-custom-pad" || cls === "df-custom-border"
   );
   toRemove.forEach(cls => document.body.classList.remove(cls));
+
+  const validNavStyles = ["liquid", "apple", "frosted", "pill", "solid", "minimal", "neon"];
+  const navGlassStyle = validNavStyles.includes(c.navGlassStyle) ? c.navGlassStyle : "liquid";
+  const navShape = c.navShape === "full" ? "full" : "floating";
+  const navBlur = Math.max(0, Math.min(28, Number(c.navGlassBlurPx ?? 14)));
+  const navOpacity = Math.max(0.12, Math.min(0.98, Number(c.navGlassOpacityPct ?? 58) / 100));
+  const navGlow = Math.max(0, Math.min(1, Number(c.navGlassGlowPct ?? 65) / 100));
+
+  root.style.setProperty("--df-nav-blur", `${navBlur}px`);
+  root.style.setProperty("--df-nav-opacity", navOpacity.toFixed(2));
+  root.style.setProperty("--df-nav-glow", navGlow.toFixed(2));
+  const toRgbTriplet = (hex, fallback) => {
+    if (!isValidHex(hex)) return fallback;
+    return String(hexToRgbString(hex)).replace(/^rgb\(\s*([^)]+?)\s*\)$/i, "$1") || fallback;
+  };
+  root.style.setProperty("--df-nav-rgb", toRgbTriplet(t.header, c.mode === "light" ? "255, 255, 255" : "18, 22, 29"));
+  root.style.setProperty("--df-accent-rgb", toRgbTriplet(t.accent, "255, 181, 71"));
+
   document.body.classList.add(
     `df-card-${c.cardStyle}`,
     `df-btn-${c.buttonStyle}`,
@@ -268,21 +292,24 @@ export function applyStudioConfig(cfg) {
     `df-fx-${c.visualEffect}`,
     `df-anim-${c.animIntensity}`,
     `df-layout-${c.layoutPreset}`,
+    `df-nav-style-${navGlassStyle}`,
+    `df-nav-shape-${navShape}`,
     "df-custom-pad",
     "df-custom-border"
   );
   if (c.navIconOnly) document.body.classList.add("df-nav-icon-only");
   if (c.navCompact) document.body.classList.add("df-nav-compact");
 
+  const useGlassSurfaces = navGlassStyle !== "solid";
   // Surface overrides actually wired to real UI elements
   const headerEl = document.querySelector(".site-header");
   if (headerEl) {
     headerEl.style.minHeight = `${c.headerHeightPx}px`;
-    headerEl.style.background = c.surfaceOverrides.header || t.header;
+    headerEl.style.background = c.surfaceOverrides.header || (useGlassSurfaces ? "" : t.header);
   }
   const drawerEl = document.querySelector(".nav-drawer-panel");
   if (drawerEl) {
-    drawerEl.style.background = c.surfaceOverrides.sidebar || t.sidebar;
+    drawerEl.style.background = c.surfaceOverrides.sidebar || (useGlassSurfaces ? "" : t.sidebar);
   }
   const bottomNavEl = document.querySelector(".bottom-nav");
   if (bottomNavEl) {
@@ -383,7 +410,19 @@ function getSectionResetPatch(tab) {
     case "colors": return { tokens: { ...DEFAULT_STUDIO_CONFIG.tokens }, statusColors: { ...DEFAULT_STUDIO_CONFIG.statusColors } };
     case "typography": return { fontFamily: DEFAULT_STUDIO_CONFIG.fontFamily, headingFont: DEFAULT_STUDIO_CONFIG.headingFont, fontSizePx: 15, fontWeight: 500, lineHeight: 1.5, letterSpacingPx: 0 };
     case "components": return { cardStyle: "modern", buttonStyle: "rounded", inputStyle: "standard", borderRadiusPx: 16, borderWidthPx: 1, cardPaddingPx: 18 };
-    case "layout": return { layoutPreset: "modern_dashboard", contentMaxWidthPx: 1240, headerHeightPx: 64, navIconOnly: false, navCompact: false, animIntensity: "normal" };
+    case "layout": return {
+      layoutPreset: "modern_dashboard",
+      contentMaxWidthPx: 1240,
+      headerHeightPx: 64,
+      navIconOnly: false,
+      navCompact: false,
+      navGlassStyle: "liquid",
+      navShape: "floating",
+      navGlassBlurPx: 14,
+      navGlassOpacityPct: 58,
+      navGlassGlowPct: 65,
+      animIntensity: "normal"
+    };
     case "widgets": return { widgetsOrder: STUDIO_WIDGETS.map(w => w.id), hiddenWidgets: [] };
     case "brand": return { brandName: "DineFlow", logoId: DEFAULT_LOGO_ID, customLogoUrl: "", logoSizePx: 32, footerText: DEFAULT_STUDIO_CONFIG.footerText, footerAlign: "center", loginWelcomeText: DEFAULT_STUDIO_CONFIG.loginWelcomeText };
     default: return null;
@@ -733,6 +772,36 @@ function renderStudio() {
         </div>
         <div class="studio-tile-grid is-4">
           ${LAYOUT_PRESETS.map(l => `<button type="button" class="studio-tile ${c.layoutPreset === l.id ? "is-active" : ""}" data-st-layout="${l.id}"><span>${esc(l.name)}</span></button>`).join("")}
+        </div>
+        <div class="studio-nav-glass-panel">
+          <div class="studio-section-head">
+            <h4>Liquid Glass Navigation Bar</h4>
+            <span class="rms-pill is-ok">Header · Bottom Nav · Drawer</span>
+          </div>
+          <p class="studio-tip">Smooth GPU-friendly glass styling across your bottom navigation bar, top header, and slide-out menu drawer. Syncs globally when Admin publishes Global Design.</p>
+          <div class="studio-tile-grid">
+            ${[
+              ["liquid", "Liquid Glass"],
+              ["apple", "Apple Glass"],
+              ["frosted", "Frosted"],
+              ["pill", "Floating Pill"],
+              ["solid", "Solid Bar"],
+              ["minimal", "Minimal Clear"],
+              ["neon", "Neon Edge"]
+            ].map(([id, label]) => `<button type="button" class="studio-tile ${(c.navGlassStyle || "liquid") === id ? "is-active" : ""}" data-st-navstyle="${id}"><span>${esc(label)}</span></button>`).join("")}
+          </div>
+          <div class="studio-nav-shape-row" role="group" aria-label="Navigation Bar Shape">
+            <span class="studio-tip" style="margin:0;font-weight:700;">Bar Shape</span>
+            <div class="rms-actions">
+              <button type="button" class="btn btn-sm ${(c.navShape || "floating") === "floating" ? "btn-primary" : "btn-secondary"}" data-st-navshape="floating">Floating Pill</button>
+              <button type="button" class="btn btn-sm ${c.navShape === "full" ? "btn-primary" : "btn-secondary"}" data-st-navshape="full">Full-Width Bar</button>
+            </div>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            ${renderSlider("stNavBlurRange", "Blur Strength", c.navGlassBlurPx ?? 14, 0, 28, 1, "px", "navBlur")}
+            ${renderSlider("stNavOpacityRange", "Glass Opacity / Tint", c.navGlassOpacityPct ?? 58, 15, 98, 1, "%", "navOpacity")}
+          </div>
+          ${renderSlider("stNavGlowRange", "Highlight Rim & Glow", c.navGlassGlowPct ?? 65, 0, 100, 5, "%", "navGlow")}
         </div>
         <div class="field-row" style="margin-top:8px;">
           <label class="field"><span>Animation Speed Preset</span>
@@ -1195,6 +1264,33 @@ function wireStudioEvents() {
     const layBtn = e.target.closest("[data-st-layout]");
     if (layBtn) { pushUndo("Layout Preset", "layout"); applyStudioConfig({ ...studioState.config, layoutPreset: layBtn.dataset.stLayout }); renderStudio(); return; }
 
+    const navStyleBtn = e.target.closest("[data-st-navstyle]");
+    if (navStyleBtn) {
+      const styleId = navStyleBtn.dataset.stNavstyle;
+      const presets = {
+        liquid:  { navGlassBlurPx: 14, navGlassOpacityPct: 58, navGlassGlowPct: 65, navShape: "floating" },
+        apple:   { navGlassBlurPx: 24, navGlassOpacityPct: 44, navGlassGlowPct: 90, navShape: "floating" },
+        frosted: { navGlassBlurPx: 18, navGlassOpacityPct: 72, navGlassGlowPct: 35, navShape: "full" },
+        pill:    { navGlassBlurPx: 10, navGlassOpacityPct: 84, navGlassGlowPct: 40, navShape: "floating" },
+        solid:   { navGlassBlurPx: 0,  navGlassOpacityPct: 98, navGlassGlowPct: 10, navShape: "full" },
+        minimal: { navGlassBlurPx: 8,  navGlassOpacityPct: 30, navGlassGlowPct: 25, navShape: "floating" },
+        neon:    { navGlassBlurPx: 16, navGlassOpacityPct: 64, navGlassGlowPct: 100, navShape: "floating" }
+      };
+      const patch = presets[styleId] || presets.liquid;
+      pushUndo(`Nav: ${styleId}`, "layout");
+      applyStudioConfig({ ...studioState.config, navGlassStyle: styleId, ...patch });
+      renderStudio();
+      return;
+    }
+
+    const navShapeBtn = e.target.closest("[data-st-navshape]");
+    if (navShapeBtn) {
+      pushUndo("Nav Shape", "layout");
+      applyStudioConfig({ ...studioState.config, navShape: navShapeBtn.dataset.stNavshape === "full" ? "full" : "floating" });
+      renderStudio();
+      return;
+    }
+
     const devBtn = e.target.closest("[data-st-device]");
     if (devBtn) { studioState.previewDevice = devBtn.dataset.stDevice; renderStudio(); return; }
 
@@ -1363,6 +1459,9 @@ function wireStudioEvents() {
     if (id === "stBorderWRange") { updateLiveReadout("borderW", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, borderWidthPx: Number(e.target.value) }); return; }
     if (id === "stMaxWidthRange") { updateLiveReadout("maxWidth", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, contentMaxWidthPx: Number(e.target.value) }); return; }
     if (id === "stHeaderHRange") { updateLiveReadout("headerH", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, headerHeightPx: Number(e.target.value) }); return; }
+    if (id === "stNavBlurRange") { updateLiveReadout("navBlur", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, navGlassBlurPx: Number(e.target.value) }); return; }
+    if (id === "stNavOpacityRange") { updateLiveReadout("navOpacity", `${e.target.value}%`); pushUndo(); applyStudioConfig({ ...studioState.config, navGlassOpacityPct: Number(e.target.value) }); return; }
+    if (id === "stNavGlowRange") { updateLiveReadout("navGlow", `${e.target.value}%`); pushUndo(); applyStudioConfig({ ...studioState.config, navGlassGlowPct: Number(e.target.value) }); return; }
     if (id === "stLogoSize") { updateLiveReadout("logoSize", `${e.target.value}px`); pushUndo(); applyStudioConfig({ ...studioState.config, logoSizePx: Number(e.target.value) }); return; }
     if (id === "stBrandName") { pushUndo("Brand Name", "brand"); applyStudioConfig({ ...studioState.config, brandName: e.target.value }); return; }
     if (id === "stFooterText") { pushUndo("Footer Text", "brand"); applyStudioConfig({ ...studioState.config, footerText: e.target.value }); return; }
@@ -1516,6 +1615,11 @@ export function initDesignStudio() {
         inputStyle: globalCfg.inputStyle || cur.inputStyle,
         borderRadiusPx: globalCfg.borderRadiusPx ?? cur.borderRadiusPx,
         layoutPreset: globalCfg.layoutPreset || cur.layoutPreset,
+        navGlassStyle: globalCfg.navGlassStyle || cur.navGlassStyle || "liquid",
+        navShape: globalCfg.navShape || cur.navShape || "floating",
+        navGlassBlurPx: globalCfg.navGlassBlurPx ?? cur.navGlassBlurPx ?? 14,
+        navGlassOpacityPct: globalCfg.navGlassOpacityPct ?? cur.navGlassOpacityPct ?? 58,
+        navGlassGlowPct: globalCfg.navGlassGlowPct ?? cur.navGlassGlowPct ?? 65,
         brandName: globalCfg.brandName || cur.brandName,
         logoId: globalCfg.logoId || cur.logoId || DEFAULT_LOGO_ID,
         customLogoUrl: globalCfg.logoId === "custom" ? (globalCfg.customLogoUrl || "") : ""
@@ -1557,7 +1661,14 @@ export function initDesignStudio() {
           if (locks.has("colors")) { merged.tokens = g.tokens; merged.statusColors = g.statusColors; }
           if (locks.has("typography")) { merged.fontFamily = g.fontFamily; merged.headingFont = g.headingFont; merged.fontSizePx = g.fontSizePx; }
           if (locks.has("components")) { merged.cardStyle = g.cardStyle; merged.buttonStyle = g.buttonStyle; merged.inputStyle = g.inputStyle; merged.borderRadiusPx = g.borderRadiusPx; }
-          if (locks.has("layout")) { merged.layoutPreset = g.layoutPreset; }
+          if (locks.has("layout")) {
+            merged.layoutPreset = g.layoutPreset;
+            merged.navGlassStyle = g.navGlassStyle;
+            merged.navShape = g.navShape;
+            merged.navGlassBlurPx = g.navGlassBlurPx;
+            merged.navGlassOpacityPct = g.navGlassOpacityPct;
+            merged.navGlassGlowPct = g.navGlassGlowPct;
+          }
         }
         // Strict per-QR logo isolation: ALWAYS use the scanned restaurant's own logo if set;
         // otherwise cleanly fall back to global/default (never bleed another restaurant's cached logo).

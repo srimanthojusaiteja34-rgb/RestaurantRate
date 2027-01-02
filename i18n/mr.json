@@ -1776,6 +1776,19 @@
     "Alert style saved!": "अलर्ट प्रकार जतन झाला!",
     "Vibration turned off.": "व्हायब्रेशन बंद केले.",
     "Closed-App Push: Active": "क्लोज्ड-अ‍ॅप पुश: सक्रिय",
-    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "अँड्रॉइड स्टेटस-बार आणि क्लोज्ड-अ‍ॅप पॉप-अपसाठी वरील 'अलर्ट सुरू करा' दाबा."
+    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "अँड्रॉइड स्टेटस-बार आणि क्लोज्ड-अ‍ॅप पॉप-अपसाठी वरील 'अलर्ट सुरू करा' दाबा.",
+    "Liquid Glass Navigation Bar": "लिक्विड ग्लास नेव्हिगेशन बार",
+    "Liquid Glass": "लिक्विड ग्लास",
+    "Apple Glass": "अ‍ॅपल ग्लास",
+    "Frosted": "फ्रॉस्टेड",
+    "Floating Pill": "फ्लोटिंग पिल",
+    "Solid Bar": "सॉलिड बार",
+    "Minimal Clear": "मिनिमल क्लिअर",
+    "Neon Edge": "निऑन एज",
+    "Bar Shape": "बार आकार",
+    "Full-Width Bar": "पूर्ण-रुंदी बार",
+    "Blur Strength": "ब्लर तीव्रता",
+    "Glass Opacity / Tint": "ग्लास पारदर्शकता",
+    "Highlight Rim & Glow": "हायलाइट रिम आणि ग्लो"
   }
 }

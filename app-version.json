@@ -1,11 +1,11 @@
 {
-  "webVersion": "74",
+  "webVersion": "75",
   "apkVersionName": "2.2.0",
   "apkVersionCode": 6,
   "apkUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/download/v2.2.0/DineFlow.apk",
   "apkMirrorUrl": "https://restaurant-rate-513495301489.asia-southeast1.run.app/download/DineFlow.apk",
   "releasePageUrl": "https://github.com/srimanthojusaiteja34-rgb/RestaurantRate/releases/tag/v2.2.0",
-  "releaseNotes": "Closed-app background Web Push notifications (VAPID) for Chrome & Add-to-Home-Screen PWA: sends real OS pop-up alerts with each owner's saved vibration & alert style across all signed-in devices for New Food Orders, Call Waiter & Bill, UPI Payment / UTR Claims, Ratings & Reviews, and Owner Access Requests — even when the app tab is closed.",
+  "releaseNotes": "Liquid Glass Navigation Bar enabled by default across bottom mobile nav, top header, and slide-out menu drawer. Customize it inside Design Studio -> Layout & Nav with 7 presets (Liquid Glass, Apple Glass, Frosted, Floating Pill, Solid Bar, Minimal Clear, Neon Edge), Floating/Full-Width shape toggle, and Blur/Opacity/Glow sliders — synced globally when Admin publishes.",
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
   "releaseDate": "2027-01-01"

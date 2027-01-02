@@ -1758,6 +1758,19 @@
     "Alert style saved!": "எச்சரிக்கை நடை சேமிக்கப்பட்டது!",
     "Vibration turned off.": "அதிர்வு நிறுத்தப்பட்டது.",
     "Closed-App Push: Active": "மூடிய-ஆப் புஷ்: செயல்பாட்டில்",
-    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "ஆண்ட்ராய்டு நிலைப் பட்டை மற்றும் மூடிய-ஆப் பாப்-அப்களுக்கு மேலே 'எச்சரிக்கைகளை இயக்கு' தட்டவும்."
+    "Tap 'Enable Alerts' above for Android status-bar & closed-app popups.": "ஆண்ட்ராய்டு நிலைப் பட்டை மற்றும் மூடிய-ஆப் பாப்-அப்களுக்கு மேலே 'எச்சரிக்கைகளை இயக்கு' தட்டவும்.",
+    "Liquid Glass Navigation Bar": "லிக்விட் கிளாஸ் வழிசெலுத்தல் பட்டை",
+    "Liquid Glass": "லிக்விட் கிளாஸ்",
+    "Apple Glass": "ஆப்பிள் கிளாஸ்",
+    "Frosted": "ஃப்ராஸ்டெட்",
+    "Floating Pill": "மிதக்கும் மாத்திரை",
+    "Solid Bar": "திடப் பட்டை",
+    "Minimal Clear": "குறைந்தபட்ச தெளிவு",
+    "Neon Edge": "நியான் விளிம்பு",
+    "Bar Shape": "பட்டை வடிவம்",
+    "Full-Width Bar": "முழு அகலப் பட்டை",
+    "Blur Strength": "மங்கல் வலிமை",
+    "Glass Opacity / Tint": "கண்ணாடி ஒளிபுகாநிலை",
+    "Highlight Rim & Glow": "ஒளி விளிம்பு & பிரகாசம்"
   }
 }
