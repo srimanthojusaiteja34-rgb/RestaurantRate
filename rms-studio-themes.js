@@ -305,6 +305,13 @@ export const CARD_STYLES = ["modern", "minimal", "glass", "flat", "elevated", "o
 export const BUTTON_STYLES = ["rounded", "pill", "square", "outlined", "gradient", "glass", "neon", "flat", "elevated", "minimal"];
 export const INPUT_STYLES = ["standard", "rounded", "underlined", "outlined", "filled", "glass"];
 
+export const NAV_STYLES = [
+  { id: "liquid-glass", name: "Liquid Glass", desc: "Translucent optical lens with crisp specular rim & live refraction." },
+  { id: "frosted", name: "Frosted Blur", desc: "Soft diffused frosted glass bar without bright edge highlights." },
+  { id: "solid", name: "Solid Classic", desc: "Clean opaque surface matching your active theme." },
+  { id: "minimal", name: "Minimal Clear", desc: "Airy transparent bar framed with a fine hairline border." }
+];
+
 export const LAYOUT_PRESETS = [
   { id: "classic_admin", name: "Classic Admin" },
   { id: "modern_dashboard", name: "Modern Dashboard" },
@@ -339,13 +346,13 @@ export const STUDIO_WIDGETS = [
 
 // Global quick-search index so typing any term jumps straight to its tab
 export const SETTINGS_SEARCH_INDEX = [
-  { keywords: "quick look kit brand starter preset fine dining cafe neon", tab: "quick", label: "Quick Looks & Brand Kits" },
+  { keywords: "quick look kit brand starter preset fine dining cafe neon liquid glass nav", tab: "quick", label: "Quick Looks & Brand Kits" },
   { keywords: "theme dark light colorful restaurant amoled obsidian gold white", tab: "themes", label: "Theme Library (50 Themes)" },
   { keywords: "background solid gradient image photo upload marble carbon pattern texture blur overlay glow glass", tab: "backgrounds", label: "Backgrounds, Patterns & Effects" },
   { keywords: "color colour accent hex rgb hsl contrast wcag swatch success error warning primary", tab: "colors", label: "Colours & Contrast Checker" },
   { keywords: "font typography size weight line height letter spacing heading telugu hindi", tab: "typography", label: "Typography Studio (24 Fonts)" },
   { keywords: "card button input radius border padding shadow glass neon pill square", tab: "components", label: "Cards, Buttons & Inputs" },
-  { keywords: "layout width header height spacing animation sidebar nav icon", tab: "layout", label: "Layout, Navigation & Speed" },
+  { keywords: "layout width header height spacing animation sidebar nav navbar navigation bar liquid glass frosted blur opacity icon", tab: "layout", label: "Layout, Navigation & Speed" },
   { keywords: "widget kpi chart sales dashboard reorder drag hide show", tab: "widgets", label: "Dashboard Widgets (14)" },
   { keywords: "language telugu hindi tamil kannada currency inr usd date time", tab: "localization", label: "Language & Formats (10)" },
   { keywords: "logo brand name footer login welcome header surface", tab: "brand", label: "Header, Footer & Login" },
